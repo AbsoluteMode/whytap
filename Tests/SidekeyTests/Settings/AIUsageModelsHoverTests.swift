@@ -88,8 +88,7 @@ final class AIUsageModelsHoverTests: XCTestCase {
         move(.row("Meetings")); assertShows("Meetings", "no pin outlives the pointer")
     }
 
-    /// The transient popover closes on the mouse-down of a click on its own
-    /// row; that click closes it instead of reopening it.
+    /// A click on the open row closes its detail until the pointer leaves.
     func test_clicking_the_open_row_closes_it() {
         openFromOutside("Agent")
         send(.clicked("Agent")); assertShows(nil)
@@ -130,13 +129,6 @@ final class AIUsageModelsHoverTests: XCTestCase {
         send(.focused("Translation"))
         send(.clicked("Translation")); assertShows(nil)
         send(.clicked("Translation")); assertShows("Translation"); XCTAssertEqual(state.keyboardRow, "Translation")
-    }
-
-    /// AppKit cannot close the detail on its own: the popover's behavior is
-    /// application-defined, so no late native dismissal exists to misroute
-    /// (builder tickets 693, 701, 711).
-    func test_the_popover_is_never_closed_by_appkit() {
-        XCTAssertEqual(AIUsageModelsHoverController.popoverBehavior, .applicationDefined)
     }
 
     // Ticket 701: motion versus re-reading a resting pointer, and ownership.
@@ -342,7 +334,8 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
 
     /// Exactly `title` carries the hover fill in the rendered pixels.
     private func assertFilled(_ title: String?, line: UInt = #line) throws {
-        XCTAssertEqual(presented, controller.state.open, "the presented detail is the open row", line: line)
+        let visible = controller.presenter == nil ? controller.presentedRowID : presented
+        XCTAssertEqual(visible, controller.state.open, "the presented detail is the open row", line: line)
         try settleSync()
         let rep = try bitmap()
         for (name, band) in zip(titles, try rowBands()) {
@@ -351,21 +344,23 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
         }
     }
 
-    /// The real application-defined NSPopover: shown beside the open row's
-    /// name, switched in place to another row, closed by the state only.
-    func test_real_popover_follows_the_state() async throws {
+    private func useRealDetail() {
         controller.presenter = nil
-        window.orderFrontRegardless() // far off every display
-        defer { window.orderOut(nil) }
-        try await settle()
+        controller.detailScreenFrameOverride = nil
+    }
+
+    func test_detail_stays_inside_settings_without_a_child_window() async throws {
+        useRealDetail()
         moveMouse(to: try center("Meetings")); try await wait(AIUsageModelsHoverState.openDelay)
-        try await settle()
         XCTAssertEqual(controller.presentedRowID, "Meetings")
+        let card = try XCTUnwrap(controller.detailView)
+        XCTAssertTrue(card.window === window)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
         let meetings = try XCTUnwrap(controller.screenFrame(of: "Meetings"))
         let frame = try XCTUnwrap(controller.detailWindowFrame)
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertTrue(window.frame.contains(frame))
         XCTAssertGreaterThan(frame.minX, meetings.minX + 60, "beside the name, not over it")
-        // AppKit keeps the popover window on a display; with the window far
-        // off screen only its anchor (positioning rect) shows the row.
         let pointsAt = try XCTUnwrap(controller.presentedAnchorScreenRect)
         XCTAssertTrue(meetings.contains(NSPoint(x: pointsAt.midX, y: pointsAt.midY)), "points at the Meetings name")
 
@@ -376,8 +371,67 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
         XCTAssertTrue(dropFast.contains(NSPoint(x: movedTo.midX, y: movedTo.midY)), "moved to the Drop Fast name")
 
         moveMouse(to: screenPoint(x: 60, yFromTop: 20)); try await settle()
-        try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(controller.presentedRowID)
+        XCTAssertNil(controller.detailView)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    func test_opening_in_the_middle_of_a_row_leaves_the_pointer_over_the_table() async throws {
+        useRealDetail()
+        let point = try center("Meetings", x: host.bounds.midX)
+        moveMouse(to: point)
+        try await wait(AIUsageModelsHoverState.openDelay)
+        XCTAssertEqual(controller.presentedRowID, "Meetings")
+        let card = try XCTUnwrap(controller.detailView)
+        let frame = window.convertToScreen(card.convert(card.bounds, to: nil))
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertTrue(window.frame.contains(frame))
+        XCTAssertFalse(frame.contains(point), "The next scroll must still target Costs")
+        XCTAssertEqual(controller.resolve(point), .row("Meetings"))
+    }
+
+    func test_wheel_over_short_detail_reaches_table_but_long_list_can_scroll() async throws {
+        useRealDetail()
+        moveMouse(to: try center("Meetings"))
+        try await wait(AIUsageModelsHoverState.openDelay)
+        let table = try XCTUnwrap(findScrollView(host))
+        func scrollOverModels() throws -> NSScrollView {
+            let card = try XCTUnwrap(controller.detailView)
+            let scroll = try XCTUnwrap(findScrollView(card))
+            let location = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
+            controller.scrollWheel(in: window, at: location)
+            let hit = host.hitTest(location)
+            XCTAssertTrue(hit?.enclosingScrollView === (controller.detailView == nil ? table : scroll))
+            return scroll
+        }
+        let shortList = try scrollOverModels()
+        XCTAssertNil(controller.detailView)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(shortList.documentView).bounds.height, shortList.contentView.bounds.height + 1)
+        controller.finishTableScroll()
+        let events = (0..<12).map { n in
+            AIUsageEvent(createdAt: Date(), context: AIUsageContext(feature: .meetings, account: .openRouter, model: "model-\(n)"),
+                         currency: .usd, amount: 0.1, basis: .estimated)
+        }
+        controller.retain(rows: [AIUsageCostRow(title: "Meetings", events: events)])
+        try await settle()
+        let longList = try scrollOverModels()
+        XCTAssertGreaterThan(try XCTUnwrap(longList.documentView).bounds.height, longList.contentView.bounds.height)
+        XCTAssertNotNil(controller.detailView)
+    }
+
+    func test_table_scroll_does_not_transfer_keyboard_ownership_to_a_resting_pointer() async throws {
+        useRealDetail()
+        moveMouse(to: try center("Drop Fast"))
+        controller.send(.focused("Agent"))
+        XCTAssertEqual(controller.presentedRowID, "Agent")
+        controller.tableDidScroll()
+        controller.checkPointer()
+        controller.finishTableScroll()
+        try await wait(AIUsageModelsHoverState.openDelay)
+        XCTAssertEqual(controller.state.keyboardRow, "Agent")
+        XCTAssertEqual(controller.presentedRowID, "Agent")
+        moveMouse(to: try center("Meetings"))
+        XCTAssertEqual(controller.presentedRowID, "Meetings")
     }
 
     /// The controller's mouse-down route at a screen point (the test
@@ -476,6 +530,7 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
     }
 
     func test_rows_scrolled_under_the_pointer_follow_the_pointer() async throws {
+        useRealDetail()
         // A short pane, so the table really scrolls.
         window.setContentSize(NSSize(width: 700, height: 380)); host.frame.size = NSSize(width: 700, height: 380)
         try await settle() // top-aligned content: the bands measured at 900 pt still hold
@@ -483,11 +538,24 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
         let documentHeight = try XCTUnwrap(scroll.documentView).frame.height
         XCTAssertGreaterThan(documentHeight, scroll.contentView.bounds.height, "content taller than the pane")
         moveMouse(to: try center("Drop Smart")); try await wait(AIUsageModelsHoverState.openDelay)
+        XCTAssertEqual(controller.presentedRowID, "Drop Smart")
+        XCTAssertNotNil(controller.detailView)
+        let stationary = pointer
         let before = try rowBands()
+        controller.tableDidScroll()
+        XCTAssertNil(controller.detailView)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.minY + before[1].lowerBound - before[0].lowerBound + 40))
         scroll.reflectScrolledClipView(scroll.contentView)
+        // Momentum and a pointer poll must not immediately re-open a card.
+        controller.tableDidScroll()
+        controller.checkPointer()
+        controller.send(.tick)
+        XCTAssertNil(controller.detailView)
+        XCTAssertNil(controller.presentedRowID)
         try await settle()
-        controller.checkPointer() // the pointer rests; the content moved under it
+        controller.finishTableScroll()
+        try await wait(AIUsageModelsHoverState.openDelay)
+        XCTAssertEqual(pointer, stationary)
         let delta = before[1].lowerBound - before[0].lowerBound + 40
         bands = before.map { ($0.lowerBound - delta)...($0.upperBound - delta) }
         let after = bands
@@ -498,6 +566,8 @@ final class AIUsageModelsHoverHostingTests: XCTestCase {
         XCTAssertNotEqual(under, "Drop Smart", "the content scrolled")
         XCTAssertEqual(controller.state.pointerRow, under)
         XCTAssertTrue(controller.isPresented(under))
+        XCTAssertEqual(controller.presentedRowID, under)
+        XCTAssertTrue(controller.detailView?.window === window)
         try assertFilled(under)
     }
 
@@ -549,9 +619,10 @@ extension AIUsageModelsHoverHostingTests {
     func testBuilder693RenderNormalAndHoveredCosts() async throws {
         guard let path = ProcessInfo.processInfo.environment["WHYTAP_COSTS_QUEUE_RENDER_DIR"] else { throw XCTSkip("No render directory") }
         let dir = URL(fileURLWithPath: path)
+        useRealDetail()
         for (state, target) in [("normal", nil), ("hover", "Drop Fast")] as [(String, String?)] {
             if let target { moveMouse(to: try center(target, x: 400)) }
-            try await settle()
+            try await wait(AIUsageModelsHoverState.openDelay)
             try assertFilled(target)
             let rep = try bitmap()
             let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
@@ -608,8 +679,7 @@ extension AIUsageModelsHoverTests {
         assertShows(nil)
         send(.clicked("Agent"))
         assertShows("Agent")
-        // No native dismissal exists any more (application-defined popover);
-        // the reopened detail stays until the state closes it.
+        // The reopened detail stays until the state closes it.
         wait(1)
         assertShows("Agent", "nothing from the first presentation can close the second")
     }
@@ -632,9 +702,8 @@ extension AIUsageModelsHoverHostingTests {
     }
 }
 
-// Builder findings on queue ticket 711 (2026-11-27). The dismissal-class
-// probes are adapted: the detail is an application-defined NSPopover now, so
-// AppKit delivers no dismissal and the `.dismissedBySystem` event is gone.
+// Builder findings on queue ticket 711 (2026-11-27). The embedded detail
+// cannot receive a delayed native dismissal from an earlier presentation.
 extension AIUsageModelsHoverTests {
     func testBuilder711LayoutChangeUnderRestingPointerPreservesKeyboardOwnership() {
         for reread in [S.Pointer.row("Drop Fast"), .outside, .detail] {
@@ -662,7 +731,7 @@ extension AIUsageModelsHoverTests {
             send(exit)
             XCTAssertNotEqual(state.open, "Agent")
             send(.focused("Agent"))
-            wait(1) // AppKit cannot deliver an old dismissal: the popover is application-defined.
+            wait(1)
 
             assertShows("Agent", "Nothing from the closed presentation after \(exit) closes the new Agent detail")
         }
@@ -787,7 +856,7 @@ extension AIUsageModelsHoverHostingTests {
         }
         try await settle()
         XCTAssertNil(controller.state.open, "A same-app click outside the rows and the detail dismisses it")
-        XCTAssertNil(controller.presentedRowID, "The application-defined popover must actually close")
+        XCTAssertNil(controller.presentedRowID, "The card must actually close")
     }
 
     func testBuilder719HiddenSettingsDoesNotKeepItsKeyboardDetail() async throws {
@@ -806,7 +875,7 @@ extension AIUsageModelsHoverHostingTests {
         controller.checkPointer()
         try await settle()
         XCTAssertNil(controller.state.open, "A hidden parent window should retire its presentation")
-        XCTAssertNil(controller.presentedRowID, "The popover must be gone with its parent")
+        XCTAssertNil(controller.presentedRowID, "The card must be gone with its parent")
         window.orderFrontRegardless()
         controller.checkPointer()
         try await settle()

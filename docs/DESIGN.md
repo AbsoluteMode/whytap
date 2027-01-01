@@ -672,13 +672,17 @@ feature expenses without a permanent model-level grid or scattered period contro
   its detail closes it at once. The pointer may rest on the detail where it
   covers other rows. A click opens at once (a click on the open row closes
   it); keyboard focus opens and owns the detail until the pointer really
-  moves; Escape or a click off the rows and the detail closes. The detail is
-  an application-defined NSPopover that only the state closes; hiding
-  Settings retires it. Row positions come from SwiftUI
+  moves. Escape or a click outside the rows and detail closes it. The detail
+  opens beside the pointer inside Settings. It hides during table scrolling
+  and follows the row under the pointer after momentum ends. Scrolling over
+  the detail scrolls the table unless its model list overflows and the pointer
+  is inside that list. Hiding Settings retires it. Row positions come from SwiftUI
   frames, never from NSViews inside the ScrollView. A period change, loading,
   empty or error state retires all detail state (2026-11-27,
   `.project-docs/decisions/2026-11-26-costs-models-popover-hover.md`).
-  The model list scrolls at 320 pt while its heading and explanation stay visible.
+  The model list uses up to 320 pt while its heading and explanation stay visible.
+  The date picker closes without animation before it applies a selection.
+  See [Costs scrolling](decisions/2027-01-01-costs-scrolling.md).
   Rows retain their geometry during disclosure; no new motion needs reduction.
 - Historical feature/provider/model snapshots drive expenses. Unknown price is
   Unavailable, never free. Each amount has its own Estimated label when needed

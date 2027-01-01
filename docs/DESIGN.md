@@ -2337,34 +2337,24 @@ small outward arrow for HTML dashboards. Keep the remove target separate.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 
-### Current flow — 2026-12-29
+### First run and feature paths — 2027-01-01
 
-Use one native 520 × 440 pt window with four pages. Keep the progress
-rail and the 46 pt footer in place. Continue and Finish use a single
-164 × 44 pt rose button with the glyph next to the label. Primary setup
-actions on the two call pages widen to fit longer labels. Highlight the
-whole button on hover. Darken on press and show a separate focus ring
-for the keyboard. Back returns to the previous feature.
+Keep the existing 520 × 440 pt window, dark background, serif titles,
+rose accents and keyboard-accessible progress header.
 
-- **Type with your voice.** The key and waveform play one example on entry.
-  Keep the field clear for dictation. Try again clears a real take.
-- **Meeting Notes.** A sheet and a waveform accompany a short explanation
-  of detection, consent to record, automatic stop and the resulting notes.
-- **Whytap Agent.** Use one question about a Jira issue and a Git change to
-  explain how connected tools help during a call. Both pages offer to
-  connect an LLM only while Whytap has none. With a model connected,
-  show **Set up** only for unfinished features. Continue always works.
-- **Your tools live in Edge.** Mirror the saved position on a small Mac and
-  light the real Edge while the window is key. The To Do field is blank
-  until the user types. Confirm a save in place. Finish closes the window and
-  [Overview](https://whytap.ai/) opens the site.
-
-Reduce Motion shows completed examples without typing or automatic changes.
-Setup is a secondary action. Return to the same page after setup so the
-newly configured feature is available immediately. Keep the animated globe,
-search, speech choice, key and permission illustrations in Drop setup.
-An exact language match only appears once. Show the current keyboard
-permission action and one microphone button.
+- Choose the language before local speech setup. Show microphone and
+  keyboard status together so switching to System Settings keeps the
+  next action in view. Each row changes in place as permissions change.
+- Use matching rows for speech and feature choices. A single progress bar
+  keeps key entry together with the corresponding choice. Fast Drop goes straight to practice and Edge.
+  The full path offers LLM setup once to explain what a model adds before
+  asking for a provider. A deferral carries through the rest of the tour.
+- Use the same centered rose control for primary navigation, with a 46 pt
+  action area and 32 pt bottom inset. Keep optional setup visually quiet.
+  Give the full interactive surface hover, press, focus and disabled states.
+- Use one model page for meeting transcripts and optional notes. Keep
+  recording consent and agent activation explicit. Show the result of each
+  feature without starting a live call. Keep the Edge preview and To Do field.
 
 ## Translate: target chips and loading fill — 2026-11-29
 

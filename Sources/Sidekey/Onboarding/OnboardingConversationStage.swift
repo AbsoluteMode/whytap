@@ -47,9 +47,9 @@ struct OnboardingConversationStage: View {
                 OnboardingConversationArt(meeting: meeting)
                 VStack(spacing: 7) {
                     if meeting {
-                        Text("Whytap detects your call. Choose **Take notes** to record.\nRecording stops automatically when you leave.\nYou get a summary with decisions and next steps.")
+                        Text("Choose **Take notes** when a call starts.\nRecording stops automatically when you leave.\nGet a transcript and, with an LLM, a summary.")
                     } else {
-                        Text("Your LLM can use connected tools for quick tasks.\nWith access to **Jira** and **Git**, it can answer questions\nabout your project during a call.")
+                        Text("Ask questions without leaving your call.\nWith **Jira** and **Git** connected, try asking")
                         Text("“Did we merge the fix for APP-142?”")
                             .foregroundStyle(OnboardingTheme.ink)
                             .font(OnboardingTheme.sans(16, weight: .semibold))
@@ -62,23 +62,10 @@ struct OnboardingConversationStage: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 88)
-                if setup == .connectLLM {
-                    Button(action: setUp) {
-                        HStack(spacing: 5) {
-                            Text(meeting ? "Connect an LLM for summaries" : "Connect an LLM to use the agent")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .accessibilityHidden(true)
-                        }
-                        .font(OnboardingTheme.sans(13, weight: .medium))
-                    }
-                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
-                    .accessibilityIdentifier("onboarding.connectModel")
-                }
             }
         } secondary: {
             if setup == .setUp {
-                OnboardingWireLink(title: "Set up", arrow: "chevron.right", action: setUp)
+                OnboardingTaskSecondary(title: "Set up", action: setUp)
                     .accessibilityLabel(meeting ? "Set up Meeting Notes" : "Set up the agent")
             }
         }

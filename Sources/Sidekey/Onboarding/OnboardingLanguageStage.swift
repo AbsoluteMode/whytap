@@ -198,7 +198,7 @@ struct OnboardingLanguageStage: View {
                     .foregroundColor(confirmed ? OnboardingTheme.green : ready ? .black : OnboardingTheme.muted)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(confirmed ? OnboardingTheme.green.opacity(0.16)
-                                              : ready ? Color.white : Color.white.opacity(0.08)))
+                                              : ready ? OnboardingWireframeInk.roseColor : Color.white.opacity(0.08)))
             }
             .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
             .disabled(!ready || confirmed)

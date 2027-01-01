@@ -994,6 +994,7 @@ enum OnboardingAmbientGlow {
 struct OnboardingWireSceneLayer: View {
     let scene: OnboardingWireScene
     let step: OnboardingWireScene.Step
+    var compactKey = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1003,6 +1004,13 @@ struct OnboardingWireSceneLayer: View {
                 scene.pageWidth = size.width
                 scene.step = step
                 scene.advance(time: timeline.date.timeIntervalSinceReferenceDate, still: still)
+                if compactKey {
+                    // Leave room for the open shackle and the fixed navigation row.
+                    let scale = scene.fieldY > 0 ? 0.68 : 0.57
+                    context.translateBy(x: size.width / 2, y: scene.keyBandY + 3)
+                    context.scaleBy(x: scale, y: scale)
+                    context.translateBy(x: -size.width / 2, y: -scene.keyBandY)
+                }
                 scene.draw(in: &context, still: still)
             }
         }
@@ -1387,7 +1395,7 @@ struct OnboardingKeyStage: View {
             .padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
             keyBand
-                .frame(height: server ? 86 : 100)
+                .frame(height: model.route != nil ? (server ? 60 : 79) : (server ? 86 : 100))
             if server {
                 OnboardingServerFields(kind: kind, model: model, scene: scene, morph: morph, grown: $serverGrown)
                     .padding(.horizontal, Self.fieldInset)
@@ -1555,7 +1563,7 @@ struct OnboardingKeyStage: View {
                     .foregroundColor(accepted ? OnboardingTheme.green : ready && !checking ? .black : OnboardingTheme.muted)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(accepted ? OnboardingTheme.green.opacity(0.16)
-                                              : checking ? Color.clear : ready ? Color.white : Color.white.opacity(0.08)))
+                                              : checking ? Color.clear : ready ? OnboardingWireframeInk.roseColor : Color.white.opacity(0.08)))
             }
             .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
             .disabled(!ready || checking || accepted)
@@ -1613,7 +1621,7 @@ struct OnboardingKeyStage: View {
                 savedLine
             } else if kind != .search {
                 Text(kind == .speech ? "Your audio goes to the provider you choose."
-                     : "Smart and Edit send text to the model you choose.")
+                     : "Your provider processes text for notes, Smart and Edit.")
                     .foregroundColor(OnboardingTheme.muted)
             } else {
                 Color.clear.frame(height: 1)

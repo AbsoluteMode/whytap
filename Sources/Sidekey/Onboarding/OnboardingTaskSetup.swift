@@ -26,22 +26,20 @@ struct OnboardingTaskSetup: View {
     private func openKeys() { showsKeys = true }
 
     private var meetingRows: [FeatureRow] {
-        let features: [AIFeature] = model.transcriptOnly ? [.meetings] : [.meetings, .meetingNotes]
+        let features: [AIFeature] = [.meetings, .meetingNotes]
         return features.compactMap { feature in models.rows.first { $0.feature == feature } }
     }
 
     private var meetingModels: some View {
         let rows = meetingRows
         let busy = rows.contains(where: \.isChecking)
-        let ready = model.meetingModelsReady(transcriptOnly: model.transcriptOnly)
         let message = rows.compactMap(\.message).first
-        return OnboardingTaskPage(title: model.transcriptOnly ? "Transcribe your calls." : "Set up Meeting Notes.",
-                                  detail: model.transcriptOnly ? "Speech recognition turns the call into text."
-                                  : "Speech recognition writes the transcript. A text model turns it into notes.") {
+        return OnboardingTaskPage(title: "Set up Meeting Notes.",
+                                  detail: "Add a text model for summaries.") {
             OnboardingTaskCard {
                 ForEach(rows) { row in
                     HStack {
-                        Text(row.feature == .meetings ? "Speech" : "Notes")
+                        Text(row.feature == .meetings ? "Speech" : "Notes (optional)")
                         Spacer()
                         ModelMenu(viewModel: models, feature: row.feature, label: row.selectionLabel,
                                   onAddKey: openKeys, width: 258)
@@ -51,7 +49,7 @@ struct OnboardingTaskSetup: View {
                 if let message { problem(message) }
             }
         } actions: {
-            actions(ready: ready, busy: busy, proceed: model.next)
+            actions(ready: model.canEnableMeetings, busy: busy, proceed: model.next)
         }
     }
 
@@ -98,12 +96,13 @@ struct OnboardingTaskSetup: View {
                 if let issue = slot.issue { problem(issue) }
             }
         } actions: {
-            HStack(spacing: 8) {
+            OnboardingActions {
                 if slot.isActive {
                     OnboardingNavigationButton(action: model.next)
                 } else {
                     OnboardingNavigationButton(title: "Add API key", action: openKeys)
                 }
+            } secondary: {
                 OnboardingTaskSecondary(title: "Type instead") { model.chooseCallContext(subtitles: false) }
             }
         }
@@ -119,16 +118,17 @@ struct OnboardingTaskSetup: View {
 
     private func actions(ready: Bool, busy: Bool, enableAgent: Bool = false,
                          proceed: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
+        OnboardingActions {
             if busy {
                 ProgressView("Checking model…").controlSize(.small)
             } else if ready && enableAgent {
-                OnboardingNavigationButton(title: "Enable Ask Whytap", action: proceed)
+                OnboardingNavigationButton(title: "Enable Agent", action: proceed)
             } else if ready {
                 OnboardingNavigationButton(action: proceed)
             } else {
-                OnboardingNavigationButton(title: "API keys and servers", action: openKeys)
+                OnboardingNavigationButton(title: "Add provider", action: openKeys)
             }
+        } secondary: {
             if !ready && !busy {
                 OnboardingTaskSecondary(title: "Set up later", action: model.deferSetup)
             }

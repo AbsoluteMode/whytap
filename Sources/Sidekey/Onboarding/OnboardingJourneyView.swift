@@ -40,12 +40,13 @@ struct OnboardingJourneyView: View {
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
             if !model.step.isTaskStage, ![.microphone, .tryDrop, .thanks].contains(model.step),
+               model.step != .source || model.route == nil,
                model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
         .overlay {
-            if let sceneStep = Self.wireSceneStep(model.step) {
-                OnboardingWireSceneLayer(scene: wireScene, step: sceneStep)
+            if let sceneStep = Self.wireSceneStep(model.step), model.route == nil || model.step != .source {
+                OnboardingWireSceneLayer(scene: wireScene, step: sceneStep, compactKey: model.route != nil)
                     .transition(.opacity)
             }
         }
@@ -74,7 +75,7 @@ struct OnboardingJourneyView: View {
     /// to its lock, and the lock closes again for the language model key); the
     /// rest of the page flows under it as one slow dissolve, not a slide.
     private var flowsWithTheKey: Bool {
-        guard Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
+        guard model.route == nil, Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
         let from = model.direction == .forward
             ? OnboardingJourney.previous(before: model.step, in: model.steps)
             : OnboardingJourney.next(after: model.step, in: model.steps)
@@ -110,13 +111,32 @@ struct OnboardingJourneyView: View {
             OnboardingBackButton(isVisible: model.canGoBack,
                                  destination: OnboardingJourney.previous(before: model.step, in: model.steps)?.shortTitle,
                                  action: model.back)
-            OnboardingProgressRail(segments: model.segments, dwellFraction: dwell.fraction, isLatched: dwell.isLatched)
-            Text(counter)
-                .font(OnboardingTheme.mono(10.5, weight: .medium))
-                .foregroundColor(OnboardingTheme.muted)
-                .monospacedDigit()
-                .frame(minWidth: 40, alignment: .trailing)
-                .accessibilityHidden(true)
+            if model.route?.opening != nil {
+                // Key entry and provider choices can add pages. A single rail
+                // avoids showing a different total after each choice.
+                let value = model.openingProgress
+                GeometryReader { proxy in
+                    Capsule().fill(Color.white.opacity(0.12))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(OnboardingWireframeInk.roseColor)
+                                .frame(width: proxy.size.width * value)
+                        }
+                }
+                .frame(height: 3)
+                .padding(.trailing, 44)
+                .animation(reduceMotion ? nil : OnboardingMotion.stepGlide, value: value)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Setup progress")
+                .accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
+            } else {
+                OnboardingProgressRail(segments: model.segments, dwellFraction: dwell.fraction, isLatched: dwell.isLatched)
+                Text(counter)
+                    .font(OnboardingTheme.mono(10.5, weight: .medium))
+                    .foregroundColor(OnboardingTheme.muted)
+                    .monospacedDigit()
+                    .frame(minWidth: 40, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: OnboardingTheme.compactHeaderHeight)
@@ -131,7 +151,22 @@ struct OnboardingJourneyView: View {
 
     // MARK: - Footer
 
-    private var footer: some View {
+    @ViewBuilder private var footer: some View {
+        if model.step == .speechKey || model.step == .llmKey {
+            VStack(spacing: 2) {
+                if let note = model.notes.first, model.step == .llmKey {
+                    Text(note).font(OnboardingTheme.sans(11)).foregroundStyle(OnboardingTheme.ink2)
+                        .lineLimit(1).help(model.notes.joined(separator: "\n"))
+                }
+                ZStack { leftAction; rightAction }.frame(height: 46)
+            }
+            .padding(.horizontal, 44).padding(.bottom, 32)
+        } else {
+            legacyFooter
+        }
+    }
+
+    private var legacyFooter: some View {
         HStack(spacing: 10) {
             leftAction
             if let note = model.notes.first, model.step == .llmKey {
@@ -162,9 +197,7 @@ struct OnboardingJourneyView: View {
                   !model.step.isInformational, !outcome.isDone, dwell.state == .idle {
             // Step 1 has no skip: its two figures are the choice. Screen
             // Recording and Try Drop have their own Skip under the capsule.
-            Button(model.step.isOptional ? "Skip" : "Set up later", action: model.skip)
-                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
-                .font(OnboardingTheme.sans(12, weight: .medium))
+            OnboardingTaskSecondary(title: "Set up later", action: model.skip)
                 .help(model.step.isOptional ? "Skip this step" : "Continue without it; it's in Settings any time")
         }
     }
@@ -183,14 +216,12 @@ struct OnboardingJourneyView: View {
                 .accessibilityLabel("Continue")
         case .reviewing:
             if model.step != .source, !Self.hasOwnActions(model.step) {
-                OnboardingPrimaryButton(title: "Next", action: dwell.commitNow)
-                    .keyboardShortcut(.defaultAction)
+                OnboardingNavigationButton(action: dwell.commitNow)
             }
         case .idle:
             if model.step != .source, !Self.hasOwnActions(model.step),
                model.step.isInformational || model.outcome(model.step).isDone {
-                OnboardingPrimaryButton(title: "Next", action: model.next)
-                    .keyboardShortcut(.defaultAction)
+                OnboardingNavigationButton(action: model.next)
             }
         }
     }
@@ -200,14 +231,22 @@ struct OnboardingJourneyView: View {
     @ViewBuilder
     private func stage(_ step: OnboardingStep) -> some View {
         switch step {
+        case .permissions:
+            OnboardingPermissionsStage(model: model)
+        case .usage, .modelOffer:
+            OnboardingPathStage(model: model, step: step)
         case .meetingSample, .callSample:
             OnboardingConversationStage(model: model, models: model.models, agent: model.models.agentModel, step: step)
-        case .meetingOutput, .meetingReady, .callContext, .callQuestion:
+        case .meetingReady, .callContext, .callQuestion:
             OnboardingTaskStage(model: model, step: step)
         case .meetingModels, .agentSetup, .callSubtitles:
             OnboardingTaskSetup(model: model, models: model.models, agent: model.models.agentModel, step: step)
         case .source:
-            OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
+            if model.route != nil {
+                OnboardingSpeechChoice(model: model, onDevice: onDevice)
+            } else {
+                OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
+            }
         case .speechKey:
             OnboardingKeyStage(kind: .speech, model: model, scene: wireScene)
         case .llmKey:

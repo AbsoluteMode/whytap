@@ -118,6 +118,17 @@ struct OnboardingSample: View {
     }
 }
 
+/// Keep Continue in place when a secondary action appears.
+struct OnboardingActions<Primary: View, Secondary: View>: View {
+    @ViewBuilder var primary: Primary
+    @ViewBuilder var secondary: Secondary
+
+    var body: some View {
+        primary.frame(maxWidth: .infinity).frame(height: 46)
+            .overlay(alignment: .trailing) { secondary }
+    }
+}
+
 struct OnboardingTaskSecondary: View {
     let title: String
     let action: () -> Void
@@ -135,7 +146,6 @@ struct OnboardingTaskStage: View {
 
     @ViewBuilder var body: some View {
         switch step {
-        case .meetingOutput: meetingOutput
         case .meetingReady: meetingReady
         case .callContext: callContext
         case .callQuestion: callQuestion
@@ -143,30 +153,10 @@ struct OnboardingTaskStage: View {
         }
     }
 
-    private var meetingOutput: some View {
-        OnboardingTaskPage(title: "What should you keep?", detail: "Choose what you want after a call.") {
-            VStack(spacing: 4) {
-                OnboardingTaskRow(icon: "doc.text", title: "Notes and transcript",
-                                  detail: "Keep the conversation, decisions and tasks.", height: 72) {
-                    model.chooseMeetingOutput(transcriptOnly: false)
-                }
-                if model.models.currentRoute(for: .meetingNotes) == nil {
-                    Divider().padding(.horizontal, 14)
-                    OnboardingTaskRow(icon: "waveform", title: "Transcript only",
-                                      detail: "Add a text model later to make notes.", height: 72) {
-                        model.chooseMeetingOutput(transcriptOnly: true)
-                    }
-                }
-            }
-        } actions: {
-            OnboardingTaskSecondary(title: "Set up later", action: model.deferSetup)
-        }
-    }
-
     private var meetingReady: some View {
         let enabled = model.taskActions?.meetingsEnabled() == true
-        let ready = model.meetingModelsReady(transcriptOnly: model.transcriptOnly)
-        let title = !ready ? "Review models" : enabled ? "Back to tour" : "Enable Meeting Notes"
+        let ready = model.canEnableMeetings
+        let title = !ready ? "Review models" : enabled ? "Continue" : "Enable notes"
         return OnboardingTaskPage(title: "Ready for your next call.",
                                   detail: "When Whytap detects a call, choose Take notes to record or Skip to pass.") {
             OnboardingTaskCard {
@@ -178,9 +168,10 @@ struct OnboardingTaskStage: View {
                     .foregroundStyle(OnboardingTheme.ink2)
             }
         } actions: {
-            HStack(spacing: 10) {
+            OnboardingActions {
                 OnboardingNavigationButton(title: title, action: model.confirmMeetingSetup)
-                if !enabled { OnboardingTaskSecondary(title: "Not now", action: model.deferSetup) }
+            } secondary: {
+                if !enabled { OnboardingTaskSecondary(title: "Set up later", action: model.deferSetup) }
             }
         }
     }
@@ -219,7 +210,7 @@ struct OnboardingTaskStage: View {
                 }
             }
         } actions: {
-            OnboardingNavigationButton(title: "Back to tour", action: model.next)
+            OnboardingNavigationButton(action: model.next)
         }
     }
 }

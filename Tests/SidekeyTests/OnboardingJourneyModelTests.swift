@@ -188,13 +188,17 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let offline = Offline(refusing: Set(refusing.map(\.storageID)))
         let present = env.modelPresent
         let readiness = OnDeviceSpeechReadiness { present.value }
+        let catalogs = ModelCatalogStore(fileURL: catalogURL,
+                                         fetcher: realCatalogs ? OnboardingPreviewProviders() as ModelCatalogFetching : offline)
+        let settings = AgentSettingsStore(defaults: env.defaults, routing: env.routing, catalogs: catalogs)
+        let agent = AgentModelSettings(store: AgentProviderStore(defaults: env.defaults), settings: settings,
+                                       keys: env.keys, probe: { .connected(sessionID: nil) })
         let models = APIAndModelsViewModel(
-            routing: env.routing, keys: env.keys,
-            catalogs: ModelCatalogStore(fileURL: catalogURL,
-                                        fetcher: realCatalogs ? OnboardingPreviewProviders() as ModelCatalogFetching : offline),
+            routing: env.routing, keys: env.keys, catalogs: catalogs,
             checks: ModelCheckStore(defaults: env.defaults), keyStatuses: KeyStatusStore(defaults: env.defaults),
             keyChecker: keyChecker ?? offline, probe: probe ?? offline, serverModelChecker: OnboardingPreviewProviders(),
-            endpoints: offline, inputLanguage: { nil }, onDevice: readiness)
+            endpoints: offline, inputLanguage: { nil }, onDevice: readiness,
+            agentSettings: settings, agentModel: agent, subtitleEngine: .init(defaults: env.defaults))
         let snapshot = env.snapshot
         let permissions = PermissionsSettingsViewModel(
             onComplete: {}, autoComplete: false,
@@ -246,7 +250,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             addTask: { _ in XCTFail(); return false })
     }
 
-    func testMicrophonePromptOnceInDropSetupAndSystemGrantReturnsToPractice() async throws {
+    func testMicrophonePromptsOnceOnTheActivePermissionsPageAndGrantLeadsToSpeech() async throws {
         let env = try makeEnv(accessibility: true)
         var prompts = 0
         let model = try makeModel(env, hotkey: .ready, taskActions: tourActions,
@@ -256,10 +260,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         defer { controller.close() }
         let active = Box(false)
         controller.observeMicrophoneStep { active.value }
-        model.beginSetup(.dictate)
-        model.next() // Speech source
-        model.next() // Microphone
-        XCTAssertEqual(model.step, .microphone)
+        XCTAssertEqual(model.step, .permissions)
         await Task.yield()
         XCTAssertEqual(prompts, 0, "Navigation alone must not prompt in the background")
         active.value = true
@@ -274,28 +275,31 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(prompts, 1)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
-        try await endBeat(env, until: .tryDrop, in: model)
+        try await endBeat(env, until: .source, in: model)
         XCTAssertEqual(prompts, 1)
     }
 
-    func testActiveDropSetupAutomaticallyAsksOnlyAtTheMicrophoneStep() async throws {
+    func testActiveWindowAsksOnTheCombinedPageAndDenialOffersSettingsInPlace() async throws {
         _ = NSApplication.shared
         let env = try makeEnv(accessibility: true)
         var prompts = 0
         let model = try makeModel(env, hotkey: .ready, taskActions: tourActions,
-                                  requests: .init(keyboard: {}, microphone: { prompts += 1 }, inputMonitoring: {}))
+                                  requests: .init(keyboard: {}, microphone: { prompts += 1 }, inputMonitoring: {}),
+                                  skipLanguage: false)
         let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
         defer { controller.close() }
         controller.observeMicrophoneStep { true }
-        model.beginSetup(.dictate)
-        model.next()
+        XCTAssertEqual(model.step, .language)
+        await Task.yield()
         XCTAssertEqual(prompts, 0)
         model.next()
         try await eventually { prompts == 1 }
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .denied)
         model.recheckPermissions()
-        XCTAssertEqual(model.step, .microphone)
-        XCTAssertEqual(model.accessState(.microphone), .notOn)
+        XCTAssertEqual(model.step, .permissions)
+        XCTAssertFalse(model.dwell.isCounting)
+        XCTAssertEqual(OnboardingAccessAction.microphone(model.permissions.snapshot.microphoneStatus,
+                                                         state: model.accessState(.microphone)), .openMicrophoneSettings)
         XCTAssertEqual(prompts, 1)
     }
 
@@ -306,10 +310,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, requests: .init(
                 keyboard: {}, microphone: { XCTFail("Already decided") }, inputMonitoring: {},
                 openSettings: { _ in settings += 1 }))
-            model.beginSetup(.dictate)
-            model.next()
-            model.next()
-            XCTAssertEqual(model.step, .microphone)
+            XCTAssertEqual(model.step, .permissions)
             env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: status)
             model.requestMicrophone()
             XCTAssertEqual(model.permissions.snapshot.microphoneStatus, status)
@@ -321,49 +322,122 @@ final class OnboardingJourneyModelTests: XCTestCase {
         }
     }
 
-    func testTourDropSetupReturnsToTheLiveFieldAndWaitsForContinue() async throws {
+    func testBothGrantsAreRequiredOnOnePageInEitherOrder() async throws {
+        for micFirst in [true, false] {
+            let env = try makeEnv()
+            let model = try makeModel(env, hotkey: .ready, taskActions: tourActions)
+            XCTAssertEqual(model.step, .permissions)
+            XCTAssertEqual(model.steps.filter { [.permissions, .keyboard, .microphone, .inputMonitoring].contains($0) },
+                           [.permissions])
+            env.snapshot.value = .init(accessibilityGranted: !micFirst,
+                                       microphoneStatus: micFirst ? .authorized : .notDetermined)
+            model.recheckPermissions()
+            XCTAssertFalse(model.allSetupPermissionsGranted)
+            XCTAssertFalse(model.dwell.isCounting)
+            XCTAssertEqual(model.step, .permissions)
+            env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+            model.recheckPermissions()
+            XCTAssertTrue(model.allSetupPermissionsGranted)
+            try await endBeat(env, until: .source, in: model)
+        }
+    }
+
+    func testFastDropUsesTheChosenLanguageAndLocalSpeechWithoutAnyLLM() async throws {
         let env = try makeEnv(modelPresent: true, accessibility: true)
-        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions)
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, skipLanguage: false)
         XCTAssertFalse(model.canDictate)
-        model.beginSetup(.dictate)
         XCTAssertEqual(model.step, .language)
-        model.setLanguage(nil)
-        try await endBeat(env, until: .source, in: model)
-        model.chooseOnThisMac()
-        try await endBeat(env, until: .microphone, in: model)
-        try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
+        let language = try XCTUnwrap(AppLanguage.all.first { $0.code == "ru" })
+        model.setLanguage(language)
+        try await endBeat(env, until: .permissions, in: model)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
-        model.permissions.refresh(restartRecoveryPolling: false)
+        model.recheckPermissions()
+        try await endBeat(env, until: .source, in: model)
+        XCTAssertEqual(model.preferences.selectedLanguage?.code, "ru")
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .usage, in: model)
+        try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
+        model.chooseFeatures(fastOnly: true)
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertFalse(model.dwell.isCounting)
+        XCTAssertFalse(model.steps.contains(.modelOffer))
+        XCTAssertFalse(model.steps.contains(.llmKey))
+        for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
+        model.next()
+        XCTAssertEqual(model.step, .thanks)
+    }
+
+    func testAdvancedSetupCanConnectAnLLMAndDoesNotOfferItAgain() async throws {
+        let env = try makeEnv(accessibility: true, microphone: .authorized)
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions)
+        XCTAssertEqual(model.step, .source)
+        model.chooseYourKey()
+        try await endBeat(env, until: .speechKey, in: model)
+        await model.useSpeechKey("sk-0123456789abcdef", provider: .soniox)
+        try await endBeat(env, until: .usage, in: model)
+        let speech = try XCTUnwrap(env.routing.route(for: .dropFast))
+        model.chooseFeatures(fastOnly: false)
+        XCTAssertEqual(model.step, .modelOffer)
+        model.chooseLanguageModel(now: true)
+        XCTAssertEqual(model.step, .llmKey)
+        await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         try await endBeat(env, until: .tryDrop, in: model)
         XCTAssertTrue(model.canDictate)
-        XCTAssertNil(model.route?.goal)
-        XCTAssertFalse(model.dwell.isCounting)
-        model.next()
-        XCTAssertEqual(model.step, .meetingSample)
+        XCTAssertEqual(env.routing.route(for: .dropFast), speech)
+        XCTAssertEqual(env.routing.route(for: .meetingNotes)?.account, .anthropic)
+        XCTAssertNil(env.routing.route(for: .agent))
+        let replay = try makeModel(env, hotkey: .ready, taskActions: tourActions, skipLanguage: false)
+        XCTAssertEqual(replay.step, .usage)
+        replay.chooseFeatures(fastOnly: false)
+        XCTAssertEqual(replay.step, .tryDrop)
+        XCTAssertFalse(replay.steps.contains(.modelOffer))
+        replay.next()
+        XCTAssertEqual(replay.step, .meetingSample)
     }
 
-    func testTourResumingAfterKeyboardGrantStillAsksForTheMicrophone() throws {
-        let env = try makeEnv(modelPresent: true, accessibility: true)
-        env.defaults.set(OnboardingStep.keyboard.rawValue, forKey: OnboardingLaunch.stepKey)
-        let model = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults, taskActions: tourActions)
-        XCTAssertEqual(model.step, .microphone)
-        XCTAssertEqual(model.route?.goal, .dictate)
-        model.deferSetup()
-        XCTAssertEqual(model.step, .tryDrop)
-        XCTAssertEqual(model.steps, OnboardingTaskRoute.pages)
+    func testOldKeyboardAndMicrophoneBookmarksResumeOnOnePermissionsPage() throws {
+        for step in [OnboardingStep.keyboard, .microphone, .inputMonitoring] {
+            let env = try makeEnv(modelPresent: true, accessibility: true)
+            env.defaults.set(step.rawValue, forKey: OnboardingLaunch.stepKey)
+            let model = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults, taskActions: tourActions)
+            XCTAssertEqual(model.step, .permissions)
+            XCTAssertEqual(model.route?.goal, .dictate)
+            model.deferSetup()
+            XCTAssertEqual(model.step, .tryDrop)
+            XCTAssertEqual(model.steps, OnboardingTaskRoute.pages)
+        }
     }
 
-    func testConfiguredDictationStartsWithALiveFieldAndBackPreservesTheRoute() throws {
+    func testInterruptedPermissionsResumeBeforeSpeechAndKeepTheLanguage() async throws {
+        let env = try makeEnv()
+        let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: tourActions, skipLanguage: false)
+        first.setLanguage(try XCTUnwrap(AppLanguage.all.first { $0.code == "ru" }))
+        try await endBeat(env, until: .permissions, in: first)
+        first.stop()
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        let resumed = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults, taskActions: tourActions)
+        XCTAssertEqual(resumed.language?.code, "ru")
+        XCTAssertEqual(resumed.step, .permissions)
+        try await endBeat(env, until: .source, in: resumed)
+        XCTAssertEqual(resumed.nextStep, .usage)
+    }
+
+    func testConfiguredSpeechSkipsSetupAndDeferringTheModelKeepsDictation() throws {
         let env = try makeEnv(accessibility: true, microphone: .authorized)
         let account = try XCTUnwrap(APIAndModelsViewModel.builtInAccount(for: .soniox)?.keychainAccount(in: env.routing))
         try env.keys.save("sx", account: account)
         let route = FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRealtimeModel)
         env.routing.setRoute(route, for: .dropFast)
         let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, skipLanguage: false)
-        XCTAssertEqual(model.steps, [.tryDrop, .meetingSample, .callSample, .thanks])
+        XCTAssertEqual(model.step, .usage)
+        XCTAssertFalse(model.canGoBack)
+        model.chooseFeatures(fastOnly: false)
+        XCTAssertEqual(model.step, .modelOffer)
+        model.chooseLanguageModel(now: false)
         XCTAssertEqual(model.step, .tryDrop)
         XCTAssertTrue(model.canDictate)
-        XCTAssertFalse(model.canGoBack)
+        XCTAssertFalse(model.steps.contains(.llmKey))
         model.lastDropText = "Keep this message"
         model.noteDictated()
         XCTAssertFalse(model.dwell.isCounting)
@@ -389,10 +463,10 @@ final class OnboardingJourneyModelTests: XCTestCase {
             })
         XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
         let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
+        advance(to: .usage, in: first)
+        first.chooseFeatures(fastOnly: false)
+        first.chooseLanguageModel(now: false)
         XCTAssertEqual(first.step, .tryDrop)
-        first.beginSetup(.dictate)
-        XCTAssertEqual(first.step, .language)
-        first.back()
         first.next()
         first.next()
         first.next()
@@ -408,6 +482,9 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let data = try XCTUnwrap(env.defaults.data(forKey: OnboardingLaunch.taskKey))
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Private title"))
         let replay = try makeModel(env, taskActions: actions)
+        advance(to: .usage, in: replay)
+        replay.chooseFeatures(fastOnly: false)
+        replay.chooseLanguageModel(now: false)
         XCTAssertEqual(replay.step, .tryDrop)
         replay.next()
         replay.beginSetup(.notes)
@@ -426,6 +503,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
         resumed.back()
         XCTAssertEqual(resumed.step, .tryDrop)
         XCTAssertNil(resumed.route?.goal)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .modelOffer)
         OnboardingLaunch.finish(in: env.defaults)
         XCTAssertFalse(OnboardingLaunch.consume(in: env.defaults))
         XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))

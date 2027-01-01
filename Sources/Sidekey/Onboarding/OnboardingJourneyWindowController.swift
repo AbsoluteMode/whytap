@@ -123,7 +123,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
         microphoneSubscription = model.$step
             .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
                 .map { _ in () }.prepend(()))
-            .filter { step, _ in step == .microphone }
+            .filter { step, _ in step == .microphone || step == .permissions }
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self, !didClose, isActive() else { return }

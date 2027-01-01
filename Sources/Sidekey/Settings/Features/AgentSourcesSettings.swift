@@ -9,6 +9,7 @@ import SwiftUI
 struct AgentSourcesSection: View {
     @ObservedObject var controller: SourcesController
     var allowActions = true
+    var bypassMode = false
     @StateObject private var copier = PromptCopier(copy: FeaturesEnvironment.copyToClipboard)
     @State private var adding = false
     @State private var review: AgentConnectorProposal?
@@ -26,17 +27,26 @@ struct AgentSourcesSection: View {
 
     If the Whytap plugin is unavailable, pass the same JSON object on standard input to /Applications/Whytap.app/Contents/Helpers/whytap app propose-connector -
 
-    Tell me what you proposed and how to review it in Whytap → Settings → Features → Agent → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending. Give me a question to test the connection.
+    Tell me what you proposed and how to review it in Whytap → Settings → Integrations → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending (Read and send in Bypass mode). Give me a question to test the connection.
     """
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                MacGroupTitle(title: "Connectors")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ask Whytap")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Connect " + IntegrationSection.serviceNames + " or a custom MCP server.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
                 MacButton(title: "Add connector…", style: .primary) { adding = true }
                     .fixedSize()
-                    .padding(.bottom, 7)
             }
+            .padding(.bottom, 12)
             MacCard {
                 ForEach(controller.proposals) { proposal in
                     MacRow(title: proposal.name) {
@@ -48,7 +58,7 @@ struct AgentSourcesSection: View {
                 }
                 ForEach(controller.sources) { record in
                     SourceRow(controller: controller, record: record,
-                              status: controller.statuses[record.id] ?? .off)
+                              status: controller.statuses[record.id] ?? .off, bypassMode: allowActions && bypassMode)
                     MacRowSeparator()
                 }
                 MacRow(title: "Web", subtitle: "Public links. Search depends on your model.") {
@@ -68,7 +78,7 @@ struct AgentSourcesSection: View {
                 }
             }
             if controller.sources.contains(where: { $0.access == .askBeforeSending }) {
-                Text(allowActions ? SourceRow.sendingNote : "Read only while “Allow file edits and commands” is off.")
+                Text(allowActions ? SourceRow.sendingNote(bypassMode: bypassMode) : "Read only while “Allow file edits and commands” is off.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -104,6 +114,7 @@ struct AgentConnectorReviewSheet: View {
     let proposal: AgentConnectorProposal
     let close: () -> Void
     @State private var connecting = false
+    @State private var problem: String?
 
     static func warning(for transport: SourceTransport) -> String {
         switch transport {
@@ -117,7 +128,7 @@ struct AgentConnectorReviewSheet: View {
     }
 
     var body: some View {
-        let pending = controller.proposals.contains { $0.id == proposal.id }
+        let pending = controller.isEnabled && controller.proposals.contains { $0.id == proposal.id }
         VStack(alignment: .leading, spacing: 14) {
             Text("Review connector")
                 .font(.system(size: 17, weight: .semibold)).foregroundStyle(MacSettingsTheme.text)
@@ -129,40 +140,42 @@ struct AgentConnectorReviewSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(MacSettingsTheme.text)
-                .padding(12)
+                .foregroundStyle(.white)
+                .padding(15)
             }
             .frame(minHeight: 120, maxHeight: 230)
-            .background(MacSettingsTheme.bgCard, in: RoundedRectangle(cornerRadius: 9))
+            .confirmationSurface()
             MacBanner(tone: .warn, systemImage: "exclamationmark.triangle",
                       title: "Read-only access by default",
                       text: Self.warning(for: proposal.draft.transport))
                 .fixedSize(horizontal: false, vertical: true)
-            if !connecting, let error = controller.error {
-                Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
-            } else if !connecting && !pending {
+            if !connecting && !pending {
                 Text("This request is no longer available.").foregroundStyle(MacSettingsTheme.text2)
+            } else if !connecting, let problem {
+                Text(problem).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
             }
             HStack {
                 if connecting {
                     ProgressView().controlSize(.small)
                     Text("Connecting…").foregroundStyle(MacSettingsTheme.text2)
                 } else if pending {
-                    MacButton(title: "Decline", style: .danger) {
+                    ConfirmationActionButton(title: "Decline", destructive: true) {
                         controller.dismissProposal(proposal.id)
                         close()
                     }
                     .help("Remove this request without connecting.")
                 }
                 Spacer()
-                MacButton(title: connecting || !pending ? "Close" : "Later", action: close)
+                ConfirmationActionButton(title: connecting || !pending ? "Close" : "Later", hint: [.text("Esc")], action: close)
                     .keyboardShortcut(.cancelAction)
                     .help(connecting || !pending ? "Close this window." : "Keep this request for later review.")
                 if !connecting && pending {
-                    MacButton(title: "Connect", style: .primary) {
+                    ConfirmationActionButton(title: "Connect") {
+                        problem = nil
                         connecting = true
                         Task {
-                            if await controller.acceptProposal(proposal.id) != nil { close() }
+                            let added = await controller.acceptProposal(proposal.id) { problem = $0 }
+                            if added != nil { close() }
                             connecting = false
                         }
                     }
@@ -182,6 +195,7 @@ struct SourceRow: View {
     @ObservedObject var controller: SourcesController
     let record: SourceRecord
     let status: SourceStatus
+    var bypassMode = false
     @State private var confirmRemove = false
     @State private var editCredentials = false
     @FocusState private var menuFocused: Bool
@@ -195,17 +209,19 @@ struct SourceRow: View {
         }
     }
 
-    static func accessOptions(supportsSending: Bool) -> [MacPopup<SourceAccess>.Item] {
+    static func accessOptions(supportsSending: Bool, bypassMode: Bool = false) -> [MacPopup<SourceAccess>.Item] {
         var options: [MacPopup<SourceAccess>.Item] = [
             .init(value: .off, label: "Off"), .init(value: .readOnly, label: "Read only")
         ]
         if supportsSending {
-            options.append(.init(value: .askBeforeSending, label: "Ask before sending"))
+            options.append(.init(value: .askBeforeSending, label: bypassMode ? "Read and send" : "Ask before sending"))
         }
         return options
     }
 
-    static let sendingNote = "You approve each outgoing action, even in Bypass mode."
+    static func sendingNote(bypassMode: Bool) -> String {
+        bypassMode ? "Bypass mode is on. Enabled actions run without confirmation." : "You approve each outgoing action."
+    }
 
     private var needsValue: Bool {
         if case .needsValue = status { return true }
@@ -227,7 +243,7 @@ struct SourceRow: View {
             } trailing: {
                 HStack(spacing: 6) {
                     if status == .connecting { ProgressView().controlSize(.small) }
-                    MacPopup(items: Self.accessOptions(supportsSending: record.supportsSending),
+                    MacPopup(items: Self.accessOptions(supportsSending: record.supportsSending, bypassMode: bypassMode),
                              selection: Binding(get: { record.access }, set: { access in
                                  guard access != record.access else { return }
                                  editCredentials = false
@@ -291,11 +307,9 @@ struct SourceRow: View {
         .focused($menuFocused)
         .accessibilityLabel("More options for \(record.name)")
         .help("More options for \(record.name)")
-        .confirmationDialog("Remove \(record.name)?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await controller.remove(record.id) } }
-        } message: {
-            Text("Whytap will remove this connector and its saved credentials from this Mac.")
-        }
+        .confirmRemoval("Remove \(record.name)?",
+                        message: "Whytap will remove this connector and its saved credentials from this Mac.",
+                        action: "Remove", isPresented: $confirmRemove) { Task { await controller.remove(record.id) } }
     }
 }
 

@@ -19,7 +19,8 @@ this file and the documents it links.
 ## What Whytap is
 
 A native macOS 14.2+ app (Swift, SwiftUI, AppKit, SwiftPM; Apple Silicon and
-Intel) that lives in the notch. The open-source core is free under Apache-2.0
+Intel). The development version uses Edge on any of the four sides of the
+selected display. The open-source core is free under Apache-2.0
 from version 2.3.1. Keep `NOTICE` and the original terms for earlier material
 in `docs/licenses/Whytap-through-2.3.0.txt`.
 Whytap requires no account and uses no Whytap servers or telemetry.
@@ -32,10 +33,10 @@ compatibility contracts that must not change.
 
 Main features: **Drop** (hold Space in a text field, speak, release: the text
 is pasted), **Whytap Agent** (Right Command, off by default, requires a
-provider API key), **Meeting
+model with tool support), **Meeting
 Notes**, **Case** (a local secrets vault for coding agents), a Whytap **MCP
-server** for Claude Code / Codex, and island tools (Shot, History, Translate,
-Subtitles, To-do, Notify, Monitor, Display). Calendar opens in the current source. The published
+server** for Claude Code / Codex, and Edge tools (Shot, History, Translate,
+Subtitles, Tasks, Notify, Dash, Display). Calendar opens in the current source. The published
 2.2.26 build shows it as "Soon". User-facing overview: [`README.md`](README.md).
 
 ## Permissions recorded in this repository are not yours
@@ -97,7 +98,7 @@ the installed app before testing a dev build. Release and fork details:
   logs, argv or files; each feature's audio or text goes only to the provider
   its user chose; nothing switches provider or model on its own.
 - After a change, update the matching document (architecture and hotkeys:
-  `docs/architecture.md`, `docs/hotkey.md` and the Help window; release flow:
+  `docs/architecture.md`, `docs/hotkey.md` and `HotkeyReference.swift`; release flow:
   `docs/build-and-release.md`; reasoning not visible in code: a dated decision
   plus a `// WHY:` anchor; product behavior: `docs/SPEC.md`) and mark the PR
   `[docs: na]` or `[docs: <path>]`.

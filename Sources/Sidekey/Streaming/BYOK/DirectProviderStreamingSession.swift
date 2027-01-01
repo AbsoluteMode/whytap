@@ -58,6 +58,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
     /// delivery recovers their audio. Only has effect with `resilient`.
     /// WHY: .project-docs/decisions/2026-11-12-drop-auto-stop-local-rule-only.md
     private let endsOnlyByStop: Bool
+    private let requiresConfirmedInput: Bool
 
     private var upstream: BYOKUpstreamSession?
     private var audioTask: Task<Void, Never>?
@@ -114,7 +115,8 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         stallSeconds: Double = DirectProviderStreamingSession.defaultStallSeconds,
         noProgressResolveSeconds: Double = DirectProviderStreamingSession.defaultNoProgressResolveSeconds,
         resilient: Bool = AgentFeatureGate.resilientDropDeliveryEnabled,
-        endsOnlyByStop: Bool = false
+        endsOnlyByStop: Bool = false,
+        requiresConfirmedInput: Bool = false
     ) {
         self.audioEngine = audioEngine
         self.adapter = adapter
@@ -124,6 +126,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         self.noProgressResolveSeconds = noProgressResolveSeconds
         self.resilient = resilient
         self.endsOnlyByStop = endsOnlyByStop
+        self.requiresConfirmedInput = requiresConfirmedInput
         self.progress = StreamingProgressMonitor(
             stallSeconds: stallSeconds,
             now: { ProcessInfo.processInfo.systemUptime }
@@ -172,18 +175,18 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
             var marked = false
             for await chunk in self.audioEngine.chunks {
                 guard !Task.isCancelled else { return }
-                await session.sendAudio(chunk)
+                // Keep draining capture locally after a transport failure.
+                if !self.degraded { await session.sendAudio(chunk) }
                 if !marked {
                     marked = true
                     await MainActor.run { [weak self] in self?.progress.noteAudioSent() }
                 }
             }
             guard !Task.isCancelled else { return }
-            os_log(
-                "byok stream: audio drained; sending endInput",
-                log: Self.log, type: .info
-            )
-            await session.endInput()
+            if !self.degraded {
+                os_log("byok stream: audio drained; sending endInput", log: Self.log, type: .info)
+                await session.endInput()
+            }
             // Signal a CLEAN completion so the degraded resolve can tell a
             // finished drain from one wedged on a dead upstream (see
             // `awaitDegradedDrainBounded`). A single main hop at end-of-turn —
@@ -275,9 +278,8 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
                             "byok stream: no-progress hard resolve; stopping capture",
                             log: Self.log, type: .error
                         )
-                        // Stop the engine here (on main actor) so the audio task's
-                        // `for await chunk in audioEngine.chunks` finishes and
-                        // `await audioTask?.value` in the after-loop doesn't hang.
+                        // A hard stop ends the release wait even if a send is stuck.
+                        self.stopped = true
                         self.audioEngine.stop()
                         return true
                     }
@@ -334,6 +336,12 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
                 }
                 continue
             case .done(let text):
+                // A socket can close with a valid earlier segment, while a
+                // correction at the end of the command is still pending.
+                if requiresConfirmedInput && (!stopped || !session.commandInputConfirmed) {
+                    await teardown(session)
+                    return .failed(.transportFailed)
+                }
                 if resilient, endsOnlyByStop, !stopped {
                     degraded = true
                     os_log(
@@ -400,7 +408,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         }
         if degraded {
             await awaitDegradedDrainBounded()
-            if cancelled {
+            if cancelled || Task.isCancelled {
                 await teardown(session)
                 return .cancelled
             }
@@ -510,38 +518,21 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         }
     }
 
-    /// Bound the post-degrade wait so a dead upstream can't wedge the resolve.
-    ///
-    /// A mid-turn transport degrade closes the upstream but keeps the mic
-    /// capturing, so `run()` must wait for the user to RELEASE before resolving
-    /// `.degraded` (resolving earlier would truncate the utterance). The retained
-    /// PCM the batch recovery needs is teed at CAPTURE time — complete
-    /// independent of the send loop — so once the user releases there is nothing
-    /// left for the drain to contribute.
-    ///
-    /// Two phases:
-    ///   1. Release wait — unbounded. The engine keeps capturing after a
-    ///      transport/soft-stall degrade, so we must not resolve until it has
-    ///      stopped producing. That happens on `stop()` (user release,
-    ///      `stopped`), `cancel()` (`cancelled`), or the no-progress hard resolve
-    ///      (`audioEngine.stop()` with neither flag set — observed via the
-    ///      forward loop finishing, `audioTaskCompleted`). The hold length is the
-    ///      user's to decide, so this wait has no ceiling.
-    ///   2. Residual drain — bounded by `stopWatchdog`. `audioTaskCompleted`
-    ///      flips when the forward loop finishes cleanly (fast path: sends to a
-    ///      closed socket fail promptly). If it wedges instead, the deadline wins
-    ///      and we proceed anyway; `teardown` cancels the orphaned task.
-    ///
-    /// Polling (not `await audioTask.value`) is deliberate: a `Task<Void,
-    /// Never>.value` await can't be abandoned on a deadline, so it would just
-    /// reintroduce the hang. Every flag is `@MainActor` state on this
-    /// `@MainActor` class, so the reads are free.
+    /// The engine flushes any partial chunk after the silence gate or its
+    /// 600 ms failsafe. The tee is complete then, even if a WebSocket send
+    /// has not returned. Cancel and hard no-progress stop the engine directly.
     private func awaitDegradedDrainBounded() async {
-        while !stopped && !cancelled && !audioTaskCompleted {
+        if let end = audioEngine.captureEnd {
+            for await _ in end {}
+            return
+        }
+        // Other sources expose only the chunk stream. Allow the user's full
+        // hold, then bound a stuck drain by the capture and transport limits.
+        while !stopped && !cancelled && !audioTaskCompleted && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        let deadline = ContinuousClock.now + stopWatchdog
-        while !audioTaskCompleted && !cancelled && ContinuousClock.now < deadline {
+        let deadline = ContinuousClock.now + min(stopWatchdog, .seconds(StreamingAudioEngine.finishFailsafeSeconds))
+        while !audioTaskCompleted && !cancelled && !Task.isCancelled && ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -563,18 +554,9 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         // and audioTask sends endInput() after the last chunk. cancel()
         // keeps the immediate stop().
         audioEngine.finish()
-        // Already degraded mid-recording (transport died / stall): the upstream
-        // is closed and there is nothing to finalize. Skip the watchdog and
-        // finish the chunk stream NOW (`finish()` above keeps it open for the
-        // tail; `stop()` closes it immediately) so the audio task drains its
-        // last chunk + `endInput()` and completes — that completion is exactly
-        // what the after-loop `await audioTask?.value` is waiting on to resolve
-        // `.degraded`. `degraded` is only ever set when `resilient` is true, but
-        // keep the guard explicit so the OFF path can never reach this branch.
-        if resilient, degraded {
-            audioEngine.stop()
-            return
-        }
+        // A broken connection has nothing to finalize, but local recovery
+        // still needs the release tail. The degraded path waits for the tee.
+        if resilient, degraded { return }
         watchdogTask?.cancel()
         watchdogTask = Task { [weak self, stopWatchdog] in
             try? await Task.sleep(for: stopWatchdog)

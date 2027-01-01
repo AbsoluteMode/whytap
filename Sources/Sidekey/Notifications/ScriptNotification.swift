@@ -82,7 +82,12 @@ struct LocalNotificationEvent: Codable, Identifiable, Equatable, Sendable {
     // WHY: .project-docs/decisions/2026-11-20-input-language-suggestion.md
     var inputLanguageCode: String? = nil
 
-    var canActivate: Bool { meetingID != nil || inputLanguageCode != nil || link != nil }
+    /// Local row reference. Never read from script payloads or external URLs.
+    var dropHistoryID: Int64? = nil
+    /// Short built-in banner copy. History and VoiceOver keep the full body.
+    var compactBody: String? = nil
+
+    var canActivate: Bool { meetingID != nil || inputLanguageCode != nil || dropHistoryID != nil || link != nil }
 
     var resolvedDuration: TimeInterval { customDuration ?? 8 }
 

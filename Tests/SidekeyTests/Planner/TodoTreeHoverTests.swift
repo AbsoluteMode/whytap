@@ -103,6 +103,13 @@ final class TodoTreeHoverTests: XCTestCase {
 
         model.beginEditing(.status(child.id))
         XCTAssertEqual(model.editor?.text, "готово, результаты отправил Свете в тг")
+        model.editor?.text = "На приёмке · Проверь график"
+        XCTAssertTrue(model.commitEditor())
+        model.beginEditing(.status(child.id))
+        XCTAssertEqual(model.editor?.text, "Ready for review · Проверь график")
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.last?.status, "На приёмке · Проверь график")
+        model.beginEditing(.status(child.id))
         model.editor?.text = "  "
         XCTAssertTrue(model.commitEditor())
         XCTAssertNil(store.archive.tasks.last?.status, "An empty status clears it")
@@ -122,6 +129,26 @@ final class TodoTreeHoverTests: XCTestCase {
 
     /// The hover "+" and the context menu share one rule; the deepest level
     /// and closed tasks never open a subtask field.
+    func testEditingInstructionKeepsOriginalLabelAtTheStatusLimit() throws {
+        let store = PlannerStore(url: url)
+        let original = "В работе · " + String(repeating: "я", count: 289)
+        let task = PlannerTask(title: "Long instruction", status: original)
+        XCTAssertEqual(original.count, 300)
+        XCTAssertTrue(store.saveTask(task))
+        let model = TodoHoverModel(store: store)
+        model.begin()
+        model.beginEditing(.status(task.id))
+        let draft = try XCTUnwrap(model.editor?.text)
+        XCTAssertTrue(draft.hasPrefix("In progress · "))
+        model.editor?.text = String(draft.dropLast()) + "!"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.first?.status, String(original.dropLast()) + "!")
+        model.beginEditing(.status(task.id))
+        model.editor?.text = "Ready for review"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.first?.status, "Ready for review")
+    }
+
     func testSubtaskEligibilityAtDepthAndForClosedTasks() throws {
         let store = PlannerStore(url: url)
         var parent: UUID?
@@ -199,7 +226,7 @@ final class TodoTreeHoverTests: XCTestCase {
 
     func testOffscreenTreeFixtures() async throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else {
-            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To-do tree fixtures")
+            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To Do tree fixtures")
         }
         _ = NSApplication.shared
         let destination = URL(fileURLWithPath: output)
@@ -239,11 +266,53 @@ final class TodoTreeHoverTests: XCTestCase {
 /// Hovering a row whose text is cut off shows its full text left of the drawer.
 @MainActor
 final class TodoHoverPreviewTests: XCTestCase {
+    func testRecognizedLabelsKeepInstructionsForDisclosure() {
+        let done = TodoCompactStatus.rowText("готово, результаты отправил")
+        XCTAssertEqual(done.label, "Done")
+        XCTAssertEqual(done.instruction, "результаты отправил")
+        let row = TodoCompactStatus.rowText("На приёмке · Проверь: первая и вторая строки.")
+        XCTAssertEqual(row.label, "Ready for review")
+        XCTAssertEqual(row.instruction, "Проверь: первая и вторая строки.")
+        XCTAssertEqual(TodoCompactStatus.rowText("В   работе — замена").instruction, "замена")
+        XCTAssertEqual(TodoCompactStatus.rowText("Ready for review: Check the wrap").instruction, "Check the wrap")
+        for text in ["Ready for review", "Следующий шаг: проверить", "Ожидаем версию 3.2", "In progress"] {
+            XCTAssertEqual(TodoCompactStatus.rowText(text).label, text)
+            XCTAssertNil(TodoCompactStatus.rowText(text).instruction)
+        }
+    }
+
+    func testEnglishTaskLabelsKeepFreeTextAndStoredValues() {
+        for (raw, expected) in [
+            ("В работе", "In progress"), ("На приёмке", "Ready for review"),
+            ("Нужны вы", "Needs your action"), ("Нужен ответ", "Reply needed"),
+            ("Нужен выбор", "Decision needed"), ("На доработке", "Changes in progress"),
+            ("Принято", "Accepted"), ("Отложено", "Deferred"), ("Ждёт установки", "Awaiting installation"),
+            ("ready_to_check", "Ready for review"), ("needs_you", "Needs your action")
+        ] {
+            let text = raw + " · Проверь: раз, два."
+            let task = PlannerTask(title: "Запись", status: text)
+            let preview = TodoTaskPreview(task: task, status: text, parent: "Голос")
+            XCTAssertEqual(preview.displayStatus, expected + " · Проверь: раз, два.")
+            XCTAssertEqual(TodoCompactStatus.displayLabel(text), expected)
+            XCTAssertEqual(TodoCompactStatus.rowText(raw).label, expected)
+            XCTAssertEqual(TodoCompactStatus.classify(expected), TodoCompactStatus.classify(raw))
+            XCTAssertEqual(task.status, text)
+        }
+        XCTAssertEqual(TodoCompactStatus.displayText("  НА  ПРИЕМКЕ — Сверь UI"), "Ready for review — Сверь UI")
+        for value in ["Текст без статуса", "В работе клиента: пример", "Исправить: на приёмке", "v2.2 · delayed"] {
+            XCTAssertEqual(TodoCompactStatus.displayText(value), value)
+        }
+    }
+
     func testOnlyCutOffTitlesOrStatusesGetAPreview() {
         let width: CGFloat = 200
         XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: "Купить кофе", status: nil, textWidth: width))
-        XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: "Карточки: проверка первоисточников", status: "готово", textWidth: width),
-                       "Two lines are fully visible in the row")
+        let title = "Карточки: проверка первоисточников"
+        XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: title, status: nil, textWidth: width))
+        XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(title: title, status: "готово", textWidth: width),
+                      "A status takes the second line")
+        XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(title: "Edit", status: "В работе · проверить", textWidth: width),
+                      "A short instruction still needs a preview when the list shows its label only")
         XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(
             title: "ВкусВилл: схема персонализации ленты под 5 отделов (тег отдела на карточке, своя лента в аккаунте)",
             status: nil, textWidth: width))
@@ -298,7 +367,7 @@ final class TodoHoverPreviewTests: XCTestCase {
     }
 
     private func renderPreview(_ task: PlannerTask, backdrop: Color, scheme: ColorScheme) async throws -> NSBitmapImageRep {
-        let host = NSHostingView(rootView: TodoHoverPreviewBubble(task: task, parentTitle: "Созвон со Светой 3 ноября", subtasks: 2)
+        let host = NSHostingView(rootView: TodoHoverPreviewBubble(task: task)
             .padding(10).background(backdrop).environment(\.colorScheme, scheme))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: host.fittingSize),

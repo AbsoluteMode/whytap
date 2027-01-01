@@ -33,19 +33,16 @@ struct IslandCaseProjectRow: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
     var body: some View {
         let actions = Self.actions(isStarred: section.isStarred)
         let shape = RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-        let actionsWidth = CGFloat(actions.count) * (IslandCaseVaultStyle.iconButtonSize + 4)
         return HStack(spacing: 4) {
             Button(action: onToggle) {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(IslandInk.color.opacity(0.52))
+                        .foregroundStyle(IslandInk.color)
+                        .caseActionInk(rest: 0.52)
                         .frame(width: 10)
 
                     Text(section.name)
@@ -66,7 +63,7 @@ struct IslandCaseProjectRow: View {
                 .frame(height: IslandCaseVaultStyle.rowHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(CardPressStyle(trailing: actionsWidth + 6))
+            .buttonStyle(CaseAccessButtonStyle(tracksInactiveWindow: true))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(section.name)
             .accessibilityValue("\(section.keyCount)")
@@ -87,34 +84,16 @@ struct IslandCaseProjectRow: View {
         }
         .padding(.trailing, 6)
         .frame(height: IslandCaseVaultStyle.rowHeight)
-        .background(shape.fill(IslandInk.color.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
+        .background(shape.fill(IslandInk.color.opacity(isDropTargeted ? 0.19 : 0.10)))
         .overlay(shape.strokeBorder(IslandInk.color.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
             .allowsHitTesting(false))
         .contentShape(shape)
-        .background(CaseHoverRegion(active: $hovering))
-    }
-
-    /// The press and focus ring span the card without extending the toggle's
-    /// hit target underneath any of the action buttons.
-    private struct CardPressStyle: ButtonStyle {
-        let trailing: CGFloat
-        @Environment(\.isFocused) private var focused
-        @Environment(\.isEnabled) private var enabled
-
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.background {
-                CaseAccessInteractionOverlay(hovering: false, pressed: configuration.isPressed,
-                                             focused: focused, enabled: enabled,
-                                             cornerRadius: IslandCaseVaultStyle.rowCornerRadius)
-                    .padding(.trailing, -trailing)
-                    .allowsHitTesting(false)
-            }
-        }
     }
 }
 
 /// Inline confirm under a project header; deleting removes its keys too.
 struct IslandCaseProjectDeleteConfirmation: View {
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
     let name: String
     let keyCount: Int
     let onConfirm: () -> Void
@@ -122,45 +101,38 @@ struct IslandCaseProjectDeleteConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount))
-                .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .medium))
-                .foregroundStyle(.white.opacity(0.86))
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount), systemImage: "trash")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("This can’t be undone.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .confirmationSurface(radius: 16)
+            HStack(spacing: 7) {
                 Button(action: onCancel) {
-                    pill(.no, fill: .white.opacity(0.13))
+                    ConfirmationLabel(title: "Cancel", contents: hotkeys.confirmations.decline.contents)
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 13))
+                .buttonStyle(ConfirmationButtonStyle())
                 .accessibilityLabel("Cancel project deletion")
-                .accessibilityHint("Option N")
+                .accessibilityHint(hotkeys.confirmations.decline.title)
                 .accessibilityIdentifier("case.project.delete.cancel")
 
                 Button(action: onConfirm) {
-                    pill(.yes, fill: .red.opacity(0.68))
+                    ConfirmationLabel(title: "Delete", contents: hotkeys.confirmations.accept.contents)
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 13))
+                .buttonStyle(ConfirmationButtonStyle(destructive: true))
                 .accessibilityLabel("Delete project \(name)")
-                .accessibilityHint("Option Y")
+                .accessibilityHint(hotkeys.confirmations.accept.title)
                 .accessibilityIdentifier("case.project.delete.confirm")
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .fill(Color.red.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .stroke(Color.red.opacity(0.30), lineWidth: 0.7))
-    }
-
-    private func pill(_ key: CaseApprovalKey, fill: Color) -> some View {
-        HotkeyHintView(contents: key.contents, style: .keycaps, size: .compact)
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Capsule().fill(fill))
-            .contentShape(Capsule())
+        .padding(.vertical, 4)
     }
 }
 
@@ -218,8 +190,10 @@ struct CaseProjectDeleteKeys: NSViewRepresentable {
 
         func route(_ event: NSEvent, in focusedWindow: NSWindow) -> Bool {
             guard monitor != nil, event.type == .keyDown, !event.isARepeat, event.timestamp >= presentedAt,
-                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option,
-                  let key = CaseApprovalKeyFilter.key(forKeyCode: Int64(event.keyCode)),
+                  !HotkeyRecordingCapture.isActive,
+                  let key = CaseApprovalKeyMode.confirmation.answer(keyCode: Int64(event.keyCode),
+                      flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)),
+                      shortcuts: HotkeyPreferences.shared.confirmations),
                   key == .yes || key == .no,
                   window === focusedWindow, event.window === focusedWindow, focusedWindow.isVisible,
                   focusedWindow.attachedSheet == nil, NSApp.modalWindow == nil,

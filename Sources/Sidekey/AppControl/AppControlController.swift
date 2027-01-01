@@ -72,7 +72,7 @@ final class AppControlController {
         self.activity = activity ?? {
             let state = AppState.shared
             return .object(["drop": .string(String(describing: state.phase)),
-                            "agent": .string(String(describing: state.agentPhase)),
+                            "agent": .string(state.agentLiveActive ? "live" : String(describing: state.agentPhase)),
                             "meetingRecording": .bool(state.meetingRecordingActive),
                             "translationActive": .bool(state.translationActive)])
         }
@@ -117,23 +117,23 @@ final class AppControlController {
                 let todo = try TodoRequest(request.operation, args)
                 guard todo.mutates else {
                     store.refreshFromDisk()
-                    guard store.canWrite else { return .failure("planner_unreadable", store.errorMessage ?? "Couldn’t read the to-do list.") }
+                    guard store.canWrite else { return .failure("planner_unreadable", store.errorMessage ?? "Couldn’t read the task list.") }
                     var nodes = store.archive.tasks.map(\.node)
-                    return .success(try todo.apply(to: &nodes, now: Date())("app"))
+                    return .success(try todo.apply(to: &nodes, now: Date(), projects: store.projects)("app"))
                 }
                 var expected: [TodoNode] = []
                 let reply = try store.editTasks { nodes in
-                    let reply = try todo.apply(to: &nodes, now: Date())
+                    let reply = try todo.apply(to: &nodes, now: Date(), projects: store.projects)
                     expected = nodes
                     return reply
                 }
                 // Confirm from the saved state, not from the request.
                 guard store.archive.tasks.map(\.node) == expected else {
-                    return .failure("unconfirmed", "The saved to-do list does not contain the change.")
+                    return .failure("unconfirmed", "The saved task list does not contain the change.")
                 }
                 return .success(reply("app"))
             } catch let failure as PlannerTodoFile.Failure { return failure.response }
-            catch { return .failure("save_failed", "Couldn’t save the to-do list.") }
+            catch { return .failure("save_failed", "Couldn’t save the task list.") }
         case "get_state":
             guard args.isEmpty else { return invalid() }
             let features = AIFeature.activeCases.map { feature in
@@ -243,10 +243,10 @@ final class AppControlController {
                 preferences.setMode(mode, source: .appControl)
             case ("dropEdit", .bool(let enabled)):
                 if enabled {
-                    let status = models.currentModelStatus(for: .dropSmartCleanup)
-                    let snapshot = FeatureSetupSnapshot(models: [.dropSmartCleanup: status])
-                    guard FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet else {
-                        return .failure("not_configured", "Choose a working text model for Drop before enabling Edit.")
+                    let status = models.currentModelStatus(for: .dropEdit)
+                    let snapshot = FeatureSetupSnapshot(models: [.dropEdit: status])
+                    guard FeatureCatalog.modelState(.dropEdit, snapshot: snapshot).isMet else {
+                        return .failure("not_configured", "Choose a working text model for Edit in Keys & models.")
                     }
                 }
                 dropEdit.isEnabled = enabled

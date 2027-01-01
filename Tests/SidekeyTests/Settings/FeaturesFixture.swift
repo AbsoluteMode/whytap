@@ -63,7 +63,8 @@ struct FeaturesFixture {
 
     init(_ state: State, dropMode: TranscriptionMode = .fast,
          onDevice status: OnDeviceSpeechModelStatus? = nil,
-         keys injectedKeys: ProviderKeyStore? = nil) async throws {
+         keys injectedKeys: ProviderKeyStore? = nil,
+         layoutSwitch: LayoutSwitchController? = nil) async throws {
         suite = "Features-\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent(suite + ".json")
@@ -138,6 +139,8 @@ struct FeaturesFixture {
             volumeDuck: VolumeDuckConfig(defaults: defaults),
             autoStop: DropAutoStopPreferences(defaults: defaults),
             dropEdit: DropEditPreferences(defaults: defaults),
+            adaptive: AdaptiveDictation(dependencies: .init(defaults: defaults, watcher: .init(fields: AXAdaptiveFieldAccess()))),
+            replacements: DropReplacementStore(defaults: defaults),
             agentOn: { usual }, meetingsOn: { false }, googleOn: { usual },
             supportsOnDevice: state != .freshIntel,
             onDevice: controller,
@@ -145,11 +148,36 @@ struct FeaturesFixture {
             hoverStore: hoverStore,
             notifySupervisor: notifySupervisor,
             meetingNotifications: MeetingReadyNotifications(defaults: defaults, hub: hub),
+            taskNotifications: TaskStatusNotifications(defaults: defaults, hub: hub),
             notificationSounds: NotificationSoundSettings(defaults: defaults),
             monitor: monitor,
             notifyRoot: notifyRoot,
             copyText: { clipboard.texts.append($0) })
+        let translation = TranslationSettingsModels(text: TextTranslationModel(), subtitles: LiveSubtitleModel())
+        environment.translationModels = { translation }
+        environment.vocabulary = VocabularyCache(defaults: defaults)
+        environment.filler = FillerTermsStore(defaults: defaults)
+        environment.edgePlacement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         environment.calendarConnections = calendars
+        environment.agentSources = SourcesController(
+            enabled: true, directory: files.appendingPathComponent("agent"),
+            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) }),
+            classifier: nil, environment: .init(resolve: { _ in XCTFail("Unexpected connector launch"); return nil },
+                                               base: { [:] }))
+        environment.agentSettings = AgentSettingsStore(defaults: defaults, routing: routing)
+        environment.backup = BackupViewModel(defaults: defaults, keyStore: MemoryTokenStore(),
+                                              githubTokenStore: MemoryTokenStore(), pendingKeyStore: MemoryTokenStore())
+        let tasks = TodoConnectorsStore(defaults: defaults)
+        environment.todoConnectors = TodoConnectorsModel(store: tasks, runner: TodoCheckRunner(store: tasks),
+                                                         settings: environment.agentSettings, read: { _ in
+            XCTFail("A disabled task integration must not load services")
+            return []
+        })
+        if let layoutSwitch {
+            environment.layoutSwitch = layoutSwitch
+            environment.switchOn = { layoutSwitch.isEnabled }
+            environment.setSwitch = layoutSwitch.setEnabled
+        }
         self.environment = environment
     }
 
@@ -159,6 +187,11 @@ struct FeaturesFixture {
         try? FileManager.default.removeItem(at: catalogURL)
         notifySupervisor.stop()
         try? FileManager.default.removeItem(at: files)
+    }
+
+    func context(_ selection: SettingsWindowSelection) -> FeatureScreenContext {
+        FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
+                             permissions: permissions, environment: environment)
     }
 
     var snapshot: FeatureSetupSnapshot {

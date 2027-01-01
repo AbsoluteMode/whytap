@@ -15,7 +15,36 @@ struct StreamingAudioChunker {
     /// Number of Int16 samples per emitted chunk. Default `1920` is
     /// 120 ms at 16 kHz, matching the Soniox realtime spec
     /// against.
-    let chunkSampleCount: Int
+    private(set) var chunkSampleCount: Int
+    private static let tailSamples = 640
+    var inRealtimeTail: Bool { chunkSampleCount == Self.tailSamples }
+
+    /// Once Stop is requested, keep sending the end of the word while
+    /// listening for silence. 40 ms divides the normal 120 ms packet, so
+    /// no existing boundary moves later. Both sizes contain even numbers
+    /// of samples for the 16 → 24 kHz adapter.
+    // WHY: docs/decisions/2026-12-24-drop-stop-paste-latency.md
+    mutating func beginRealtimeTail() -> Data? {
+        guard chunkSampleCount == 1920 else { return nil }
+        chunkSampleCount = Self.tailSamples
+        return feedTail(samples: [], finishing: false)
+    }
+
+    /// One packet per callback even when it supplies several 40 ms
+    /// blocks. Leave any later callback for the ordinary final drain.
+    mutating func feedTail(samples: [Float], finishing: Bool, reachedSampleLimit: Bool = false) -> Data? {
+        var chunks = feed(samples: samples)
+        if finishing || reachedSampleLimit {
+            // While capture continues, keep an odd last sample paired
+            // with the next input for the 3:2 resampler.
+            let carry = !finishing && !pending.count.isMultiple(of: 2) ? pending.removeLast() : nil
+            if let residual = drain() { chunks.append(residual) }
+            if let carry { pending.append(carry) }
+        }
+        guard var packet = chunks.first else { return nil }
+        for chunk in chunks.dropFirst() { packet.append(chunk) }
+        return packet
+    }
 
     /// Accumulated samples not yet flushed as a chunk.
     private var pending: [Int16] = []
@@ -29,7 +58,7 @@ struct StreamingAudioChunker {
     /// Int16) and return any whole chunks the new feed completes.
     /// Residual samples stay buffered until the next call or `drain()`.
     mutating func feed(samples: [Float]) -> [Data] {
-        guard !samples.isEmpty else { return [] }
+        guard !samples.isEmpty || pending.count >= chunkSampleCount else { return [] }
         pending.reserveCapacity(pending.count + samples.count)
         for sample in samples {
             let clamped = max(Float(-1.0), min(Float(1.0), sample))
@@ -37,15 +66,21 @@ struct StreamingAudioChunker {
             // -32767, which keeps the conversion symmetric around 0 and
             // avoids overflow at exact -1.0.
             let scaled = Int16(clamped * Float(Int16.max))
-            pending.append(scaled)
+            pending.append(scaled.littleEndian)
         }
 
+        let count = pending.count / chunkSampleCount
+        guard count > 0 else { return [] }
         var chunks: [Data] = []
-        while pending.count >= chunkSampleCount {
-            let slice = Array(pending.prefix(chunkSampleCount))
-            pending.removeFirst(chunkSampleCount)
-            chunks.append(Self.bytes(from: slice))
+        chunks.reserveCapacity(count)
+        let size = chunkSampleCount * MemoryLayout<Int16>.stride
+        pending.withUnsafeBytes { bytes in
+            for index in 0..<count {
+                let start = index * size
+                chunks.append(Data(bytes[start..<(start + size)]))
+            }
         }
+        pending.removeFirst(count * chunkSampleCount)
         return chunks
     }
 
@@ -54,19 +89,8 @@ struct StreamingAudioChunker {
     /// so the tail of the recording is not silently dropped.
     mutating func drain() -> Data? {
         guard !pending.isEmpty else { return nil }
-        let out = Self.bytes(from: pending)
+        let out = pending.withUnsafeBytes { Data($0) }
         pending.removeAll(keepingCapacity: true)
-        return out
-    }
-
-    /// Pack Int16 samples as little-endian bytes.
-    private static func bytes(from samples: [Int16]) -> Data {
-        var out = Data(capacity: samples.count * 2)
-        for sample in samples {
-            let unsigned = UInt16(bitPattern: sample)
-            out.append(UInt8(unsigned & 0xff))
-            out.append(UInt8((unsigned >> 8) & 0xff))
-        }
         return out
     }
 }

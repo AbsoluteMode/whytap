@@ -3,21 +3,84 @@ import Carbon
 import Combine
 import Foundation
 
-/// What the island shows for a moment after Switch changed the layout.
-struct LayoutSwitchIslandStatus: Equatable {
-    /// "EN", "RU".
-    let label: String
-    /// Backspace takes the change back while this is shown.
-    let undoable: Bool
-    let token: Int
+extension SwitchShortcut {
+    init?(shortcut: HotkeyShortcut) {
+        guard let combo = shortcut.combo, let code = UInt16(exactly: combo.keyCode) else { return nil }
+        let flags = combo.cgEventFlags
+        self.init(keyCode: code, shift: flags.contains(.maskShift), command: flags.contains(.maskCommand),
+                  control: flags.contains(.maskControl), option: flags.contains(.maskAlternate))
+    }
+
+    var combo: HotkeyTapCombo {
+        var modifiers: UInt32 = 0
+        if option { modifiers |= UInt32(optionKey) }
+        if command { modifiers |= UInt32(cmdKey) }
+        if control { modifiers |= UInt32(controlKey) }
+        if shift { modifiers |= UInt32(shiftKey) }
+        return HotkeyTapCombo(keyCode: UInt32(keyCode), modifiers: modifiers, keyTitle: "Key \(keyCode)")
+    }
 }
 
-/// Settings -> Features -> Switch, off by default. While it is on, Whytap
-/// follows the word being typed and, when it reads as a word of the other
-/// layout ("ghbdtn" for "привет", "туче пут" for "next gen"), retypes it and
-/// switches the layout. Backspace right after takes the change back;
-/// Option-Z (changeable) turns the last word by hand. Nothing typed is logged,
-/// stored or sent anywhere; only the exceptions the person saved are kept.
+/// Only the actions applied, never the text that triggered them.
+struct LayoutSwitchIslandStatus: Equatable {
+    /// The destination code is present only if the input source changed.
+    let label: String?
+    var undoable: Bool
+    var token: Int
+    var action: SwitchKeyOutcome.Action = .correction(.layout)
+
+    var accessibilityLabel: String {
+        var changes: [String] = []
+        switch action {
+        case .correction(let applied):
+            if let label { changes.append("Layout switched to \(label).") }
+            if applied.contains(.typos) { changes.append("Typo corrected.") }
+            if applied.contains(.punctuation) { changes.append("Punctuation corrected.") }
+            if changes.isEmpty { changes.append("Letter corrected.") }
+        case .undoEarlier:
+            changes.append("Earlier words restored.")
+        case .undo:
+            changes.append("Correction undone.")
+            if let label { changes.append("Layout restored to \(label).") }
+        }
+        if undoable {
+            changes.append(action == .undoEarlier ? "Backspace restores the last word." : "Backspace takes it back.")
+        }
+        return changes.joined(separator: " ")
+    }
+}
+
+/// A click or the next key removes just the Backspace hint. It must not
+/// replace a writing indicator with the current language or revive a timeout.
+struct TypeHelperFeedback {
+    private var token = 0
+    private var pending: (status: LayoutSwitchIslandStatus, expires: TimeInterval)?
+
+    mutating func receive(_ outcome: SwitchKeyOutcome, languages: [String],
+                          now: TimeInterval) -> LayoutSwitchIslandStatus? {
+        if let edit = outcome.edit, let action = outcome.action {
+            guard languages.indices.contains(edit.layout) else { return nil }
+            // The first step of a two-step undo keeps the last word and its layout.
+            let keepsLanguage = outcome.keepsLayout || action == .undoEarlier
+            token += 1
+            let status = LayoutSwitchIslandStatus(label: keepsLanguage ? nil : languages[edit.layout].uppercased(),
+                                                  undoable: edit.undoable, token: token, action: action)
+            pending = edit.undoable ? (status, now + SwitchSession.undoWindow) : nil
+            return status
+        }
+        guard outcome.undoEnded, let last = pending else { return nil }
+        pending = nil
+        guard now < last.expires else { return nil }
+        token += 1
+        var status = last.status
+        status.undoable = false
+        status.token = token
+        return status
+    }
+}
+
+/// Settings -> Features -> Type Helper, off by default. Keep Switch's
+/// existing identifiers, preferences, word lists and manual shortcut.
 // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 @MainActor
 final class LayoutSwitchController: ObservableObject {
@@ -26,7 +89,7 @@ final class LayoutSwitchController: ObservableObject {
         case working
         /// macOS refused the key tap.
         case needsKeyboardControl
-        /// English and Russian layouts are not both enabled.
+        /// None of the selected corrections has a usable input source.
         case needsLayouts
         /// Another layout switcher is running; two would fight over the text.
         case pausedBy(String)
@@ -34,10 +97,13 @@ final class LayoutSwitchController: ObservableObject {
 
     static let shared = LayoutSwitchController()
     static let defaultsKey = "sidekey.preferences.layoutSwitch"
-    static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
-    static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
-    static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
+    nonisolated static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
+    nonisolated static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
+    nonisolated static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
     static let languageKey = "sidekey.preferences.layoutSwitchLanguage"
+    static let automaticLayoutKey = "sidekey.preferences.layoutSwitchAutomatic"
+    static let typosKey = "sidekey.preferences.layoutSwitchTypos"
+    static let punctuationKey = "sidekey.preferences.layoutSwitchPunctuation"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
     static let quietApps: Set<String> = [
@@ -59,10 +125,11 @@ final class LayoutSwitchController: ObservableObject {
     ]
 
     @Published private(set) var isEnabled: Bool
+    @Published private(set) var corrections: TypeHelperOptions
+    var activeCorrections: TypeHelperOptions { isEnabled ? corrections : [] }
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
-    /// The second language of the pair ("ru", "uk"); nil takes the first
-    /// supported layout enabled in macOS.
+    /// An explicit second language takes precedence over automatic selection.
     @Published private(set) var language: String?
     /// Words always turned to the other layout, as typed.
     @Published private(set) var always: [String]
@@ -78,36 +145,64 @@ final class LayoutSwitchController: ObservableObject {
     private var questionToken = 0
 
     private let defaults: UserDefaults
+    private let hotkeys: HotkeyPreferences
+    private var subscriptions = Set<AnyCancellable>()
     private let tap: SwitchKeyTapping
     private var localEditor: SwitchLocalEditor?
     var recordingFlipShortcut = false {
         didSet { if recordingFlipShortcut { localEditor?.forget() } }
     }
     private let loadModels: @Sendable (String) -> [LayoutLanguageModel]?
+    private let enabledSources: @MainActor () -> [SwitchInputSource]
     /// The language the loaded tables are for.
     private var modelsLanguage: String?
     private var pair: [SwitchInputSource] = []
+    var singleLanguage: String? { pair.count == 1 ? pair.first?.language : nil }
     private var models: [LayoutLanguageModel]?
     private var loading = false
     private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
-    private var statusToken = 0
-    /// The layout code on the island while its Backspace sign is shown.
-    private var statusLabel: String?
+    private var feedback = TypeHelperFeedback()
     private var observers: [NSObjectProtocol] = []
+    private var lastFrontPID: pid_t?
 
     init(defaults: UserDefaults = .standard,
          tap: SwitchKeyTapping? = nil,
+         enabledSources: @escaping @MainActor () -> [SwitchInputSource] = { SwitchSystemLayouts.enabled() },
          loadModels: (@Sendable (String) -> [LayoutLanguageModel]?)? = nil) {
         self.defaults = defaults
+        self.enabledSources = enabledSources
+        hotkeys = defaults === UserDefaults.standard ? .shared : HotkeyPreferences(defaults: defaults)
         self.tap = tap ?? SwitchKeyTap()
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
-        isEnabled = defaults.bool(forKey: Self.defaultsKey)
+        // Switch had only the master key. Upgrading an existing choice,
+        // including a paused one, must not opt anyone into editing text.
+        let legacy = defaults.object(forKey: Self.defaultsKey) != nil
+            && [Self.automaticLayoutKey, Self.typosKey, Self.punctuationKey].allSatisfy { defaults.object(forKey: $0) == nil }
+        var saved: TypeHelperOptions = legacy ? .layout : .all
+        if defaults.object(forKey: Self.automaticLayoutKey) as? Bool == false { saved.remove(.layout) }
+        if defaults.object(forKey: Self.typosKey) as? Bool == false { saved.remove(.typos) }
+        if defaults.object(forKey: Self.punctuationKey) as? Bool == false { saved.remove(.punctuation) }
+        isEnabled = !saved.isEmpty && defaults.bool(forKey: Self.defaultsKey)
+        corrections = saved.isEmpty ? .all : saved
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
         always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
-        flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
+        flipShortcut = Self.savedFlipShortcut(in: defaults)
+    }
+
+    static func savedFlipShortcut(in defaults: UserDefaults) -> SwitchShortcut {
+        defaults.data(forKey: Self.flipShortcutKey)
             .flatMap { try? JSONDecoder().decode(SwitchShortcut.self, from: $0) }
             .flatMap { $0.isUsable ? $0 : nil } ?? .standard
+    }
+
+    /// Sync has already written defaults. Refresh both lists before the next
+    /// local edit saves them together. This Mac keeps its language and enable flag.
+    func reloadSyncedPreferences() {
+        exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
+        always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
+        flipShortcut = Self.savedFlipShortcut(in: defaults)
+        updateSessionPreferences()
     }
 
     /// Launch and the permission repair call this; the tap is installed only
@@ -122,8 +217,44 @@ final class LayoutSwitchController: ObservableObject {
     func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
+        if enabled { saveCorrections() }
         defaults.set(enabled, forKey: Self.defaultsKey)
-        if enabled { listen() } else { stopListening(); state = .off }
+        if enabled {
+            listen()
+        } else {
+            stopListening()
+            state = .off
+        }
+    }
+
+    private func saveCorrections() {
+        defaults.set(corrections.contains(.layout), forKey: Self.automaticLayoutKey)
+        defaults.set(corrections.contains(.typos), forKey: Self.typosKey)
+        defaults.set(corrections.contains(.punctuation), forKey: Self.punctuationKey)
+    }
+
+    func setCorrection(_ option: TypeHelperOptions, enabled: Bool) {
+        let next = enabled ? activeCorrections.union(option) : activeCorrections.subtracting(option)
+        guard next != activeCorrections else { return }
+        guard !next.isEmpty else { setEnabled(false); return }
+        let changedMode = corrections.contains(.layout) != next.contains(.layout)
+        corrections = next
+        guard isEnabled else { setEnabled(true); return }
+        saveCorrections()
+        if changedMode, pair.count == 2, preferredLanguage(in: availableLanguages) != pair[1].language {
+            stopListening()
+            listen()
+            return
+        }
+        if state == .needsLayouts || (singleLanguage != nil && next.writing == nil) {
+            listen()
+            return
+        }
+        updateContext { session in
+            session.forget()
+            session.automaticLayout = next.contains(.layout)
+            session.writing = next.writing
+        }
     }
 
     /// Settings shows the switch: a tap macOS refused earlier may be allowed now.
@@ -138,15 +269,32 @@ final class LayoutSwitchController: ObservableObject {
         if isEnabled { state = .needsKeyboardControl } else { state = .off }
     }
 
-    /// Saves the hand-flip shortcut. False for a bare key or Shift alone,
-    /// and for the question's own Option-Y and Option-N.
+    /// Use the same physical-key identity as Hotkeys, excluding Switch's
+    /// own row. Older settings may already overlap an application shortcut.
+    private func available(_ shortcut: SwitchShortcut) -> Bool {
+        var configuration = hotkeys.configuration
+        configuration.switchFlipShortcut = nil
+        let combo = shortcut.combo
+        guard shortcut.isUsable else { return false }
+        return !configuration.assignments.contains { $0.binding.conflictKey == .combo(combo) }
+    }
+
+    var flipConflict: Bool { isEnabled && !available(flipShortcut) }
+
+    private func syncFlipShortcut() {
+        let enabled = available(flipShortcut)
+        tap.withSession {
+            $0.flipShortcut = flipShortcut
+            $0.flipEnabled = enabled
+        }
+    }
+
     @discardableResult
     func setFlipShortcut(_ shortcut: SwitchShortcut) -> Bool {
-        let answers = [SwitchSession.yesKey, SwitchSession.noKey].map { SwitchShortcut(keyCode: $0, option: true) }
-        guard shortcut.isUsable, !answers.contains(shortcut) else { return false }
+        guard available(shortcut) else { return false }
         flipShortcut = shortcut
         defaults.set(try? JSONEncoder().encode(shortcut), forKey: Self.flipShortcutKey)
-        tap.withSession { $0.flipShortcut = shortcut }
+        syncFlipShortcut()
         return true
     }
 
@@ -166,10 +314,22 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     /// The supported languages the person has a layout for.
-    var availableLanguages: [String] { SwitchSystemLayouts.available() }
+    var availableLanguages: [String] { SwitchSystemLayouts.available(in: enabledSources()) }
+
+    /// English and Russian have writing rules. When no second language
+    /// was selected, an unrelated keyboard must not hide Russian from
+    /// someone using only writing corrections.
+    func preferredLanguage(in languages: [String]) -> String? {
+        if let language, languages.contains(language) { return language }
+        if !corrections.contains(.layout), languages.contains("ru") { return "ru" }
+        return languages.first
+    }
 
     /// The language Switch works with now, chosen or found.
-    var currentLanguage: String? { pair.count == 2 ? pair[1].language : language ?? availableLanguages.first }
+    var currentLanguage: String? {
+        guard singleLanguage == nil else { return nil }
+        return pair.count == 2 ? pair[1].language : preferredLanguage(in: availableLanguages)
+    }
 
     static func languageName(_ code: String) -> String {
         Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased()
@@ -246,17 +406,25 @@ final class LayoutSwitchController: ObservableObject {
         saveExceptions()
     }
 
-    /// The answer to the question: Option-Y or its button saves the exception,
-    /// Option-N, its button or silence leaves things as they are.
+    private enum QuestionEnd { case accepted, declined, timedOut, interrupted }
+
     func answerSuggestion(_ yes: Bool, timedOut: Bool = false) {
+        endQuestion(yes ? .accepted : (timedOut ? .timedOut : .declined))
+    }
+
+    private func endQuestion(_ reason: QuestionEnd) {
         guard let asked = suggestion else { return }
         questionToken += 1
         suggestion = nil
         tap.withSession {
             $0.asking = false
-            if !yes { $0.questionEnded(typed: asked.typed, declined: !timedOut) }
+            // A higher-priority prompt gave the user no chance to answer.
+            switch reason {
+            case .declined, .timedOut: $0.questionEnded(typed: asked.typed, declined: reason == .declined)
+            case .accepted, .interrupted: break
+            }
         }
-        guard yes else { return }
+        guard reason == .accepted else { return }
         addException(asked.typed)
         confirmed = asked
         let token = questionToken
@@ -289,22 +457,37 @@ final class LayoutSwitchController: ObservableObject {
         }
     }
 
-    private func ask(_ asked: SwitchSuggestion) {
-        // One question at a time, and never over a Case prompt.
-        guard suggestion == nil, !AppState.shared.caseApprovalActive else { return }
+    func ask(_ asked: SwitchSuggestion) {
+        guard suggestion == nil, !AppState.shared.caseApprovalActive, !AppState.shared.agentApprovalActive,
+              !AppState.shared.adaptiveCardAttached else { return }
         questionToken += 1
         confirmed = nil
         suggestion = asked
-        tap.withSession { $0.asking = true }
+        let confirmations = hotkeys.confirmations
+        tap.withSession {
+            $0.confirmations = confirmations
+            $0.asking = true
+        }
         startQuestionTimer()
     }
 
     private func saveExceptions() {
         defaults.set(exceptions, forKey: Self.exceptionsKey)
         defaults.set(always, forKey: Self.alwaysKey)
+        updateSessionPreferences()
+    }
+
+    private func updateSessionPreferences() {
         let saved = Set(exceptions)
         let forced = Set(always)
-        tap.withSession { $0.exceptions = saved; $0.forced = forced }
+        let shortcut = flipShortcut
+        let enabled = available(shortcut)
+        tap.withSession {
+            $0.exceptions = saved
+            $0.forced = forced
+            $0.flipShortcut = shortcut
+            $0.flipEnabled = enabled
+        }
     }
 
     /// `defaults write com.rootwise.sidekey sidekey.debug.layoutSwitchDiagnostics -bool true`
@@ -320,37 +503,68 @@ final class LayoutSwitchController: ObservableObject {
         var active = -1
         var trace: [String] = []
         tap.withSession { counts = $0.counts; active = $0.activeLayout; trace = $0.trace }
-        defaults.set(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
+        writeDiagnostic(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
         let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
             + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
                "front \(front)"]).joined(separator: " · ")
-        defaults.set(line, forKey: "sidekey.debug.layoutSwitch")
+        writeDiagnostic(line, forKey: "sidekey.debug.layoutSwitch")
         return line
+    }
+
+    /// Even a same-value write wakes every defaults observer, including settings history.
+    /// Read the stored value so the next tick also repairs a removed or edited entry.
+    private func writeDiagnostic(_ value: String, forKey key: String) {
+        if let stored = defaults.object(forKey: key) as? String, stored.utf8.elementsEqual(value.utf8) { return }
+        defaults.set(value, forKey: key)
     }
 
     // MARK: - Listening
 
     private func listen() {
         guard isEnabled else { return }
-        guard let pair = SwitchSystemLayouts.pair(language: language) else {
+        let sources = enabledSources()
+        let preferred = preferredLanguage(in: SwitchSystemLayouts.available(in: sources))
+        if let both = SwitchSystemLayouts.pair(language: preferred, in: sources) {
+            pair = both
+        } else if let one = sources.first(where: {
+            $0.language == "en" || ($0.language == "ru" && SwitchSystemLayouts.offers($0))
+        }) {
+            pair = [one]
+        } else {
+            pair = []
+        }
+        let canSwitch = pair.count == 2
+        if hotkeys.typeHelperHasLayoutPair != canSwitch { hotkeys.typeHelperHasLayoutPair = canSwitch }
+        guard canSwitch || (singleLanguage != nil && corrections.writing != nil) else {
             stopListening()
             state = .needsLayouts
             return
         }
-        self.pair = pair
+        // The scorer has two readings of a key. With one keyboard, both
+        // readings are identical. Keep only real sources in the controller,
+        // and never intercept the manual layout shortcut in this mode.
+        let pair = canSwitch ? self.pair : [self.pair[0], self.pair[0]]
         guard let models, modelsLanguage == pair[1].language else {
             loadModelsThenListen(pair[1].language)
             return
         }
         let active = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
-        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0)
-        let session = SwitchSession(switcher: switcher)
+        let readings = singleLanguage == "ru" ? [models[1], models[1]] : models
+        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: readings, active: active ?? 0,
+                                      nativeLanguage: pair[1].language)
+        if tap is SwitchKeyTap, defaults === UserDefaults.standard {
+            switcher.writingPredictor = LocalWritingPredictor()
+        }
+        let session = SwitchSession(switcher: switcher, hasSecondLayout: canSwitch)
+        session.automaticLayout = corrections.contains(.layout)
+        session.writing = corrections.writing
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
         session.flipShortcut = flipShortcut
+        session.flipEnabled = available(flipShortcut)
         if active == nil { session.systemLayoutChanged(to: nil) }
         // Until focus is resolved, no event (including a key in a secret field)
         // should reach the new session.
@@ -387,6 +601,7 @@ final class LayoutSwitchController: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.loading = false
+                guard self.isEnabled else { return }
                 guard let loaded else {
                     self.state = .needsLayouts
                     return
@@ -409,7 +624,7 @@ final class LayoutSwitchController: ObservableObject {
     private func pollLayout() {
         guard state == .working || isPausedByOther else { return }
         let index = currentLayoutIndex
-        tap.withSession { $0.syncSystemLayout(index) }
+        updateContext { $0.syncSystemLayout(index) }
     }
 
     /// With the debug switch on, the counts are refreshed every few seconds.
@@ -432,6 +647,7 @@ final class LayoutSwitchController: ObservableObject {
     private func stopListening() {
         localEditor = nil
         tap.stop()
+        applied(SwitchKeyOutcome(undoEnded: true))
         // Off means nothing runs: no tap and no timers.
         diagnosticsTimer?.invalidate()
         diagnosticsTimer = nil
@@ -440,32 +656,38 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private func select(_ index: Int) {
-        guard pair.indices.contains(index) else { return }
+        guard pair.count == 2, pair.indices.contains(index) else { return }
         SwitchSystemLayouts.select(pair[index])
     }
 
     private func applied(_ outcome: SwitchKeyOutcome) {
         if let answer = outcome.answer { answerSuggestion(answer) }
         if let asked = outcome.suggestion { ask(asked) }
-        // The Backspace sign is shown exactly as long as Backspace takes the
-        // change back: another key or a click ends it at once.
-        if outcome.undoEnded, outcome.edit == nil, let label = statusLabel {
-            statusLabel = nil
-            statusToken += 1
-            showStatus?(LayoutSwitchIslandStatus(label: label, undoable: false, token: statusToken))
-            return
+        if let status = feedback.receive(outcome, languages: pair.map(\.language),
+                                         now: ProcessInfo.processInfo.systemUptime) {
+            showStatus?(status)
         }
-        guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
-        statusToken += 1
-        statusLabel = edit.undoable ? pair[edit.layout].language.uppercased() : nil
-        showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),
-                                             undoable: edit.undoable, token: statusToken))
     }
 
     // MARK: - What macOS and other apps do
 
     private func observeSystem() {
         guard observers.isEmpty else { return }
+        AppState.shared.$caseApprovalActive.combineLatest(AppState.shared.$agentApprovalActive)
+            .sink { [weak self] activeCase, activeAgent in
+                if activeCase || activeAgent { self?.endQuestion(.interrupted) }
+            }
+            .store(in: &subscriptions)
+        hotkeys.$confirmations.removeDuplicates().sink { [weak self] shortcuts in
+            self?.tap.withSession { $0.confirmations = shortcuts }
+        }.store(in: &subscriptions)
+        hotkeys.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isEnabled else { return }
+                self.syncFlipShortcut()
+                self.objectWillChange.send()
+            }
+            .store(in: &subscriptions)
         let distributed = DistributedNotificationCenter.default()
         observers.append(distributed.addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -481,13 +703,13 @@ final class LayoutSwitchController: ObservableObject {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updatePause() }
+                MainActor.assumeIsolated { self?.updatePause(for: name) }
             })
         }
         // One of Whytap's own windows took or gave up the keyboard.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updatePause() }
+                MainActor.assumeIsolated { self?.updatePause(for: name) }
             })
         }
     }
@@ -495,7 +717,7 @@ final class LayoutSwitchController: ObservableObject {
     private func systemLayoutChanged() {
         guard state == .working || isPausedByOther else { return }
         let index = currentLayoutIndex
-        tap.withSession { $0.systemLayoutChanged(to: index) }
+        updateContext { $0.systemLayoutChanged(to: index) }
     }
 
     /// The person added or removed a layout in System Settings.
@@ -511,19 +733,48 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     /// Another app came to the front, started or quit.
-    private func updatePause() {
+    private func updatePause(for notification: Notification.Name? = nil) {
         guard isEnabled, state == .working || isPausedByOther else { return }
         let other = Self.otherSwitcher(among: NSWorkspace.shared.runningApplications.map {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let destination = Self.destination(front: front, ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
+        let front = NSWorkspace.shared.frontmostApplication
+        let destination = Self.destination(front: front?.bundleIdentifier,
+                                           ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
                                            otherSwitcher: other != nil)
+        updateDestination(destination, frontPID: front?.processIdentifier, other: other, for: notification)
+    }
+
+    func updateDestination(_ destination: SwitchSession.Destination, frontPID: pid_t?,
+                           other: String? = nil, for notification: Notification.Name?) {
+        let appListChanged = notification == NSWorkspace.didLaunchApplicationNotification
+            || notification == NSWorkspace.didTerminateApplicationNotification
+        let sameApp = (frontPID ?? 0) > 0 && frontPID == lastFrontPID
+        lastFrontPID = frontPID
+        // Login items can launch or quit in the middle of a word. Reassigning
+        // the same destination would discard it and invalidate an edit in flight.
+        // A paused destination still needs to report the current switcher.
+        if appListChanged && sameApp && destination != .paused {
+            var unchanged = false
+            tap.withSession { unchanged = $0.destination == destination }
+            if unchanged { return }
+        }
         state = other.map { .pausedBy($0) } ?? .working
         var ended = false
         tap.withSession { session in
             ended = session.canTakeBack
             session.destination = destination
+        }
+        if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
+    }
+
+    /// A manual input-source change can also retire an undo without a key press.
+    private func updateContext(_ change: (SwitchSession) -> Void) {
+        var ended = false
+        tap.withSession { session in
+            let before = session.canTakeBack
+            change(session)
+            ended = before && !session.canTakeBack
         }
         if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
     }
@@ -554,11 +805,22 @@ final class LayoutSwitchController: ObservableObject {
     nonisolated static func bundledModels(language: String, bundle: Bundle = .main) -> [LayoutLanguageModel]? {
         var models: [LayoutLanguageModel] = []
         for language in ["en", language] {
+            if language == "en", let english = models.first { return [english, english] }
             guard let url = bundle.url(forResource: language, withExtension: "tsv.deflate", subdirectory: "Switch"),
                   let packed = try? Data(contentsOf: url),
                   let data = try? (packed as NSData).decompressed(using: .zlib) as Data,
                   let text = String(data: data, encoding: .utf8) else { return nil }
-            models.append(LayoutLanguageModel(tsv: text))
+            let forms = language == "ru" ? bundle.url(forResource: "ru", withExtension: "forms", subdirectory: "Switch") : nil
+            func spellingData(_ ext: String) -> Data? {
+                guard language == "ru" || language == "en",
+                      let url = bundle.url(forResource: language, withExtension: ext, subdirectory: "Switch") else { return nil }
+                return try? Data(contentsOf: url)
+            }
+            let pairs = spellingData("pairs.deflate").flatMap { try? ($0 as NSData).decompressed(using: .zlib) as Data }
+            models.append(LayoutLanguageModel(tsv: text, russianForms: forms.flatMap { try? Data(contentsOf: $0) },
+                                              modernForms: spellingData("modern"),
+                                              pairs: pairs.flatMap { String(data: $0, encoding: .utf8) },
+                                              context: spellingData("context"), ranker: spellingData("ranker")))
         }
         return models
     }

@@ -6,19 +6,23 @@ struct NotifyHoverPanel: View {
     @ObservedObject var hub: LocalNotificationHub
     @ObservedObject var supervisor: NotifyScriptSupervisor
     @ObservedObject var meetingNotifications: MeetingReadyNotifications
+    @ObservedObject var taskNotifications: TaskStatusNotifications
     let onBack: () -> Void
     let showsBackButton: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var showsSources: Bool
-    @State private var pendingRemoval: String?
+    private struct Removal: Identifiable { let id: String }
+    @State private var pendingRemoval: Removal?
     @FocusState private var focusedEvent: String?
     @Environment(\.colorScheme) private var colorScheme
 
     init(hub: LocalNotificationHub? = nil, supervisor: NotifyScriptSupervisor? = nil,
-         meetingNotifications: MeetingReadyNotifications? = nil,
+         meetingNotifications: MeetingReadyNotifications? = nil, taskNotifications: TaskStatusNotifications? = nil,
          showsBackButton: Bool = true, showsSources: Bool = false, onBack: @escaping () -> Void) {
         _showsSources = State(initialValue: showsSources)
         self.hub = hub ?? .shared; self.supervisor = supervisor ?? .shared; self.onBack = onBack; self.showsBackButton = showsBackButton
         self.meetingNotifications = meetingNotifications ?? .shared
+        self.taskNotifications = taskNotifications ?? .shared
     }
     var body: some View {
         VStack(spacing: 8) {
@@ -28,18 +32,27 @@ struct NotifyHoverPanel: View {
                         IslandHoverBackButton(destination: "notify", action: onBack)
                     }
                     else { Color.clear.frame(height: 1) }
-                }.frame(width: 68, alignment: .leading)
-                Text("Notify").font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity)
-                Button {
-                    if showsSources { NSWorkspace.shared.open(NotifyPaths.root) }
-                    else { Task { await hub.clear() } }
-                } label: {
-                    if showsSources { Image(systemName: "folder") }
-                    else { Text("Clear All") }
+                }.frame(width: edge ? 32 : 68, alignment: .leading)
+                Text("Notify").font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: edge ? .leading : .center)
+                if !edge || showsSources || !hub.isHistoryEmpty {
+                    Button {
+                        if showsSources { NSWorkspace.shared.open(NotifyPaths.root) }
+                        else { Task { await hub.clear() } }
+                    } label: {
+                        Group {
+                            if showsSources { Image(systemName: "folder") }
+                            else { Text("Clear All") }
+                        }
+                        .frame(minWidth: edge ? 30 : nil, minHeight: edge ? 24 : nil)
+                        .padding(.horizontal, edge ? 5 : 0)
+                        .contentShape(Rectangle())
+                    }
+                    .modifier(EdgeButton()).frame(width: 68, alignment: .trailing)
+                    .disabled(!showsSources && hub.isHistoryEmpty)
+                    .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
+                    .help(showsSources ? "Open notification sources folder" : "Clear all notifications")
                 }
-                .buttonStyle(.plain).frame(width: 68, alignment: .trailing)
-                .disabled(!showsSources && hub.isHistoryEmpty)
-                .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
             }
             .font(.system(size: 11, weight: .medium)).frame(height: 24)
             HStack(spacing: 2) {
@@ -67,6 +80,18 @@ struct NotifyHoverPanel: View {
                                 .labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         }
                         .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+                        HStack(spacing: 7) {
+                            NotificationSourceIcon(glyph: .symbol(TaskStatusNotifications.logo),
+                                                   tint: Color(hexCSS: TaskStatusNotifications.tint))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("To Do").font(.system(size: 11, weight: .semibold))
+                                Text("Status changes while collapsed").font(.system(size: 9)).foregroundStyle(secondaryInk)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Toggle("Enable task status notifications", isOn: $taskNotifications.enabled)
+                                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                        }
+                        .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
                         if supervisor.sources.isEmpty {
                             empty("No other sources yet", detail: "Ask your agent to connect more notifications.")
                         }
@@ -85,25 +110,23 @@ struct NotifyHoverPanel: View {
                         }
                     }
                 }
-                // Leave room inside the scroll clip for the keyboard focus ring.
                 .padding(showsSources ? 0 : 4)
+                .edgeContentHeight(.notifications, adding: (showsSources ? 87 : 79) + ((hub.error ?? supervisor.error) == nil ? 0 : 33))
             }
             .padding(showsSources ? 0 : -4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
+        .padding(.horizontal, edge ? 2 : 0)
         // The island's window is dark; in Settings the panel follows the
         // window's appearance.
         .foregroundStyle(IslandInk.color)
         .task(id: hub.caseEntries.first?.id) { if !showsSources { hub.markCaseRead() } }
         .task(id: hub.history.first?.id) { if !showsSources { await hub.markRead() } }
         .onChange(of: showsSources) { _, value in if !value { Task { await hub.markRead() } } }
-        .confirmationDialog("Remove this notification source?", isPresented: Binding(
-            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
-        )) {
-            Button("Remove source", role: .destructive) { if let id = pendingRemoval { supervisor.remove(id: id) }; pendingRemoval = nil }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
-        } message: { Text("Its script will stop. Notification history and script files will be kept.") }
+        .confirmRemoval("Remove this notification source?",
+                        message: "Its script will stop. Notification history and script files will be kept.",
+                        action: "Remove source", item: $pendingRemoval) { supervisor.remove(id: $0.id) }
     }
     private var secondaryInk: AnyShapeStyle {
         colorScheme == .light
@@ -120,7 +143,7 @@ struct NotifyHoverPanel: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(IslandInk.color.opacity(selected ? 0.14 : 0)))
                 .contentShape(RoundedRectangle(cornerRadius: 5))
         }
-        .buttonStyle(.plain)
+        .modifier(EdgeButton(radius: 5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func empty(_ title: String, detail: String) -> some View {
@@ -131,6 +154,23 @@ struct NotifyHoverPanel: View {
         }.padding(.vertical, 14).frame(maxWidth: .infinity)
     }
     // A non-interactive, memory-only row without the regular copy menu.
+    @ViewBuilder private func eventTime(_ date: Date) -> some View {
+        if edge {
+            // Keep the text column still as the event ages.
+            Text(Calendar.current.isDateInToday(date)
+                ? date.formatted(.dateTime.hour().minute())
+                : date.formatted(.dateTime.day().month(.abbreviated)))
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(secondaryInk)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .help(date.formatted(date: .complete, time: .standard))
+        } else {
+            Text(date, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
+                .lineLimit(1).frame(maxWidth: 48)
+        }
+    }
+
     private func caseRow(_ item: CaseHistoryNotice) -> some View {
         HStack(spacing: 8) {
             if let icon = item.source.icon {
@@ -143,8 +183,7 @@ struct NotifyHoverPanel: View {
                 Text("Detected in \(item.source.title) chat")
                     .font(.system(size: 10)).foregroundStyle(secondaryInk)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
-                .lineLimit(1).frame(maxWidth: 48)
+            eventTime(item.timestamp)
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
@@ -158,10 +197,23 @@ struct NotifyHoverPanel: View {
     // WHY: .project-docs/decisions/2026-11-20-toolbox-system-background.md
     @ViewBuilder private func historyRow(_ event: LocalNotificationEvent) -> some View {
         Group {
-            if event.canActivate || colorScheme == .dark {
+            if event.dropHistoryID != nil {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
-                    .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color,
-                                                           focused: focusedEvent == event.id, cornerRadius: 10))
+                    .buttonStyle(SavedDropNoticeStyle(focused: focusedEvent == event.id))
+                    .focused($focusedEvent, equals: event.id)
+                    .focusEffectDisabled()
+                    .onKeyPress(.return) {
+                        guard focusedEvent == event.id else { return .ignored }
+                        hub.activate(event)
+                        return .handled
+                    }
+            } else if event.inputLanguageCode != nil {
+                Button { hub.activate(event) } label: { historyRowLabel(event) }
+                    .buttonStyle(ConfirmationButtonStyle(focused: focusedEvent == event.id, radius: 14))
+                    .focused($focusedEvent, equals: event.id)
+            } else if event.canActivate || colorScheme == .dark {
+                Button { hub.activate(event) } label: { historyRowLabel(event) }
+                    .buttonStyle(IslandActionButtonStyle(radius: 10, ink: IslandInk.color))
                     .focused($focusedEvent, equals: event.id)
                     .disabled(!event.canActivate)
                     .opacity(event.canActivate ? 1 : 0.84)
@@ -169,10 +221,16 @@ struct NotifyHoverPanel: View {
                 historyRowLabel(event)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .background {
+            if event.inputLanguageCode == nil {
+                RoundedRectangle(cornerRadius: 10).fill(IslandInk.row)
+            }
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
-        .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
+        .privacySensitive(event.source == TaskStatusNotifications.sourceID)
+        .accessibilityLabel("\(event.sourceName), \(event.title), \(TaskStatusNotifications.historyBody(event))")
+        .accessibilityHint(event.dropHistoryID == nil ? "" : "Open saved dictation in History, Drop")
+        .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + TaskStatusNotifications.historyBody(event), forType: .string) } }
     }
     private func historyRowLabel(_ event: LocalNotificationEvent) -> some View {
         HStack(spacing: 8) {
@@ -181,11 +239,10 @@ struct NotifyHoverPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                 if !event.body.isEmpty {
-                    Text(event.body).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                    Text(TaskStatusNotifications.historyBody(event)).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(event.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
-                .lineLimit(1).frame(maxWidth: 48)
+            eventTime(event.timestamp)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .contentShape(RoundedRectangle(cornerRadius: 10))
@@ -202,6 +259,24 @@ struct NotifyHoverPanel: View {
                 .accessibilityLabel("Enable \(source.script.name)")
         }
         .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
-        .contextMenu { Button("Remove source…", role: .destructive) { pendingRemoval = source.id } }
+        .contextMenu { Button("Remove source…", role: .destructive) { pendingRemoval = Removal(id: source.id) } }
+    }
+}
+
+private struct SavedDropNoticeStyle: ButtonStyle {
+    let focused: Bool
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let emphasized = enabled && (hovered || focused || configuration.isPressed)
+        return configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Color.accentColor.opacity(emphasized ? 0.9 : 0), lineWidth: focused ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.55)
+            .onHover { hovered = $0 }
     }
 }

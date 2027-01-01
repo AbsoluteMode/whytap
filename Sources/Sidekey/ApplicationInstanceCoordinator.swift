@@ -211,7 +211,7 @@ final class ApplicationInstanceCoordinator {
             alert.informativeText = "Running: \(existing.identity.summary)\n\(existing.identity.bundlePath)\n\nRequested: \(conflict.requested.summary)\n\(conflict.requested.bundlePath)\n\nThis copy will quit so your shortcuts and current work stay with the running app. To switch copies, quit the running app first, then open the copy you want."
             alert.addButton(withTitle: "Activate Running App")
             alert.addButton(withTitle: "Quit This Copy")
-            if alert.runModal() == .alertFirstButtonReturn,
+            if ConfirmationPanel(alert, symbol: "macwindow.on.rectangle", cancelIndex: 1).run() == .alertFirstButtonReturn,
                let running = NSRunningApplication(processIdentifier: existing.processIdentifier),
                !running.isTerminated,
                let identifier = running.bundleIdentifier,
@@ -225,7 +225,7 @@ final class ApplicationInstanceCoordinator {
                 ? "Another Whytap copy owns the shortcuts. This copy will quit without interrupting it."
                 : "Whytap could not reserve its shortcuts. Quit any other Whytap copies, then open Whytap again."
             alert.addButton(withTitle: "Quit This Copy")
-            alert.runModal()
+            ConfirmationPanel(alert, symbol: "macwindow.on.rectangle").run()
         }
     }
 }

@@ -3,17 +3,12 @@ import XCTest
 
 final class IslandHoverPanelControlTests: XCTestCase {
     @MainActor
-    func test_monitorKeepsTheControlsBandHeightForEveryLayoutAndMusicState() {
-        for count in [1, 3, 6, 9, 13] {
-            for musicActive in [false, true] {
-                let controls = IslandView.hoverPanelHeight(for: .controls, musicActive: musicActive, toolCount: count)
-                let monitor = IslandView.hoverPanelHeight(for: .monitor, musicActive: musicActive, toolCount: count)
-                XCTAssertEqual(monitor, controls, accuracy: 0.001,
-                               "Opening Monitor must not resize the drawer or its native pointer band.")
-            }
-        }
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, musicActive: false, toolCount: 6), 243)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, musicActive: true, toolCount: 6), 293)
+    func testMonitorHasItsOwnMeasurementsAndClosedDrawerReservesNothing() {
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .controls), 0)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor),
+                       IslandDropModeControl.detachedPanelGap + 320)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, measured: .init(mode: .monitor, height: 200)),
+                       IslandDropModeControl.detachedPanelGap + 200)
     }
 
     func test_notificationSlotIsTopAlignedWithIslandSurface() throws {
@@ -23,7 +18,7 @@ final class IslandHoverPanelControlTests: XCTestCase {
 
         XCTAssertTrue(
             source.contains("HStack(alignment: .top, spacing: 0)"),
-            "The notification slot must top-align with the island; default HStack center alignment drops the pill below the notch."
+            "Top alignment keeps the compact row at its native hit region."
         )
     }
 
@@ -130,58 +125,13 @@ final class IslandHoverPanelControlTests: XCTestCase {
 
         XCTAssertTrue(source.contains("case caseVault"))
         XCTAssertTrue(source.contains("IslandCaseVaultPanel("))
-        XCTAssertTrue(source.contains("HoverToolPresentation.resolve("))
-        XCTAssertTrue(source.contains("panelMode = .caseVault"))
+        XCTAssertEqual(IslandHoverPanelMode.caseVault.edgeTool, .caseVault)
     }
 
-    func test_hideButtonGatesHoverWidgetsButKeepsCompactMusicWing() throws {
-        let source = try Self.source(
-            "Sources/Sidekey/DynamicIsland/IslandView.swift"
-        )
-
-        XCTAssertTrue(source.contains("IslandHideButton("))
-        XCTAssertTrue(source.contains("eye.slash.fill"))
-        XCTAssertTrue(source.contains("displayPreferences.hideIslandHoverWidgets"))
-        // The closed eye prevents expansion on mouse hover; explicit requests
-        // still open their panel (behaviour: IslandEyeExplicitPanelTests).
-        XCTAssertTrue(
-            source.contains("eyeHidesHover: displayPreferences.hideIslandHoverWidgets"),
-            "Closed eye must gate hover expansion."
-        )
-        // The compact right-band wing is eye-INDEPENDENT: closing the eye must
-        // NOT remove it (only the hover player widget is hidden).
-        XCTAssertTrue(
-            source.contains("nowPlaying: compactNowPlaying"),
-            "The compact music wing must read the eye-independent playback source."
-        )
-        XCTAssertTrue(
-            source.contains("IslandMusicRouting.compactWingNowPlaying"),
-            "Compact wing playback must route through the eye-independent helper."
-        )
-        // The hover player widget (the card between island and drawer) IS gated.
-        XCTAssertTrue(
-            source.contains("if let nowPlaying = hoverNowPlaying"),
-            "The hover player widget must read through the eye-gated source."
-        )
-        XCTAssertTrue(
-            source.contains("IslandMusicRouting.hoverWidgetNowPlaying"),
-            "Hover widget playback must route through the eye-gated helper."
-        )
-    }
-
-    func test_hideButtonReplacesOrbWithoutGlassChrome() throws {
-        let source = try Self.source(
-            "Sources/Sidekey/DynamicIsland/IslandView.swift"
-        )
-        let buttonSource = try XCTUnwrap(
-            Self.structBody(named: "IslandHideButton", in: source)
-        )
-
-        XCTAssertTrue(buttonSource.contains("compactHeight"))
-        XCTAssertTrue(buttonSource.contains("orbCanvas"))
-        XCTAssertFalse(buttonSource.contains(".background"))
-        XCTAssertFalse(buttonSource.contains(".overlay"))
-        XCTAssertFalse(buttonSource.contains(".padding(2)"))
+    func testFanRespectsHiddenHoverWidgetsAndSupportsExplicitCommands() throws {
+        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
+        XCTAssertTrue(source.contains("permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets"))
+        XCTAssertTrue(source.contains("eyeHidesHover: displayPreferences.hideIslandHoverWidgets"))
     }
 
     func test_controls_uses_hoverLayoutStore_slots() throws {
@@ -190,49 +140,6 @@ final class IslandHoverPanelControlTests: XCTestCase {
                       "controls must read from HoverLayoutStore")
         XCTAssertTrue(source.contains("hoverStore.slots"),
                       "controls must iterate hoverStore.slots")
-    }
-
-    /// The body of `private func gridTile`, one tile of the drawer's grid.
-    private static func gridTileBody(in source: String) throws -> String {
-        let start = try XCTUnwrap(source.range(of: "private func gridTile("))
-        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex))
-        return String(source[start.lowerBound..<end.lowerBound])
-    }
-
-    // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
-    // WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md
-    func test_controls_slide_on_reorder_and_scale_in_and_out_on_add_or_remove() throws {
-        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let tiles = try XCTUnwrap(Self.varBody(named: "tiles", in: source))
-        XCTAssertTrue(
-            tiles.contains("ForEach(hoverStore.slots, id: \\.self)"),
-            "Tiles are identified by tool, so holding and dragging one slides the others instead of redrawing each cell."
-        )
-        XCTAssertTrue(tiles.contains("IslandHoverTileGridLayout"), "A plain Layout, not a lazy grid, places the tiles")
-        let tile = try Self.gridTileBody(in: source)
-        XCTAssertTrue(tile.contains(".transition(Self.tileTransition)"),
-                      "An added or removed tile scales and fades instead of popping")
-        XCTAssertTrue(tile.contains(".opacity(hoverHitBridge.reorderingTool == tool || hoverHitBridge.settlingTool == tool ? 0 : 1)"),
-                      "A lifted or thrown-out tile's cell is invisible, so its transition leaves no tail")
-    }
-
-    func test_hoverDescriptionUsesSmartModeLanguageContext() throws {
-        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-
-        XCTAssertTrue(source.contains("HoverToolRegistry.description("))
-        XCTAssertTrue(source.contains("mode: mode"))
-        XCTAssertTrue(source.contains("inputLanguage: selectedLanguage"))
-        XCTAssertTrue(source.contains("outputLanguage: targetLanguage"))
-    }
-
-    @MainActor
-    func testHoverExpansionAnimationIsNilForProgrammaticPath() {
-        XCTAssertNil(IslandView.hoverExpansionAnimation(programmatic: true))
-    }
-
-    @MainActor
-    func testHoverExpansionAnimationIsHoverMotionForMousePath() {
-        XCTAssertNotNil(IslandView.hoverExpansionAnimation(programmatic: false))
     }
 
     func test_repeatHoverSlotHotkeyExtendsAutoCollapseWindow() throws {

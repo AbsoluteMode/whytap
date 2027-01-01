@@ -1,3 +1,4 @@
+import Security
 import XCTest
 @testable import Sidekey
 
@@ -271,6 +272,93 @@ final class MeetingBYOKProcessorTests: XCTestCase {
         XCTAssertEqual(adapters, 1)
         let transcript = try await store.transcript(id: meetingId)
         XCTAssertEqual(transcript?.map(\.text), ["Hello team"])
+        await store.close()
+    }
+
+    func testServerCompletionRequiresAnExplicitUnambiguousTranscriptToReleaseAudio() async throws {
+        let setup = Setup()
+        let server = setup.routing.addServer(name: "S", baseURL: "https://stt.example.test")
+        setup.routing.setRoute(.init(account: .server(server.id), model: "whisper-1"), for: .meetings)
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("store"))
+        let llm = SpyLLMClient()
+        let fields: [(name: String, value: Any?)] = [
+            ("absent", nil), ("null", NSNull()), ("wrong type", 42), ("whitespace", " "), ("empty", "")
+        ]
+        for sentWords in [true, false] {
+            for field in fields {
+                let silence = !sentWords && (field.value as? String) == ""
+                let context = "sentWords=\(sentWords), field=\(field.name)"
+                let transport = StubWebSocketTransport()
+                let processor = setup.processor(openRouterClient: llm, sonioxSession: session,
+                    makeAdapter: { route in OpenAIRealtimeAdapter(model: route.model, transport: { transport }) })
+                let id = UUID()
+                let staging = root.appendingPathComponent("staging").appendingPathComponent(id.uuidString)
+                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                let wav = staging.appendingPathComponent("chunk-000.wav")
+                let bytes = Self.wav(samples: Array(repeating: sentWords ? 10 : 0, count: 32_000))
+                try bytes.write(to: wav)
+                if sentWords {
+                    transport.deliverText(#"{"type":"conversation.item.input_audio_transcription.delta","delta":"speech"}"#)
+                }
+                var completed: [String: Any] = ["type": "conversation.item.input_audio_transcription.completed"]
+                completed["transcript"] = field.value
+                let data = try JSONSerialization.data(withJSONObject: completed)
+                transport.deliverText(String(decoding: data, as: UTF8.self))
+                do {
+                    _ = try await processor.process(
+                        event: .init(meetingId: id, chunkURLs: [wav], totalDurationSeconds: 1, reason: .user),
+                        startedAt: Date(), language: nil, meetingsStore: store)
+                    XCTAssertTrue(silence, context)
+                } catch let error as MeetingBYOKProcessingError {
+                    XCTAssertFalse(silence, context)
+                    switch error {
+                    case .upstreamError, .noTranscript: break
+                    default: XCTFail("Unexpected error: \(error)")
+                    }
+                }
+                let saved = try await store.markdown(id: id)
+                XCTAssertEqual(saved, silence ? MeetingBYOKProcessor.noSpeechMarkdown : nil, context)
+                let processed = try await store.hasProcessedRecording(id)
+                XCTAssertEqual(processed, silence, context)
+                if silence {
+                    XCTAssertFalse(FileManager.default.fileExists(atPath: wav.path))
+                } else {
+                    XCTAssertTrue((try? Data(contentsOf: wav)) == bytes, context)
+                }
+                XCTAssertTrue(transport.cancelled)
+            }
+        }
+        XCTAssertEqual(llm.completeCalls, 0)
+        await store.close()
+    }
+
+    func testSilentStreamRequiresSuccessfulCompletionBeforeReleasingAudio() async throws {
+        let setup = Setup()
+        let server = setup.routing.addServer(name: "S", baseURL: "https://stt.example.test")
+        setup.routing.setRoute(FeatureRoute(account: .server(server.id), model: "whisper-1"), for: .meetings)
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("store"))
+        let llm = SpyLLMClient()
+        for completed in [false, true] {
+            let processor = setup.processor(openRouterClient: llm, sonioxSession: session,
+                makeAdapter: { _ in FixedTranscriptAdapter(text: completed ? "" : nil) })
+            let id = UUID()
+            let staging = root.appendingPathComponent("staging").appendingPathComponent(id.uuidString)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            let chunk = staging.appendingPathComponent("chunk-000.wav")
+            try Self.wav(samples: Array(repeating: 0, count: 16_000)).write(to: chunk)
+            do {
+                _ = try await processor.process(
+                    event: .init(meetingId: id, chunkURLs: [chunk], totalDurationSeconds: 1, reason: .user),
+                    startedAt: Date(), language: nil, meetingsStore: store)
+                XCTAssertTrue(completed)
+            } catch MeetingBYOKProcessingError.noTranscript {
+                XCTAssertFalse(completed)
+            }
+            let markdown = try await store.markdown(id: id)
+            XCTAssertEqual(markdown, completed ? MeetingBYOKProcessor.noSpeechMarkdown : nil)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: chunk.path), !completed)
+        }
+        XCTAssertEqual(llm.completeCalls, 0)
         await store.close()
     }
 
@@ -642,6 +730,80 @@ final class MeetingBYOKProcessorTests: XCTestCase {
         let restored = try await store.transcript(id: id)
         XCTAssertEqual(restored, transcript)
         await store.close()
+    }
+
+    func testLegacyContinuationAfterZeroFrameFirstPartRecoversExactlyOnce() async throws {
+        let setup = Setup(meetings: .init(account: .deepgram, model: "nova-3"), notes: nil)
+        var calls = 0
+        let processor = setup.processor(openRouterClient: SpyLLMClient(), sonioxSession: session, recorded: { _ in
+            calls += 1
+            return FixedRecordedTranscriber(text: "Recovered")
+        })
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("store"))
+        let staging = root.appendingPathComponent("staging")
+        let id = UUID(), part = UUID(), now = Date()
+        let dir = staging.appendingPathComponent(part.uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let chunk = dir.appendingPathComponent("chunk-000.wav")
+        try Self.wav(samples: [1, 2, 3, 4]).write(to: chunk)
+        try await store.upsertProgress(meta: .init(id: id, startedAt: now, endedAt: now, durationSeconds: 0,
+            title: nil, syncStatus: .new, serverVersion: 1, createdAt: now), status: .failed,
+            failureReason: MeetingContinuationError.previousPartNotReady.description)
+        var manifest = MeetingFinalizeManifest(recorderMeetingId: part, startedAt: now, endedAt: now,
+            durationSeconds: 1, language: nil, chunkFileNames: ["chunk-000.wav"], isFinal: true)
+        manifest.continuation = .init(meetingId: id, precedingRecordingId: id, startedAt: now,
+                                      audioOffsetSeconds: 0, gapSeconds: 5)
+        try MeetingFinalizeManifestStore().write(manifest, to: dir)
+        let defaults = UserDefaults(suiteName: "recover.empty.\(UUID().uuidString)")!
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: defaults), detector: StubbedMeetingDetector(),
+            stagingRoot: { staging }, meetingsStore: store, directProcessor: processor, meetingsEnabled: { true })
+        await coordinator.recoverFinalizeManifestsOnLaunch()
+        await coordinator.recoverFinalizeManifestsOnLaunch()
+        let rows = try await store.list()
+        let transcript = try await store.transcript(id: id)
+        XCTAssertEqual(rows.map(\.id), [id])
+        XCTAssertEqual(rows.first?.progressStatus, .ready)
+        XCTAssertEqual(transcript?.map(\.text), ["Recovered"])
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testDarkWakeKeyReadForEitherRoutePreservesReadyNoteAndDefersWithoutFallback() async throws {
+        struct LockedStore: TokenStore {
+            func read() throws -> String? { throw KeychainError.unhandledError(errSecInDarkWake) }
+            func save(_ token: String) throws {}
+            func delete() throws {}
+        }
+        for hasNotesRoute in [false, true] {
+            let setup = Setup(meetings: .init(account: .deepgram, model: "nova-3"),
+                              notes: hasNotesRoute ? .init(account: .openRouter, model: "openrouter/auto") : nil)
+            let keys = ProviderKeyStore(makeStore: { _ in LockedStore() })
+            let defaults = UserDefaults(suiteName: "dark.wake.\(UUID().uuidString)")!
+            let processor = MeetingBYOKProcessor(routing: setup.routing, keys: keys, vocab: setup.vocab,
+                notesRoute: .init(feature: .meetingNotes, routing: setup.routing, keys: keys),
+                noteInstructions: setup.instructions, checks: ModelCheckStore(defaults: defaults),
+                sonioxSession: session, makeAdapter: { _ in XCTFail("Unexpected adapter"); throw CancellationError() },
+                makeRecordedTranscriber: { _ in XCTFail("Unexpected provider"); throw CancellationError() })
+            let store = try MeetingsStore(rootDirectory: root.appendingPathComponent(UUID().uuidString))
+            let id = UUID(), part = UUID(), now = Date()
+            _ = try await store.storeProcessedRecording(recordingId: id, startedAt: now, endedAt: now, duration: 1,
+                title: "First", markdown: "# First", transcript: [], continuation: nil)
+            let dir = root.appendingPathComponent(part.uuidString)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let chunk = dir.appendingPathComponent("chunk-000.wav")
+            try Self.wav(samples: [1,2,3,4]).write(to: chunk)
+            let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: defaults),
+                detector: StubbedMeetingDetector(), meetingsStore: store, directProcessor: processor, meetingsEnabled: { true })
+            await coordinator.dispatchFinalizedForProcessing(event: .init(meetingId: part, chunkURLs: [chunk],
+                totalDurationSeconds: 1, reason: .user), startedAt: now, continuation: .init(meetingId: id,
+                precedingRecordingId: id, startedAt: now, audioOffsetSeconds: 1, gapSeconds: 5))
+            let row = try await store.list().first
+            let note = try await store.markdown(id: id)
+            XCTAssertEqual(row?.progressStatus, .ready)
+            XCTAssertNil(row?.failureReason)
+            XCTAssertEqual(note, "# First")
+            XCTAssertTrue(MeetingFinalizeManifestStore().manifestExists(in: dir))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: chunk.path))
+        }
     }
 
     func testContinuationWaitsForFailedPrecedingPartWithoutCallingProviders() async throws {
@@ -1125,7 +1287,7 @@ private struct FixedRecordedTranscriber: MeetingRecordedTranscribing {
 }
 
 private struct FixedTranscriptAdapter: BYOKTranscriptionAdapter {
-    let text: String
+    let text: String?
 
     func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
         FixedTranscriptSession(text: text)
@@ -1135,14 +1297,17 @@ private struct FixedTranscriptAdapter: BYOKTranscriptionAdapter {
 private final class FixedTranscriptSession: BYOKUpstreamSession {
     let events: AsyncStream<BYOKStreamEvent>
     private let continuation: AsyncStream<BYOKStreamEvent>.Continuation
-    private let text: String
+    private let text: String?
 
-    init(text: String) {
+    init(text: String?) {
         self.text = text
         (events, continuation) = AsyncStream.makeStream(of: BYOKStreamEvent.self)
     }
 
     func sendAudio(_ pcm: Data) async {}
-    func endInput() async { continuation.yield(.done(text)); continuation.finish() }
+    func endInput() async {
+        if let text { continuation.yield(.done(text)) }
+        continuation.finish()
+    }
     func close() async { continuation.finish() }
 }

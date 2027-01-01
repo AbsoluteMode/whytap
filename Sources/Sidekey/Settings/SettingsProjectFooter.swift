@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// App identity and browser destinations share a type scale, but separate rows.
+/// The version, project links and Help stay together below the scrolling sidebar.
 struct SettingsProjectFooter: View {
     let identity: AppBuildIdentity
     /// Nil only in previews and tests without an app delegate: no button.
@@ -9,7 +9,6 @@ struct SettingsProjectFooter: View {
     /// With releases to show, the version is a button that opens What's New.
     // WHY: .project-docs/decisions/2026-11-24-whats-new-window.md
     var whatsNew: WhatsNewPresenter?
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -44,10 +43,10 @@ struct SettingsProjectFooter: View {
             // One link per row: three in a row truncated their labels in the
             // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
             VStack(alignment: .leading, spacing: 0) {
-                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
-                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
+                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL, icon: .whytap)
+                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, icon: .github)
                 // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
-                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
+                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, icon: .help)
             }
             .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
         }
@@ -109,52 +108,32 @@ private struct SettingsFooterUpdateButton: View {
 }
 
 private struct SettingsFooterLink: View {
-    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let destination: URL
-    var brand: String?
-    /// SF Symbol used instead of the brand mark / circle.
-    var symbol: String?
+    let icon: SettingsIcon
 
     var body: some View {
-        Link(destination: destination) {
-            HStack(spacing: 5) {
-                icon
-                    .frame(width: 12, height: 12)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(SettingsFooterLinkStyle())
-        .help(destination.absoluteString)
-        .accessibilityLabel(title)
-        .accessibilityHint("Opens \(destination.absoluteString) in your browser")
+        Link(destination: destination) { label }
+            .buttonStyle(SettingsFooterLinkStyle())
+            .help(destination.absoluteString)
+            .accessibilityLabel(title)
+            .accessibilityHint("Opens \(destination.absoluteString) in your browser")
     }
 
-    @ViewBuilder
-    private var icon: some View {
-        if let symbol {
-            Image(systemName: symbol)
-                .resizable()
-                .scaledToFit()
-        } else if let brand, let image = UsefulLinkIconAsset.image(named: brand) {
-            Image(nsImage: image)
-                .resizable()
-                .renderingMode(.template)
-                .scaledToFit()
-        } else {
-            Circle()
-                .strokeBorder(colorScheme == .dark ? Color.white : Color.black, lineWidth: 1.5)
+    private var label: some View {
+        HStack(spacing: 6) {
+            SettingsIconView(icon: icon, size: 14, fallback: "link", renderingMode: .template)
+            Text(title)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct SettingsFooterLinkStyle: ButtonStyle {
-    /// Accent text for an action that needs attention (Update / Restart).
+    /// Accent an available update.
     var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -165,6 +144,7 @@ private struct SettingsFooterLinkStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let prominent: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
         @State private var hovered = false
 
         var body: some View {
@@ -176,6 +156,13 @@ private struct SettingsFooterLinkStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(pressed ? MacSettingsTheme.selection : (highlighted ? MacSettingsTheme.hover : .clear))
                 )
+                .overlay {
+                    if isEnabled && isFocused {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(MacSettingsTheme.accent, lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 // A disabled control (Updating…) shows no pointing hand.
                 .background { if isEnabled { SettingsFooterLinkCursor() } }

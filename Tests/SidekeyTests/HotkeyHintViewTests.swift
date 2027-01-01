@@ -12,9 +12,7 @@ final class HotkeyHintViewTests: XCTestCase {
     }
 
     func testInitWithoutLabel() {
-        // Help window's HotkeyRow already carries the title in its
-        // own column — the hotkey hint inside the row sits with no
-        // label of its own. nil label = no label shown.
+        // A row with a title already labels these keycaps.
         let hint = HotkeyHintView(keys: ["⌥", "H"])
 
         XCTAssertNil(hint.label)
@@ -43,7 +41,7 @@ final class HotkeyHintViewTests: XCTestCase {
         // The single source of truth for the Option modifier
         // glyph must be the Unicode keyboard symbol (U+2325),
         // not the word "Option". Consistent with the existing
-        // ⌘ glyph for Command rows in the Help window.
+        // ⌘ glyph for Command keys.
         XCTAssertEqual(HotkeyGlyph.option, "\u{2325}")
         XCTAssertEqual(HotkeyGlyph.option, "⌥")
     }
@@ -110,9 +108,7 @@ final class HotkeyHintViewTests: XCTestCase {
         XCTAssertEqual(hint.combinedAccessibilityLabel, "Help, Option key, H key")
     }
 
-    func testHelpWindowDropRowCallsiteRenders() {
-        // HelpWindowController Drop row — "⌥ /" (no label inside the
-        // hint; the row's title column already carries the name).
+    func testShortcutWithoutLabelRenders() {
         let hint = HotkeyHintView(keys: [HotkeyGlyph.option, "/"])
         let hosting = NSHostingController(rootView: hint)
 
@@ -120,8 +116,7 @@ final class HotkeyHintViewTests: XCTestCase {
         XCTAssertEqual(hint.combinedAccessibilityLabel, "Option key, Slash key")
     }
 
-    func testHelpWindowAgentTapRowCallsiteRenders() {
-        // HelpWindowController Agent tap row — "Tap ⌘".
+    func testTapGestureLabelRenders() {
         let hint = HotkeyHintView(label: "Tap", keys: [HotkeyGlyph.command])
         let hosting = NSHostingController(rootView: hint)
 
@@ -388,6 +383,14 @@ final class HotkeyHintViewTests: XCTestCase {
         )
         XCTAssertFalse(hint.showsContainer)
         XCTAssertEqual(hint.capChrome, .chip)
+    }
+
+    func testApprovalHintsHaveFlatKeysWithoutAnotherContainer() {
+        for shortcut in [HotkeyConfiguration.agentAccept, HotkeyConfiguration.agentDecline] {
+            let hint = HotkeyHintView(contents: shortcut.contents, style: .flat, size: .regular)
+            XCTAssertFalse(hint.showsContainer)
+            XCTAssertEqual(hint.capChrome, .flat)
+        }
     }
 
     func testBareStyleKeepsAutomaticCapChrome() {

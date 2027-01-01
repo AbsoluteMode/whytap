@@ -45,7 +45,7 @@ enum BuildConfig {
     static let websiteURL = URL(string: "https://whytap.ai")!
 
     /// Help Center: the Ask page where a question gets an answer. The single
-    /// constant behind every Help item (Settings footer, Help window, island
+    /// constant behind every Help item (Settings, ⌥H, island
     /// tool search). WHY: .project-docs/decisions/2026-11-26-help-center-link.md
     static let helpCenterURL = URL(string: "https://whytap.ai/help/")!
 

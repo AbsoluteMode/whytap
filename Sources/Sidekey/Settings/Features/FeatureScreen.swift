@@ -17,6 +17,29 @@ struct FeatureScreenContext {
         return nil
     }
 
+    /// Retry the affected accounts even when the last result is still
+    /// cached. This path never submits sample text or a paid model probe.
+    func recheck(_ failures: [FeatureCheck]) async {
+        permissions.refresh(restartRecoveryPolling: false)
+        var accounts: Set<ProviderAccount> = []
+        for failure in failures {
+            switch failure.requirement.kind {
+            case .model(let feature):
+                if let route = models.currentRoute(for: feature) { accounts.insert(route.account) }
+            case .subtitlesKey:
+                if let account = models.audioTranslate.intended?.account { accounts.insert(account) }
+            case .agentModel:
+                await models.agentModel.refresh()
+            case .permission, .dropShortcut: break
+            }
+        }
+        for account in accounts {
+            guard !Task.isCancelled else { return }
+            _ = await models.checkSavedKey(account)
+        }
+        if environment.supportsOnDevice { await environment.onDevice.refresh() }
+    }
+
     /// The one step that satisfies a requirement, done from the screen.
     func perform(_ action: FeatureSetupAction) {
         switch action {
@@ -93,186 +116,107 @@ struct FeatureScreenScaffold<Content: View>: View {
                 content
             }
             .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
+            .padding(.horizontal, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.topInset)
+            .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
 }
 
-/// "‹ Features", the feature's name and kind, and what it does.
 struct FeatureScreenHeader: View {
-    let info: FeatureInfo
-    let about: String
-    let back: () -> Void
-    @FocusState private var backFocused: Bool
+    let page: SettingsPage
+    @ObservedObject var selection: SettingsWindowSelection
+    var shortcuts: [FeatureVideoShortcut] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: back) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text("Features").font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(MacSettingsTheme.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            // The same hover, press and focus feedback as the Features rows.
-            .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent, focused: backFocused))
-            .focused($backFocused)
-            .padding(.leading, -6)
-            .accessibilityLabel("Back to Features")
-            HStack(alignment: .center, spacing: 8) {
-                FeatureIcon(feature: info.feature, size: .header)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(info.name)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(MacSettingsTheme.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(info.kind)
-                        .font(.system(size: 13))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                }
-            }
-            Text(about)
-                .font(.system(size: 13))
-                .foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            SettingsBackButton(title: selection.parentTitle, action: selection.returnToParent)
+                .padding(.leading, -9)
+            FeatureVideoStrip(clip: page.clip, title: page == .outputLanguage ? "Translate" : page.title,
+                              shortcuts: shortcuts, page: page)
+                .id(page)
         }
     }
 }
 
-/// The feature at work: a clip that plays in place on click, or, until the
-/// clip is made, a quiet row saying what it will show. Nothing plays by itself.
-// WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md
+extension SettingsPage {
+    var clip: FeatureClip {
+        switch self {
+        case .feature(let item): return FeatureCatalog.info(for: item).clips[0]
+        case .subtitles: return FeatureCatalog.info(for: .translateSubtitles).moreClips[0]
+        default: return FeatureClip(name: title, video: nil, caption: "")
+        }
+    }
+}
+
+/// The small play affordance shares a line with the title. No media is
+/// decoded before a click. A retired or absent clip leaves no empty row.
 struct FeatureVideoStrip: View {
     let clip: FeatureClip
-    var shortcuts: [FeatureVideoShortcut] = []
-    var bundle: Bundle = FeatureVideo.resourceBundle
+    let title: String
+    let page: SettingsPage?
+    let shortcuts: [FeatureVideoShortcut]
+    let bundle: Bundle
     @Environment(\.isEnabled) private var isEnabled
     @State private var playing = false
-    @State private var poster: NSImage?
     @FocusState private var focused: Bool
 
-    /// The feature's first clip.
     init(info: FeatureInfo, shortcuts: [FeatureVideoShortcut] = [], bundle: Bundle = FeatureVideo.resourceBundle) {
-        self.init(clip: info.clips[0], shortcuts: shortcuts, bundle: bundle)
+        self.init(clip: info.clips[0], shortcuts: shortcuts, page: .feature(info.feature), bundle: bundle)
     }
 
-    init(clip: FeatureClip, shortcuts: [FeatureVideoShortcut] = [], bundle: Bundle = FeatureVideo.resourceBundle) {
+    init(clip: FeatureClip, title: String? = nil, shortcuts: [FeatureVideoShortcut] = [],
+         page: SettingsPage? = nil, bundle: Bundle = FeatureVideo.resourceBundle) {
         self.clip = clip
+        self.title = title ?? clip.name
+        self.page = page
         self.shortcuts = shortcuts
         self.bundle = bundle
     }
 
-    /// The bundled clip, or nil while it is not made.
     static func url(for info: FeatureInfo, in bundle: Bundle = FeatureVideo.resourceBundle) -> URL? {
-        info.video?.url(in: bundle)
+        info.video?.showsRetiredControls == true ? nil : info.video?.url(in: bundle)
     }
 
     var body: some View {
-        let url = clip.video?.url(in: bundle)
-        let card = RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous)
+        let url = clip.video?.showsRetiredControls == true ? nil : clip.video?.url(in: bundle)
         VStack(alignment: .leading, spacing: 10) {
-            Group {
+            HStack {
+                if let page, let icon = page.settingsIcon {
+                    SettingsIconView(icon: icon, size: 26, fallback: page.symbol)
+                        .foregroundStyle(MacSettingsTheme.text2)
+                }
+                Text(title)
+                    .font(.system(size: 25, weight: .bold, design: .rounded))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
                 if url != nil {
                     Button { playing.toggle() } label: {
-                        strip(available: true).opacity(isEnabled ? 1 : 0.42)
+                        Label(playing ? "Hide demo" : "Watch demo", systemImage: playing ? "xmark.circle" : "play.circle")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(MacSettingsTheme.accent)
+                            .padding(.horizontal, 8).frame(height: 30)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(MacButtonInteractionStyle(outline: MacSettingsTheme.text, focused: focused,
-                                                          cornerRadius: MacSettingsTheme.radiusCard))
-                    .focused($focused)
-                    .accessibilityLabel(playing ? "Close the video" : "Watch how \(clip.name) works")
-                } else {
-                    strip(available: false)
-                        .accessibilityElement(children: .combine)
+                    .buttonStyle(MacButtonInteractionStyle(focused: focused))
+                    .focused($focused).opacity(isEnabled ? 1 : 0.42)
+                    .accessibilityLabel(playing ? "Hide demo" : "Watch how \(clip.name) works")
                 }
             }
-            // Keep the card behind the button's interaction outline. An outline
-            // leaves the caption and accent label readable in both appearances.
-            .background {
-                card.fill(MacSettingsTheme.bgCard)
-                    .overlay { card.strokeBorder(MacSettingsTheme.sep, lineWidth: 1) }
-                    .allowsHitTesting(false)
-            }
             if playing, let url {
-                FeatureVideoPopover(url: url, shortcuts: shortcuts)
-                    .padding(-12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .task(id: url) {
-            guard let url, let video = clip.video else { poster = nil; return }
-            poster = FeatureVideoPoster.cached(url)
-            if poster == nil {
-                let image = await FeatureVideoPoster.load(video, url: url)
-                if !Task.isCancelled { poster = image }
-            }
-        }
-    }
-
-    /// The clip's frame with a play mark, or a quiet tile until it is read
-    /// (and for a clip not made yet).
-    // WHY: .project-docs/decisions/2026-11-25-feature-clip-posters.md
-    private func thumbnail(available: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let image = available ? (poster ?? clip.video?.url(in: bundle).flatMap(FeatureVideoPoster.cached)) : nil
-        return ZStack {
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: Self.posterSize.width, height: Self.posterSize.height)
-                    .clipShape(shape)
-                    .overlay { shape.strokeBorder(MacSettingsTheme.sep, lineWidth: 1) }
-                Circle()
-                    .fill(.black.opacity(0.55))
-                    .frame(width: 24, height: 24)
-                    .overlay {
-                        Image(systemName: playing ? "stop.fill" : "play.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .offset(x: playing ? 0 : 1)
+                MacCard {
+                    FeatureVideoPopover(url: url, shortcuts: shortcuts)
+                        .frame(maxWidth: .infinity)
+                    if !clip.caption.isEmpty {
+                        Text(clip.caption).font(.system(size: 13))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .padding(.horizontal, 14).padding(.bottom, 12)
                     }
-            } else {
-                shape
-                    .fill(MacSettingsTheme.hover)
-                    .frame(width: Self.posterSize.width, height: Self.posterSize.height)
-                Image(systemName: available ? "play.fill" : "film")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(available ? MacSettingsTheme.text : MacSettingsTheme.text3)
+                }
             }
         }
-        .accessibilityHidden(true)
-    }
-
-    /// 16:9, like the clips.
-    static let posterSize = CGSize(width: 96, height: 54)
-
-    private func strip(available: Bool) -> some View {
-        HStack(spacing: 12) {
-            thumbnail(available: available)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Watch how \(clip.name) works")
-                    .font(.system(size: 13))
-                    .foregroundStyle(available ? MacSettingsTheme.text : MacSettingsTheme.text2)
-                Text(clip.caption)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 12)
-            Text(available ? (playing ? "Close" : "Watch") : "Video coming")
-                .font(.system(size: 12, weight: available ? .medium : .regular))
-                .foregroundStyle(available ? MacSettingsTheme.accent : MacSettingsTheme.text3)
-                .fixedSize()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
     }
 }
 
@@ -288,7 +232,7 @@ struct FeatureShortcutsGroup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: hotkeys.count > 1 ? "Shortcuts" : "Shortcut", trailing: trailing)
+            if let trailing { MacGroupTitle(title: "Shortcuts", trailing: trailing) }
             MacCard {
                 ForEach(Array(hotkeys.enumerated()), id: \.element) { index, hotkey in
                     if index > 0 { MacRowSeparator() }
@@ -304,13 +248,18 @@ struct FeatureShortcutsGroup: View {
         case .dropVoice:
             return HotkeysSettingsView.dropDetail(for: hotkey.gesture(in: configuration),
                                                   shortcut: configuration.dropVoiceShortcut)
-        case .agentVoice, .googleVoice:
+        case .agentVoice where hotkey.gesture(in: configuration) == .hold:
+            return "Hold to speak. Whytap Agent acts on pauses."
+        case .agentVoice:
+            return "Press to speak. Whytap Agent acts on pauses. Press again to stop listening."
+        case .googleVoice:
             return hotkey.gesture(in: configuration) == .hold
                 ? "Hold to speak; let go to send." : "Press to start speaking, press again to send."
-        case .agentText: return "Opens a field to type to the Agent."
+        case .agentText: return "Tap to type."
         case .agentClose: return "Hides the Agent’s answer."
-        case .googleText: return "Opens a field to type a search."
+        case .googleText: return "Tap to type."
         case .meetingRecord: return "Works any time, also when no call was detected."
+        case .openEdge: return "Focuses tool search. Press again to close Edge."
         case .agentLinkInsert: return "While an answer shows links: pastes the chosen one where you were typing."
         case .agentLinkOpen: return "While an answer shows links: opens the chosen one."
         case .agentLinkNext: return "While an answer shows links: chooses the next one."
@@ -336,7 +285,8 @@ private struct OwnedFeatureShortcutRow: View {
 
     var body: some View {
         FeatureShortcutRow(editor: editor,
-                           detail: FeatureShortcutsGroup.detail(for: editor.hotkey, in: preferences.configuration))
+                           detail: editor.hotkey == .openEdge ? "" :
+                               FeatureShortcutsGroup.detail(for: editor.hotkey, in: preferences.configuration))
             .onDisappear { editor.cancel() }
     }
 }
@@ -345,15 +295,9 @@ private struct OwnedFeatureShortcutRow: View {
 /// model dropdown of Keys & models in place.
 @MainActor
 struct FeatureNeedsGroup: View {
-    let feature: AppFeature
+    let page: SettingsPage
     let context: FeatureScreenContext
-
-    static func requiredSummary(_ checks: [FeatureCheck]) -> String {
-        let required = checks.filter { !$0.requirement.optional }
-        guard !required.isEmpty else { return "Nothing is required" }
-        let done = required.filter { $0.state.isMet }.count
-        return done == required.count ? "All required are set" : "\(done) of \(required.count) required"
-    }
+    @State private var checking = false
 
     static func offersOnDevice(_ check: FeatureCheck) -> Bool {
         switch check.action {
@@ -363,34 +307,79 @@ struct FeatureNeedsGroup: View {
     }
 
     var body: some View {
-        let checks = FeatureCatalog.checks(for: feature, snapshot: context.snapshot)
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "What it needs", trailing: Self.requiredSummary(checks))
-            MacCard {
-                ForEach(Array(checks.enumerated()), id: \.element.id) { index, check in
-                    if index > 0 { MacRowSeparator() }
-                    FeatureRequirementRow(
-                        check: check,
-                        note: context.note(for: check, of: feature),
-                        download: context.downloadFraction,
-                        perform: context.perform
-                    ) { modelMenu(for: check) }
+        let failures = page.problems(in: context.snapshot)
+        if let feature = page.feature, !failures.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label("Needs attention", systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(MacSettingsTheme.orange)
+                    Spacer()
+                    MacButton(title: checking ? "Checking…" : "Check again", style: .ghost, isEnabled: !checking) {
+                        checking = true
+                    }
+                }
+                .task(id: checking) {
+                    guard checking else { return }
+                    await context.recheck(failures)
+                    checking = false
+                }
+                MacCard {
+                    ForEach(Array(failures.enumerated()), id: \.element.id) { index, check in
+                        if index > 0 { MacRowSeparator() }
+                        if check.requirement.kind == .agentModel {
+                            AgentModelControls(model: context.models.agentModel, models: context.models,
+                                               onAddKey: context.selection.showAPIKeys)
+                                .id(AIFeature.agent)
+                                .task { await context.models.agentModel.refresh() }
+                        } else {
+                            FeatureRequirementRow(check: check,
+                                                  note: context.note(for: check, of: feature),
+                                                  download: context.downloadFraction,
+                                                  hasChoices: hasChoices(for: check),
+                                                  perform: context.perform) {
+                                modelMenu(for: check)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    /// A configured choice remains editable without rendering successful checks.
+    @ViewBuilder var configuredModels: some View {
+        let choices = page.checks(in: context.snapshot).filter {
+            $0.state.isMet && FeatureRequirementRow<EmptyView>.hasModelMenu($0.requirement.kind)
+        }
+        if !choices.isEmpty {
+            MacCard {
+                ForEach(Array(choices.enumerated()), id: \.element.id) { index, check in
+                    if index > 0 { MacRowSeparator() }
+                    MacRow(title: check.requirement.title) {
+                        modelMenu(for: check)
+                    }
+                }
+            }
+        }
+    }
+
+    private func hasChoices(for check: FeatureCheck) -> Bool {
+        if case .model(let model) = check.requirement.kind { return context.snapshot.selectableModels.contains(model) }
+        return check.requirement.kind == .subtitlesKey && !context.models.audioTranslate.sections.isEmpty
     }
 
     /// Picking a model here is the same choice as picking it in Keys & models.
     @ViewBuilder
     private func modelMenu(for check: FeatureCheck) -> some View {
         if case .model(let aiFeature) = check.requirement.kind,
-           context.snapshot.selectableModels.contains(aiFeature) {
+           hasChoices(for: check) {
             ModelMenu(viewModel: context.models, feature: aiFeature,
                       label: context.models.rows.first { $0.feature == aiFeature }?.selectionLabel ?? "Choose a model",
                       onAddKey: { context.selection.showAPIKeys() },
                       // Beside the free model's button the list is the other way.
                       width: Self.offersOnDevice(check) ? 150 : 230)
-        } else if check.requirement.kind == .subtitlesKey, !context.models.audioTranslate.sections.isEmpty {
+        } else if check.requirement.kind == .subtitlesKey, hasChoices(for: check) {
             // With neither key there is nothing to list: the row shows Add a key only.
             // The same engine choice as Keys & models -> Models -> Subtitles:
             // one saved value, and an engine without a key cannot be picked.
@@ -400,85 +389,21 @@ struct FeatureNeedsGroup: View {
     }
 }
 
-/// The first missing step of a feature that is on, or nothing.
-@MainActor
-struct FeatureNeedsBanner: View {
-    let feature: AppFeature
-    let context: FeatureScreenContext
-
-    var body: some View {
-        if case .needsSetup(let missing) = FeatureCatalog.status(for: feature, snapshot: context.snapshot),
-           let first = missing.first {
-            FeatureNeedsBox(
-                consequence: FeatureCatalog.consequence(of: first, for: feature, snapshot: context.snapshot),
-                more: missing.count - 1,
-                action: first.action,
-                download: context.downloadFraction,
-                modelSize: OnDeviceSpeechModel.parakeetTdtV3.approximateSize,
-                perform: context.perform)
-        }
-    }
-}
-
-/// How the feature is turned on, with its status in words: a switch, or for
-/// island tools the way to show them in the island.
+/// The control itself communicates the stored value. Feature-wide switches
+/// are independent from Edge membership.
 struct FeatureSwitchCard: View {
-    let info: FeatureInfo
-    let status: FeatureStatus
-    /// The switch's value and setter; nil for a feature without a switch.
-    var isOn: Binding<Bool>?
-    /// While the switch is busy (the Agent connects).
-    var busy = false
-    /// A line that replaces the usual subtitle, e.g. why it did not turn on.
-    var problem: String?
-    var openIslandTools: () -> Void = {}
-
-    static func statusWord(_ info: FeatureInfo, _ status: FeatureStatus) -> String {
-        switch info.activation {
-        case .alwaysOn: return "Always on"
-        case .islandTools: return status.isReady ? "Ready" : "Not set up"
-        case .userSwitch:
-            switch status {
-            case .ready: return "On · Ready"
-            case .needsSetup: return "On · Needs setup"
-            case .off, .notSetUp: return "Off"
-            }
-        }
-    }
-
-    static func subtitle(_ info: FeatureInfo, isOn: Bool) -> String {
-        switch info.activation {
-        case .alwaysOn: return "There is nothing to switch: it waits for its shortcut."
-        case .islandTools(let tools):
-            return tools.count > 1 ? "Show or hide them in Toolbox; their shortcuts work either way."
-                : "Show or hide it in Toolbox; its shortcut works either way."
-        case .userSwitch: return isOn ? "Turn it off if you don’t use it." : "Turn it on to use it."
-        }
-    }
+    let page: SettingsPage
+    @Binding var isOn: Bool
+    let busy: Bool
+    let problem: String?
 
     var body: some View {
         MacCard {
-            MacRow(title: info.name,
-                   subtitle: problem ?? Self.subtitle(info, isOn: isOn?.wrappedValue ?? false)) {
-                HStack(spacing: 10) {
-                    Text(Self.statusWord(info, status))
-                        .font(.system(size: 12.5, weight: isNeed ? .semibold : .regular))
-                        .foregroundStyle(isNeed || status.isReady ? MacSettingsTheme.text : MacSettingsTheme.text3)
-                        .fixedSize()
-                    if busy { ProgressView().controlSize(.small) }
-                    if let isOn {
-                        MacSwitch(isOn: isOn, label: info.name).disabled(busy)
-                    } else if case .islandTools = info.activation {
-                        MacButton(title: "Toolbox", action: openIslandTools).fixedSize()
-                    }
-                }
+            MacRow(title: page.title, subtitle: problem) {
+                if busy { ProgressView().controlSize(.small) }
+                MacSwitch(isOn: $isOn, isEnabled: !busy, size: .compact, label: page.title)
             }
         }
-    }
-
-    private var isNeed: Bool {
-        if case .needsSetup = status { return true }
-        return false
     }
 }
 
@@ -488,8 +413,7 @@ struct FeatureExamplesGroup: View {
     let examples: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: title)
+        SettingsSection(title: title) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
                       alignment: .leading, spacing: 8) {
                 ForEach(examples, id: \.self) { example in
@@ -527,26 +451,38 @@ struct FeatureScreenView<Settings: View>: View {
 
     var body: some View {
         let info = FeatureCatalog.info(for: feature)
-        let status = FeatureCatalog.status(for: feature, snapshot: context.snapshot)
+        let page = SettingsPage.feature(feature)
+        let checks = FeatureNeedsGroup(page: page, context: context)
+        let keys = info.hotkeys.filter { if case .tool = $0 { return false }; return true }
         FeatureScreenScaffold {
-            FeatureScreenHeader(info: info, about: info.about) { context.selection.shownFeature = nil }
-            if info.activation != .alwaysOn {
-                FeatureSwitchCard(info: info, status: status, isOn: isOn, busy: busy, problem: problem,
-                                  openIslandTools: { context.selection.select(.toolbox) })
+            FeatureScreenHeader(page: page, selection: context.selection, shortcuts: videoShortcuts)
+            FeatureEdgeAccess(page, context: context)
+            if feature == .layoutSwitch {
+                TypeHelperCorrections(controller: context.environment.layoutSwitch, enabled: isOn)
             }
-            FeatureNeedsBanner(feature: feature, context: context)
-            // One strip per clip: Translate & Subtitles shows both tools.
-            ForEach(Array(info.clips.enumerated()), id: \.offset) { index, clip in
-                FeatureVideoStrip(clip: clip, shortcuts: index == 0 ? videoShortcuts : [])
+            checks
+            if feature == .meetings {
+                MeetingPractice()
+                SettingsSection(title: "Recording shortcut") {
+                    FeatureShortcutsGroup(hotkeys: keys, preferences: context.environment.hotkeys)
+                }
+            } else if !keys.isEmpty {
+                let main = feature == .agent ? Array(keys.prefix(2)) : keys
+                FeatureShortcutsGroup(hotkeys: main, preferences: context.environment.hotkeys)
             }
-            if !info.hotkeys.isEmpty {
-                FeatureShortcutsGroup(hotkeys: info.hotkeys, preferences: context.environment.hotkeys)
-            }
-            if !FeatureCatalog.requirements(for: feature, snapshot: context.snapshot).isEmpty {
-                FeatureNeedsGroup(feature: feature, context: context)
+            if feature == .agent { AgentPractice() }
+            if feature == .googleSearch { GooglePractice() }
+            if feature != .layoutSwitch, let isOn {
+                FeatureSwitchCard(page: page, isOn: isOn, busy: busy, problem: problem)
             }
             settings
-            if !info.examples.isEmpty {
+            checks.configuredModels
+            if feature == .agent {
+                SettingsSection(title: "Answer shortcuts") {
+                    FeatureShortcutsGroup(hotkeys: Array(keys.dropFirst(2)), preferences: context.environment.hotkeys)
+                }
+            }
+            if !info.examples.isEmpty, feature != .layoutSwitch {
                 FeatureExamplesGroup(title: info.examplesTitle, examples: info.examples)
             }
         }

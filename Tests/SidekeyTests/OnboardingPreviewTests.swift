@@ -66,27 +66,9 @@ final class OnboardingPreviewTests: XCTestCase {
                        "routes go to the preview's own suite")
 
         model.next()
-        XCTAssertEqual(model.step, .llmKey)
-        await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
-        XCTAssertTrue(model.outcome(.llmKey).isDone)
-        model.next()
-        XCTAssertEqual(model.step, .keyboard, "Anthropic searches the web itself: no Tavily step")
-        model.back()
-        XCTAssertEqual(model.step, .llmKey)
-        model.useOwnServer(.languageModel)
-        await model.saveServer(OnboardingServerDraft(address: "localhost:1234/v1", model: "qwen3"), on: .languageModel)
-        XCTAssertTrue(model.outcome(.llmKey).isDone)
-        model.next()
-        XCTAssertEqual(model.step, .search, "a server's model has no known search")
-        await model.useSearchKey("tvly-bad-0123456789abcdef")
-        XCTAssertEqual(model.keyProblems[.search], .refused, "the stubbed Tavily check refuses it")
-        await model.useSearchKey("tvly-preview-0123456789abcdef")
-        XCTAssertTrue(model.outcome(.search).isDone, "the stubbed Tavily check passes without a network request")
-
-        model.next()
         // Each access step: Allow, back without the switch (Not on yet),
         // Allow again, allowed (REV 57).
-        for step in [OnboardingStep.keyboard, .microphone, .screenRecording] {
+        for step in [OnboardingStep.keyboard, .microphone] {
             XCTAssertEqual(model.step, step)
             XCTAssertEqual(model.accessState(step), .rest)
             model.requestAccess(step)
@@ -96,9 +78,8 @@ final class OnboardingPreviewTests: XCTestCase {
             XCTAssertEqual(model.accessState(step), .waiting, "Allow again waits for System Settings again")
             try await eventually { model.outcome(step).isDone }
             XCTAssertEqual(model.accessState(step), .granted)
-            if step != .screenRecording { model.next() }
+            model.next()
         }
-        model.next()
         XCTAssertEqual(model.step, .tryDrop)
         // A take that brings nothing says so calmly; the next take clears it
         // (REV 58). The preview drives Drop's phases by hand.
@@ -122,16 +103,30 @@ final class OnboardingPreviewTests: XCTestCase {
         voice.phaseChanged(.idle)
         XCTAssertTrue(model.outcome(.tryDrop).isDone)
         XCTAssertNotNil(model.tryDropSeconds, "the take's time from the press")
-        for expected in [OnboardingStep.toolbox, .thanks] {
-            model.next()
-            XCTAssertEqual(model.step, expected)
-        }
+        model.next()
+        XCTAssertEqual(model.step, .thanks)
+        XCTAssertFalse(model.steps.contains(.llmKey))
         model.back()
-        XCTAssertEqual(model.step, .toolbox, "Back works in the preview too")
+        XCTAssertEqual(model.step, .tryDrop)
+        model.next()
+        XCTAssertEqual(model.step, .thanks)
+        model.restore(savedStep: "llmKey")
+        XCTAssertEqual(model.step, .llmKey)
+        await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
+        model.next()
+        XCTAssertEqual(model.step, .thanks)
+        model.back()
+        XCTAssertEqual(model.step, .llmKey)
+        model.useOwnServer(.languageModel)
+        await model.saveServer(OnboardingServerDraft(address: "localhost:1234/v1", model: "qwen3"), on: .languageModel)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
+        XCTAssertEqual(model.nextStep, .thanks, "Own servers also go straight to the final step")
 
         var finished = false
         model.onFinish = { finished = true }
         model.next()
+        XCTAssertEqual(model.step, .thanks)
         model.finish()
         XCTAssertTrue(finished)
     }
@@ -296,7 +291,8 @@ final class OnboardingPreviewTests: XCTestCase {
 
         // The language model step offers the same server filled in; only
         // the LLM is new, and the server is not added twice.
-        try await eventually { model.step == .llmKey }
+        try await eventually { model.step == .keyboard }
+        resumeLanguageModelSetup(model)
         XCTAssertEqual(model.serverPrefill(for: .languageModel),
                        OnboardingServerDraft(address: "http://localhost:11434/v1", key: "local-key"))
         XCTAssertNil(model.serverPrefill(for: .speech), "nothing added on the LLM step yet")
@@ -333,7 +329,8 @@ final class OnboardingPreviewTests: XCTestCase {
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
         await model.useSpeechKey("good-0123456789abcdef", provider: .soniox)
-        try await eventually { model.step == .llmKey }
+        try await eventually { model.step == .keyboard }
+        resumeLanguageModelSetup(model)
 
         model.llmProvider = .openAI
         await model.useLLMKey("sk-proj-good-0123456789abcdef", provider: .openAI)
@@ -368,8 +365,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        model.next()
-        XCTAssertEqual(model.step, .llmKey)
+        resumeLanguageModelSetup(model)
         model.llmProvider = .openRouter
         await model.useLLMKey("sk-or-v1-good-0123456789abcdef", provider: .openRouter)
         XCTAssertEqual(model.recommendedModel(.llmKey), "anthropic/claude-sonnet-5.5")
@@ -405,7 +401,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        model.next()
+        resumeLanguageModelSetup(model)
         model.llmProvider = .anthropic
         await model.useLLMKey("sk-ant-good-0123456789abcdef", provider: .anthropic)
         XCTAssertFalse(model.pickedModels.contains(.llmKey), "nothing picked yet: Choose model")
@@ -418,8 +414,9 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertTrue(model.pickedModels.contains(.llmKey), "picking the recommended model counts")
         XCTAssertEqual(model.checkedModel(.llmKey), "claude-sonnet-5-5", "the checkmark after the choice")
         XCTAssertEqual(model.currentModel(.llmKey), "claude-sonnet-5-5")
+        try await eventually { model.step == .thanks }
         model.back()
-        model.next()
+        XCTAssertEqual(model.step, .llmKey)
         await model.useLLMKey("sk-ant-good-0123456789abcdef", provider: .anthropic)
         XCTAssertFalse(model.pickedModels.contains(.llmKey), "a new key asks again")
     }
@@ -456,7 +453,7 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertEqual(model.currentModel(.speechKey), ModelRegistry.openAILiveModel, "the model Settings uses")
         await model.chooseModel("gpt-transcribe", on: .speechKey)
         XCTAssertEqual(model.currentModel(.speechKey), ModelRegistry.openAILiveModel, "a pick never reaches speech")
-        try await eventually { model.step == .llmKey }
+        try await eventually { model.step == .keyboard }
         for provider in [AIProviderKind.soniox, .deepgram, .elevenLabs] {
             XCTAssertTrue(model.modelChoices(.speechKey, provider: provider).isEmpty, "\(provider)")
         }
@@ -515,13 +512,23 @@ final class OnboardingPreviewTests: XCTestCase {
     private func speechRoute(_ model: OnboardingJourneyModel) -> ProviderAccount? { model.models.sharedRow(.speech)?.choice?.account }
     private func account(_ kind: AIProviderKind) -> ProviderAccount? { APIAndModelsViewModel.builtInAccount(for: kind) }
 
+    /// Resume the text key flow from a profile that started it in an earlier version.
+    private func resumeLanguageModelSetup(_ model: OnboardingJourneyModel) {
+        for _ in model.steps {
+            if model.step == .thanks { break }
+            model.next()
+        }
+        XCTAssertEqual(model.step, .thanks)
+        model.restore(savedStep: "llmKey")
+        XCTAssertEqual(model.step, .llmKey)
+    }
+
     private func atLanguageModelStep() async throws -> (OnboardingPreviewSession, OnboardingJourneyModel) {
         let session = makeSession()
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        model.next()
-        XCTAssertEqual(model.step, .llmKey)
+        resumeLanguageModelSetup(model)
         return (session, model)
     }
 
@@ -573,7 +580,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let server = OnboardingServerDraft(address: "dsfadfdas", model: "dafdasfdasf")
         await model.saveServer(server, on: .languageModel)
         XCTAssertEqual(model.accepted[.llmKey]?.route, .server)
-        XCTAssertTrue(model.steps.contains(.search))
+        XCTAssertEqual(Array(model.steps.suffix(2)), [.llmKey, .thanks])
         let serverAccount = llmRoute(model)
 
         // The owner's screenshot: Anthropic after the server.
@@ -582,7 +589,7 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertEqual(model.outcome(.llmKey, for: .provider(.anthropic)), .idle,
                        "no \"Anthropic · dsfadfdas · dafdasfdasf\": the server's line is the server's")
         XCTAssertEqual(llmRoute(model), serverAccount, "the server still runs the LLM")
-        XCTAssertTrue(model.steps.contains(.search), "the Tavily step goes only after a provider's key")
+        XCTAssertEqual(Array(model.steps.suffix(2)), [.llmKey, .thanks])
         XCTAssertEqual(model.outcome(.llmKey, for: .server), .done("dsfadfdas · dafdasfdasf"))
 
         model.useOwnServer(.languageModel)
@@ -591,7 +598,7 @@ final class OnboardingPreviewTests: XCTestCase {
 
         await model.useLLMKey("sk-ant-good-0123456789abcdef", provider: .anthropic)
         XCTAssertEqual(llmRoute(model), account(.anthropic))
-        XCTAssertFalse(model.steps.contains(.search))
+        XCTAssertEqual(Array(model.steps.suffix(2)), [.llmKey, .thanks])
         XCTAssertEqual(model.outcome(.llmKey, for: .server), .idle)
     }
 
@@ -607,12 +614,12 @@ final class OnboardingPreviewTests: XCTestCase {
         guard case .failed = model.outcome(.llmKey, for: .server) else { return XCTFail("the server's own failure") }
         XCTAssertEqual(model.outcome(.llmKey, for: .provider(.anthropic)), .done("claude-sonnet-5-5"))
         XCTAssertEqual(llmRoute(model), account(.anthropic))
-        XCTAssertFalse(model.steps.contains(.search))
+        XCTAssertEqual(Array(model.steps.suffix(2)), [.llmKey, .thanks])
 
         await model.saveServer(OnboardingServerDraft(address: "localhost:11434/v1", model: "qwen3:8b"), on: .languageModel)
         XCTAssertEqual(model.accepted[.llmKey]?.route, .server)
         XCTAssertNotEqual(llmRoute(model), account(.anthropic))
-        XCTAssertTrue(model.steps.contains(.search))
+        XCTAssertEqual(Array(model.steps.suffix(2)), [.llmKey, .thanks])
         XCTAssertEqual(model.outcome(.llmKey, for: .provider(.anthropic)), .idle)
     }
 
@@ -783,8 +790,10 @@ final class OnboardingPreviewTests: XCTestCase {
             }
         }
         let delegate = try String(contentsOf: app.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
-        XCTAssertTrue(delegate.contains("let model = OnboardingJourneyModel(resumeDefaults: .standard)"),
-                      "the app's onboarding builds on the default APIAndModelsViewModel, the Settings catalog")
+        XCTAssertTrue(delegate.contains("let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)"),
+                      "both launches use the Settings catalog and live task actions, only first launch can resume")
+        XCTAssertTrue(delegate.contains("let tasks = OnboardingTaskActions("))
+        XCTAssertTrue(delegate.contains("OnboardingTaskActions.addTask($0, to: .shared)"))
         let manifest = try String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8)
         let appTarget = try XCTUnwrap(manifest.range(of: #"name: "SidekeyApp",\s*dependencies: \["Sidekey"\]"#,
                                                       options: .regularExpression), "the app links Sidekey only")
@@ -896,7 +905,7 @@ final class OnboardingPreviewTests: XCTestCase {
     /// field says only where the text appears, and a take that brought
     /// nothing says so inside the field, not on a line under it (REV 63).
     func testTryDropSaysTheKeyOnce() {
-        XCTAssertEqual(OnboardingTryDropStage.placeholder, "Your text will appear here")
+        XCTAssertEqual(OnboardingTryDropStage.placeholder, "Your words will appear here.")
         let quiet = OnboardingTryDropStage.emptyText(.waiting)
         XCTAssertEqual(quiet.text, OnboardingTryDropStage.placeholder)
         XCTAssertFalse(quiet.failed)
@@ -983,11 +992,20 @@ final class OnboardingPreviewTests: XCTestCase {
     /// A key released while the window is not in front never arrives: the
     /// take ends when the window or the app loses focus.
     func testLosingFocusEndsTheTake() async throws {
-        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
+        // AppKit observers on the default center also receive these notifications
+        // and require the window or application that lost focus as the sender.
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let events: [(Notification.Name, AnyObject)] = [
+            (NSWindow.didResignKeyNotification, window),
+            (NSApplication.didResignActiveNotification, NSApplication.shared)
+        ]
+        for (name, sender) in events {
             let (drop, voice, _, later) = previewDrop()
             try await recording(drop, voice)
             later()
-            NotificationCenter.default.post(name: name, object: nil)
+            NotificationCenter.default.post(name: name, object: sender)
             XCTAssertFalse(voice.recording, "\(name.rawValue) ends the take")
             try await eventually { !voice.working }
             XCTAssertNotNil(drop.handle(key(.keyUp, 49)), "the late release is ordinary again")
@@ -1036,6 +1054,25 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertEqual(takes.texts, [OnboardingPreviewDrop.text])
     }
 
+    /// The preview refuses each first request. Both the isolated field and
+    /// the complete window must only start listening after simulated grants.
+    private func prepareTryDrop(_ model: OnboardingJourneyModel) async throws {
+        model.chooseYourKey()
+        try await eventually { model.step == .speechKey }
+        await model.useSpeechKey("sk-preview-0123456789abcdef", provider: .elevenLabs)
+        model.next()
+        for access in [OnboardingStep.keyboard, .microphone] {
+            XCTAssertEqual(model.step, access)
+            model.requestAccess(access)
+            try await eventually { model.accessState(access) == .notOn }
+            model.requestAccess(access)
+            try await eventually { model.outcome(access).isDone }
+            if model.step == access { model.next() }
+        }
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertFalse(model.dropAccessMissing)
+    }
+
     /// End to end, in a real window: once Try Drop is on screen the preview
     /// listens, Space sent through the app (with the field holding the
     /// keyboard) records instead of typing, and letting go drops the text
@@ -1048,6 +1085,7 @@ final class OnboardingPreviewTests: XCTestCase {
         drop.transcribing = 0.01
         drop.shortestTake = 0
         drop.threshold = 0.05
+        try await prepareTryDrop(model)
         let configuration = model.hotkeys.configuration
         let stage = OnboardingTryDropStage(model: model, shortcut: configuration.dropVoiceShortcut,
                                            gesture: configuration.normalizedDropGesture)
@@ -1110,15 +1148,7 @@ final class OnboardingPreviewTests: XCTestCase {
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: OnboardingJourneyView(model: model))
         window.contentView = host
-        model.chooseYourKey()
-        try await eventually { model.step == .speechKey }
-        await model.useSpeechKey("sk-preview-0123456789abcdef", provider: .elevenLabs)
-        var guardSteps = 0
-        while model.step != .tryDrop, guardSteps < 30 {
-            model.next(); guardSteps += 1
-            try await Task.sleep(nanoseconds: 60_000_000)
-        }
-        XCTAssertEqual(model.step, .tryDrop)
+        try await prepareTryDrop(model)
         try await Task.sleep(nanoseconds: 900_000_000)  // the step's glide ends
         host.layoutSubtreeIfNeeded()
         XCTAssertTrue(drop.isListening, "Try Drop listens once it has arrived")
@@ -1165,7 +1195,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let before = model.steps[index - 1]
         model.voice.phaseChanged(.recording)
         model.next()
-        XCTAssertEqual(model.step, .toolbox, "Skip while recording; Shortcuts is gone (REV 64)")
+        XCTAssertEqual(model.step, .thanks, "Skipping a take opens the Edge location")
         model.back()
         XCTAssertEqual(model.step, .tryDrop)
         model.voice.phaseChanged(.recording)
@@ -1174,124 +1204,15 @@ final class OnboardingPreviewTests: XCTestCase {
         model.voice.phaseChanged(.idle)
     }
 
-    /// The last step's list holds real questions for the Ask agent, each
-    /// short enough for one line and under Ask's 300-character limit; a
-    /// click opens whytap.ai with the question in the link, which the page
-    /// asks on load (REV 66).
-    func testTheLastStepAsksRealQuestionsOnWhytapAI() throws {
-        let questions = OnboardingQuestionList.questions
-        XCTAssertGreaterThanOrEqual(questions.count, 16, "REV 69: a bigger pool")
-        XCTAssertEqual(Set(questions).count, questions.count)
-        for question in questions {
-            XCTAssertLessThanOrEqual(question.count, 52, "one line: \(question)")
-            XCTAssertTrue(question.hasSuffix("?"))
-        }
-        let url = OnboardingQuestionList.link(for: "Can I run Whytap fully local with Ollama?")
-        XCTAssertEqual(url.host, "whytap.ai")
-        let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-        XCTAssertEqual(query, [URLQueryItem(name: "q", value: "Can I run Whytap fully local with Ollama?")])
-        // REV 69: the whole list drifts from the bottom up, four rows in
-        // view, the loop closing without a seam; the pointer holds it.
-        let list = OnboardingQuestionList.self
-        XCTAssertEqual(list.visible(at: 0, inFull: true), [0, 1, 2, 3], "four rows in full at rest, none dimmed")
-        XCTAssertEqual(list.visible(at: list.step, inFull: true), [1, 2, 3, 4])
-        XCTAssertEqual(list.visible(at: list.step / 2), [0, 1, 2, 3, 4], "the next rises in as the top one leaves")
-        XCTAssertEqual(list.visible(at: list.step / 2, inFull: true), [1, 2, 3])
-        XCTAssertEqual(list.offset(list.round, wholeRows: false), 0, accuracy: 0.001, "the loop closes")
-        XCTAssertEqual(list.visible(at: list.round - list.step, inFull: true), [questions.count - 1, 0, 1, 2],
-                       "the last row leads back to the first")
-        XCTAssertEqual(list.offset(list.step * 1.6, wholeRows: true), list.step, "Reduce Motion: whole rows")
-        var seen = Set<Int>()
-        var travel: CGFloat = 0
-        while travel < list.round { seen.formUnion(list.visible(at: list.offset(travel, wholeRows: false))); travel += 3 }
-        XCTAssertEqual(seen.count, questions.count, "every question comes round")
-        let drift = OnboardingQuestionDrift()
-        _ = drift.advance(to: 0, paused: false, still: false)
-        var time = 0.0
-        for _ in 0..<60 { time += 1.0 / 60; _ = drift.advance(to: time, paused: false, still: false) }
-        XCTAssertEqual(drift.travel, list.speed, accuracy: 0.5, "a slow drift: \(list.speed) pt a second")
-        let held = drift.travel
-        for _ in 0..<60 { time += 1.0 / 60; _ = drift.advance(to: time, paused: true, still: false) }
-        XCTAssertEqual(drift.travel, held, "the pointer on the list holds it")
-        time += 30
-        _ = drift.advance(to: time, paused: false, still: false)
-        XCTAssertLessThanOrEqual(drift.travel - held, list.speed * 0.6 + 0.001, "a long gap does not jump ahead")
-        let quiet = OnboardingQuestionDrift()
-        for step in 0..<60 { _ = quiet.advance(to: Double(step) / 60, paused: false, still: true) }
-        XCTAssertEqual(quiet.travel, 0, "offscreen renders hold still")
+    func testOverviewOpensTheWhytapHomePage() {
+        XCTAssertEqual(OnboardingFinishStage.site.absoluteString, "https://whytap.ai/")
     }
 
-    /// The ring shows the whole Toolbox catalog Settings lists (every tool
-    /// but Settings, a tool not out yet included), and the card names the
-    /// tool under the pointer or says what Toolbox is.
-    func testToolboxShowsTheWholeCatalog() {
-        let tools = OnboardingToolboxStage.tools
-        XCTAssertEqual(tools, HoverTool.allCases.filter { $0 != .settings && $0 != .help && $0 != .layoutSwitch })
-        XCTAssertGreaterThan(tools.count, 6, "the whole catalog, not six tools")
-        XCTAssertTrue(tools.contains(.calendar))
-        XCTAssertFalse(tools.contains(.settings))
-        XCTAssertEqual(OnboardingToolboxStage.card(for: nil).title, "Your quick tools")
-        let shot = OnboardingToolboxStage.card(for: .screenshot)
-        XCTAssertEqual(shot.title, "Shot")
-        XCTAssertEqual(shot.text, HoverToolRegistry.info(for: .screenshot).description)
-        if HoverTool.calendar.isComingSoon {
-            XCTAssertEqual(OnboardingToolboxStage.card(for: .calendar).text, CalendarAvailability.message)
+    func testFinishShowsWhereToFindEdge() {
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let guidance = OnboardingFinishStage.guidance(for: side)
+            XCTAssertTrue(guidance.contains(side.rawValue))
+            XCTAssertTrue(guidance.contains("Edge"))
         }
-        // The whole catalog fits the ring at every point of its turn: tiles
-        // never touch each other, never cover the card, never leave the area.
-        let sizes: [CGSize] = [CGSize(width: 520, height: 186), CGSize(width: 520, height: 210)]
-        let tile = Double(OnboardingToolboxStage.tile)
-        let card = OnboardingToolboxStage.cardSize
-        for size in sizes {
-            XCTAssertEqual(Double(OnboardingToolboxStage.spots(tools.count, in: size)[0].x), Double(size.width) / 2,
-                           accuracy: 0.5, "the first tile starts at the top")
-            for step in 0..<40 {
-                let turn = Double(step) / 40 / Double(tools.count)
-                let spots: [CGPoint] = OnboardingToolboxStage.spots(tools.count, in: size, turn: turn)
-                XCTAssertEqual(spots.count, tools.count)
-                XCTAssertGreaterThan(Self.closestTiles(spots, in: size), 0, "tiles touch at \(size), turn \(turn)")
-                for spot in spots {
-                    let half = Double(OnboardingToolboxStage.tileScale(spot, in: size)) * tile / 2
-                    let x = Double(spot.x), y = Double(spot.y)
-                    XCTAssertGreaterThanOrEqual(x - half, 0); XCTAssertLessThanOrEqual(x + half, Double(size.width))
-                    XCTAssertGreaterThanOrEqual(y - half, 0); XCTAssertLessThanOrEqual(y + half, Double(size.height))
-                    let dx = abs(x - Double(size.width) / 2) - Double(card.width) / 2
-                    let dy = abs(y - Double(size.height) / 2) - Double(card.height) / 2
-                    XCTAssertGreaterThan(max(dx, dy), half + 4, "a tile covers the card at \(size), turn \(turn)")
-                }
-            }
-        }
-    }
-
-    /// The ring turns slowly on its own, holds while a tile is pointed at and
-    /// stands still under Reduce Motion.
-    func testTheToolboxRingTurnsLikeACarousel() {
-        let carousel = OnboardingCarousel()
-        _ = carousel.advance(to: 100, paused: false, still: false)
-        let moving = carousel.advance(to: 100.04, paused: false, still: false)
-        XCTAssertGreaterThan(moving, 0)
-        XCTAssertEqual(carousel.advance(to: 100.08, paused: true, still: false), moving, "a pointed tile stops it")
-        XCTAssertGreaterThan(carousel.advance(to: 100.12, paused: false, still: false), moving, "and it goes on")
-        let held = carousel.turn
-        XCTAssertEqual(carousel.advance(to: 100.16, paused: false, still: true), held, "Reduce Motion stands still")
-        var turn = 0.0
-        for frame in 0..<(60 * 80) { turn = carousel.advance(to: 200 + Double(frame) / 60, paused: false, still: false) }
-        XCTAssertLessThan(turn, 1, "it wraps around")
-    }
-
-    /// The smallest clearance between two tiles at their tilted sizes.
-    private static func closestTiles(_ spots: [CGPoint], in size: CGSize) -> Double {
-        var closest = Double.infinity
-        let tile = Double(OnboardingToolboxStage.tile)
-        for i in spots.indices {
-            for j in spots.indices where j > i {
-                let dx: Double = Double(abs(spots[i].x - spots[j].x))
-                let dy: Double = Double(abs(spots[i].y - spots[j].y))
-                let si: Double = Double(OnboardingToolboxStage.tileScale(spots[i], in: size))
-                let sj: Double = Double(OnboardingToolboxStage.tileScale(spots[j], in: size))
-                closest = min(closest, max(dx, dy) - (si + sj) / 2 * tile)
-            }
-        }
-        return closest
     }
 }

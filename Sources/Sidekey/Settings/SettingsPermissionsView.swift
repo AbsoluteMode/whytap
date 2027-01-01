@@ -8,14 +8,17 @@ struct SettingsPermissionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 0) {
-                    MacGroupTitle(title: "Permissions")
+                    Text("Permissions")
+                        .font(.system(size: 25, weight: .bold, design: .rounded))
+                        .foregroundStyle(MacSettingsTheme.text).accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 18)
                     MacCard {
                         permissionRow(
                             icon: "keyboard.fill",
                             title: "Keyboard control",
                             subtitle: viewModel.keyboardNeedsRestart ? viewModel.restartBlocked
                                 : viewModel.settingsOnly && !viewModel.keyboardReady
-                                ? PermissionsSettingsViewModel.keyboardSettingsGuide : nil,
+                                ? PermissionsSettingsViewModel.keyboardSettingsGuide : "For shortcuts and typing into other apps.",
                             granted: viewModel.keyboardReady && !viewModel.keyboardNeedsRestart,
                             requested: viewModel.keyboardOpensSettings,
                             needsRestart: viewModel.keyboardNeedsRestart,
@@ -25,6 +28,7 @@ struct SettingsPermissionsView: View {
                         permissionRow(
                             icon: "mic.fill",
                             title: "Microphone",
+                            subtitle: "For dictation, voice questions and meeting notes.",
                             granted: viewModel.snapshot.microphoneGranted,
                             action: viewModel.requestMicrophone
                         )
@@ -45,7 +49,9 @@ struct SettingsPermissionsView: View {
                     }
                 }
 
-                DropShortcutStatusSection(viewModel: viewModel)
+                if viewModel.dropHotkeyStatus != .ready {
+                    DropShortcutStatusSection(viewModel: viewModel)
+                }
                 MacButton(title: "Refresh", style: .default) { viewModel.refresh() }
             }
             .padding(.horizontal, 24)

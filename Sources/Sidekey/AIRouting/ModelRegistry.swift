@@ -125,7 +125,7 @@ enum ModelRegistry {
     }
 
     /// The speech model the On this Mac provider downloads and runs.
-    static let onDeviceSpeechModel = OnDeviceSpeechModel.parakeetTdtV3.rawValue
+    static var onDeviceSpeechModel: String { OnDeviceSpeechModel.current.rawValue }
     /// The agent's model on Anthropic's own API.
     static let anthropicAgentModel = "claude-sonnet-5-5"
 }
@@ -172,20 +172,32 @@ extension ModelRegistry {
         return formatter.date(from: day)
     }
 
-    static let models: [RegistryModel] = [
-        RegistryModel(kind: .soniox, id: sonioxRealtimeModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .soniox, id: sonioxRecordedModel, uses: [.asyncSTT], diarization: true),
-        RegistryModel(kind: .deepgram, id: "nova-3", uses: [.realtimeSTT, .asyncSTT], diarization: true),
-        RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
-        RegistryModel(kind: .onDevice, id: onDeviceSpeechModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),
-        RegistryModel(kind: .openRouter, id: "google/gemini-3.8-flash", uses: [.chat], diarization: false),
-        RegistryModel(kind: .openRouter, id: "anthropic/claude-sonnet-5.5", uses: [.chat, .chatWithTools], diarization: false),
-        RegistryModel(kind: .anthropic, id: anthropicAgentModel, uses: [.chatWithTools], diarization: false),
-    ]
+    static var models: [RegistryModel] {
+        switch OnDeviceSpeechModel.current {
+        case .parakeetTdtV3: return legacyModels
+        case .parakeetUltra: return ultraModels
+        }
+    }
+
+    private static let legacyModels = catalog(speech: .parakeetTdtV3)
+    private static let ultraModels = catalog(speech: .parakeetUltra)
+
+    private static func catalog(speech: OnDeviceSpeechModel) -> [RegistryModel] {
+        [
+            RegistryModel(kind: .soniox, id: sonioxRealtimeModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .soniox, id: sonioxRecordedModel, uses: [.asyncSTT], diarization: true),
+            RegistryModel(kind: .deepgram, id: "nova-3", uses: [.realtimeSTT, .asyncSTT], diarization: true),
+            RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
+            RegistryModel(kind: .onDevice, id: speech.rawValue, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),
+            RegistryModel(kind: .openRouter, id: "google/gemini-3.8-flash", uses: [.chat], diarization: false),
+            RegistryModel(kind: .openRouter, id: "anthropic/claude-sonnet-5.5", uses: [.chat, .chatWithTools], diarization: false),
+            RegistryModel(kind: .anthropic, id: anthropicAgentModel, uses: [.chatWithTools], diarization: false),
+        ]
+    }
 
     /// Smallest context window a model needs for Meeting notes (N) and for the
     /// Agent (M), in tokens. Smaller ones get a warning, not a ban.
@@ -225,26 +237,26 @@ extension ModelRegistry {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio: return sonioxRealtimeModel
             case .meetings: return sonioxRecordedModel
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .deepgram:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio, .meetings: return "nova-3"
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .elevenLabs:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio: return elevenLabsRealtimeModel
             case .meetings: return elevenLabsRecordedModel
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .openRouter:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropSmartDecision: return nil
-            case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return "google/gemini-3.8-flash"
+            case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return "google/gemini-3.8-flash"
             case .agent: return "anthropic/claude-sonnet-5.5"
             case .dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch, .subtitlesAudio: return nil
             }
@@ -253,7 +265,7 @@ extension ModelRegistry {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropSmartDecision: return nil
             case .agent: return anthropicAgentModel
-            case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return anthropicAgentModel
+            case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return anthropicAgentModel
             case .dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch, .subtitlesAudio: return nil
             }
         case .openAI:
@@ -263,7 +275,7 @@ extension ModelRegistry {
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch: return openAILiveModel
             // Text models: the authenticated live catalog is the source of IDs.
             case .retiredMeetingText, .retiredMeetingAudio, .meetings, .subtitlesAudio,
-                 .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent:
+                 .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent:
                 return nil
             }
         case .openAICompatible:

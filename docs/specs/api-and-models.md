@@ -90,6 +90,7 @@ Whytap сам узнаёт у провайдера актуальный спис
 | `dropFast` | Drop Fast | real-time | `TranscriptionSessionFactory` из Drop, режим fast |
 | `dropSmart` | Drop Smart | real-time | то же, режим smart |
 | `dropSmartCleanup` | Drop Smart cleanup | LLM | `PostProcessor` → `DirectLLMRouteResolver` |
+| `dropEdit` | Edit | LLM | `PostProcessor.processRepeat` → `DirectLLMRouteResolver` |
 | `meetings` | Meetings | recorded | `MeetingBYOKProcessor` |
 | `meetingNotes` | Meeting notes | LLM | `MeetingBYOKProcessor.generateNoteMarkdown` |
 | `agent` | Agent | LLM with tools | `OpenCodeProvider` (`--model openrouter/<id>`) |
@@ -280,8 +281,8 @@ no model · Set up». Она открывает то же окно.
 **Общие строки (22.11.2026).** Сверху две строки: Speech и LLM. Выбор в строке
 ставит модель всем фичам своего вида: Speech — Drop Fast, Drop Smart, Agent
 voice, Voice search и Meetings (Meetings получает парную модель для записи,
-например `scribe_v3` к `scribe_v3_live`); LLM — Drop Smart cleanup, Meeting
-notes, Agent и Translation. Фича, которую модель обслужить не может, остаётся
+например `scribe_v3` к `scribe_v3_live`); LLM — Drop Smart cleanup, Edit, Meeting
+notes и Translation. Фича, которую модель обслужить не может, остаётся
 со своей моделью, и под строкой видно почему. Строка не хранится, она
 считается из маршрутов фич: «N custom», «N not set» или «Mixed». Пофичевые
 строки ниже, под «Advanced · a model per feature». Решение:
@@ -355,7 +356,7 @@ notes, Agent и Translation. Фича, которую модель обслуж�
   желательна, но не обязательна.
 - **recorded** — путь записи для этого провайдера из раздела «Режим recorded у
   митингов». Спикеры желательны: модель со спикерами помечается.
-- **LLM** (`dropSmartCleanup`):
+- **LLM** (`dropSmartCleanup`, `dropEdit`):
   - chat/completions с текстом на выходе;
   - reasoning можно выключить или снизить: работает нынешняя политика Smart
     (`OpenRouterReasoningPolicy`, «lowest supported effort or off»);
@@ -424,7 +425,7 @@ Keychain есть непустой ключ.
 |---|---|
 | `dropFast`, `dropSmart`, `agentVoice`, `voiceSearch` | `selectedProvider` + `transcriptionModel(for:)`, включая сохранённую `stt-rt-v4` — без замены |
 | `meetings` | тот же провайдер: у Soniox `stt-async-v5`, у остальных их real-time модель (как сейчас; ElevenLabs затем переводится на `scribe_v3`, см. «Режим recorded у митингов») |
-| `dropSmartCleanup`, `meetingNotes` | `llmLevel`: `yourKey` → OpenRouter + `openRouterModel`; `custom` → запись сервера из `customLLMBaseURL` + `customLLMModel`; `nil` → Not set |
+| `dropSmartCleanup`, `dropEdit`, `meetingNotes` | `llmLevel`: `yourKey` → OpenRouter + `openRouterModel`; `custom` → запись сервера из `customLLMBaseURL` + `customLLMModel`; `nil` → Not set |
 | `agent` | `agent.opencode.model` у OpenRouter; пусто → Not set |
 | все real-time фичи при `transcriptionLevel == nil` | Not set — правила `SelfKeyPreferences.storedLevel` (retired Local, Apple Silicon) сохраняются |
 
@@ -459,6 +460,9 @@ Keychain есть непустой ключ.
 - **Smart без `dropSmartCleanup`** открывает Keys & models на строке Drop Smart
   cleanup; сырой текст не вставляется (строгий режим,
   `.project-docs/decisions/2026-10-19-strict-drop-modes.md`).
+- **Edit** использует свою текстовую модель и в Fast, и в Smart. При обновлении
+  сохраняется прежняя модель Smart вместе с провайдером. Если убрать модель Edit,
+  Whytap перестаёт предлагать правку до нового выбора.
 - **Митинг без модели** транскрибации или заметок — как сейчас: запись ждёт в
   staging. Текст `MeetingsCoordinator.processorNotConfiguredMessage` ведёт в
   Keys & models.
@@ -477,6 +481,7 @@ Models
   Drop Fast            real-time   [Soniox · stt-rt-v4         ⚠ Alias of stt-rt-v5]
   Drop Smart           real-time   [Soniox · stt-rt-v5                            ▾]
   Drop Smart cleanup   LLM         [OpenRouter · google/gemini-3.8-flash          ▾]
+  Edit                 LLM         [OpenRouter · google/gemini-3.8-flash          ▾]
   Meetings             recorded    [Soniox · stt-async-v5                         ▴]
                                      Soniox      stt-async-v5 ✓
                                                  stt-async-v6   New · checked when picked
@@ -668,7 +673,7 @@ Models
     роутеры с ценой −1 и модели не с текстовым выходом. Нынешний `openrouter/auto`
     для LLM-фич оставить, как сейчас.
   - Если у модели есть `expiration_date`, показывать предупреждение заранее.
-  - Модели с `reasoning.mandatory` для `dropSmartCleanup` помечать «always reasons,
+  - Модели с `reasoning.mandatory` для `dropSmartCleanup` и `dropEdit` помечать «always reasons,
     slower» — это подсказка, не запрет.
 
   https://openrouter.ai/docs/guides/routing/provider-selection.md

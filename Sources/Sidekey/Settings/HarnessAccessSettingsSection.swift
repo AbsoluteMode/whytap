@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings -> Integrations -> Coding tools: Claude Code and Codex with one
+/// Settings -> Integrations -> Plugins -> Coding tools: Claude Code and Codex with one
 /// switch each (`CodingToolsAccess`), then any other app the user answered
 /// Whytap's access question for. A switch is the same answer, changed here:
 /// off refuses the tool's next request at once, on allows it without another

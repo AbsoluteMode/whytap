@@ -15,6 +15,8 @@ struct ModelCheckKey: Hashable, Codable, Sendable {
     let account: String
     let model: String
     let use: ModelUse
+    /// An Agent probe applies only to the server address that answered it.
+    var serverSource: String? = nil
 }
 
 /// The result of a probe, and which adapter code produced it: a newer adapter
@@ -65,6 +67,17 @@ final class ModelCheckStore: ObservableObject {
 
     func record(for key: ModelCheckKey) -> ModelCheckRecord? {
         state.entries.first { $0.key == key }?.record
+    }
+
+    /// A new key can have different model access. Forget the old probes
+    /// and runtime refusals only for the affected account.
+    func forget(_ account: ProviderAccount, features: [AIFeature]) {
+        var next = state
+        next.entries.removeAll { $0.key.account == account.storageID }
+        for feature in features { next.refusals[feature.rawValue] = nil }
+        guard next.entries.count != state.entries.count || next.refusals.count != state.refusals.count else { return }
+        state = next
+        save()
     }
 
     /// An `inconclusive` outcome is dropped: it says nothing about the model.

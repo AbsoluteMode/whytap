@@ -59,7 +59,7 @@ enum HoverToolRegistry {
         switch tool {
         case .dropMode:
             return HoverToolInfo(title: "Drop Mode", sfSymbol: "bolt", kind: .action,
-                                 description: "Switch between Fast and Smart transcription")
+                                 description: "Switch between Fast and Smart, even while dictating")
         case .notifs:
             return HoverToolInfo(title: "Notify", sfSymbol: "bell.badge", kind: .inlinePanel,
                                  description: "View notifications and manage script sources")
@@ -74,7 +74,7 @@ enum HoverToolRegistry {
                                  description: "Keep API keys your agents can use")
         case .filler:
             return HoverToolInfo(title: "Filler", sfSymbol: "scissors", kind: .inlinePanel,
-                                 description: "Fill in common phrases")
+                                 description: "Remove filler words from dictation")
         case .inputLang:
             return HoverToolInfo(title: "Input Lang", sfSymbol: "globe", kind: .inlinePanel,
                                  description: "Choose input language for transcription")
@@ -93,13 +93,13 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Record", sfSymbol: "record.circle", kind: .action,
                                  description: "Start or stop a meeting recording")
         case .monitor:
-            return HoverToolInfo(title: "Monitor", sfSymbol: "waveform.path.ecg", kind: .inlinePanel,
-                                 description: "Open server status and custom dashboards")
+            return HoverToolInfo(title: "Dash", sfSymbol: "rectangle.3.group", kind: .inlinePanel,
+                                 description: "View custom dashboards, metrics and server status")
         case .brightness:
             return HoverToolInfo(title: "Display", sfSymbol: "sun.max", kind: .inlinePanel,
                                  description: "Screen brightness and Extra boost")
         case .tasks:
-            return HoverToolInfo(title: "To-do", sfSymbol: "checklist", kind: .inlinePanel,
+            return HoverToolInfo(title: "To Do", sfSymbol: "checklist", kind: .inlinePanel,
                                  description: "Quick local tasks and completion history")
         case .calendar:
             return HoverToolInfo(title: "Calendar", sfSymbol: "calendar", kind: .inlinePanel,
@@ -112,7 +112,7 @@ enum HoverToolRegistry {
                                  description: "Translate system audio into live subtitles")
         case .screenshot:
             return HoverToolInfo(title: "Shot", sfSymbol: "viewfinder", kind: .action,
-                                 description: "Capture an area, annotate it and blur text and numbers")
+                                 description: "Capture an area, a full screen or a scrolling page. Annotate and redact.")
         case .quit:
             return HoverToolInfo(title: "Quit", sfSymbol: "rectangle.portrait.and.arrow.right",
                                  kind: .navigate(.quitRow),
@@ -121,8 +121,8 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Help", sfSymbol: "questionmark.circle", kind: .action,
                                  description: "Ask a question in the Whytap Help Center")
         case .layoutSwitch:
-            return HoverToolInfo(title: "Switch", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
-                                 description: "Words Switch always or never replaces")
+            return HoverToolInfo(title: "Type Helper", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
+                                 description: "Choose words to always or never replace")
         case .settings:
             return HoverToolInfo(title: "Settings", sfSymbol: "slider.horizontal.3",
                                  kind: .action,

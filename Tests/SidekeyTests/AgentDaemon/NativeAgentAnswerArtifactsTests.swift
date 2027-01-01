@@ -2,6 +2,58 @@ import XCTest
 @testable import Sidekey
 
 final class NativeAgentAnswerArtifactsTests: XCTestCase {
+    @MainActor
+    func testMeetingLinkOffersOpenAndInsertEvenWhenReturnedAsCopy() throws {
+        let id = UUID(), raw = AppControlMeetings.link(id)
+        let copy = ["type": "copy", "text": raw, "description": "Copy link"]
+        let source = ["title": "Last meeting", "url": raw]
+        for (actions, insert, sources) in [([copy], "", []), ([], raw, []), ([], "", [source]), ([copy], raw, [source])] {
+            let final = try NativeAgentFinalAnswer(arguments: [
+                "status": "answered", "answer": "Latest meeting.", "actions": actions,
+                "sources": sources, "insert_text": insert
+            ])
+            let block = try XCTUnwrap(NativeAgentAnswerArtifacts.collect(from: final.answer,
+                existing: final.actions, insert: final.insert))
+            XCTAssertEqual(block.items.count, 1)
+            let state = UsefulLinksSelectionState(items: block.items)
+            XCTAssertTrue(state.selectedItemSupportsOpen)
+            let selected = try XCTUnwrap(state.selectedItem)
+            XCTAssertEqual(selected.availableActions, [.insert, .open])
+            XCTAssertEqual(selected.insertText, raw)
+            let hints = UsefulLinksRollingHintView.hints(forItemCount: block.items.count,
+                openAvailable: state.selectedItemSupportsOpen, configuration: .defaults,
+                openFirst: selected.openTarget?.scheme == WhytapLink.scheme)
+            XCTAssertEqual(hints.map(\.label), ["Open", "Insert"])
+            XCTAssertEqual(hints.first?.contents, HotkeyConfiguration.defaults.usefulLinksOpenShortcut.contents)
+            XCTAssertNil(FaviconService.s2Endpoint(for: try XCTUnwrap(selected.openTarget)))
+            XCTAssertEqual(WhytapLink.request(for: try XCTUnwrap(selected.openTarget)), .show(.meeting(id)))
+        }
+        let legacy = try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "items": [copy]])
+        let restored = try JSONDecoder().decode(UsefulActionsBlock.self, from: legacy)
+        XCTAssertEqual(restored.items.first?.openTarget?.absoluteString, raw)
+        XCTAssertEqual(try JSONDecoder().decode(UsefulActionsBlock.self, from: JSONEncoder().encode(restored)), restored)
+    }
+
+    func testMeetingNoteLinksInProseAndNoOtherWhytapRoutes() throws {
+        let raw = AppControlMeetings.link(UUID())
+        for answer in [raw, "Last meeting: \(raw).", "Notes [here](\(raw))", "\u{60}\(raw)\u{60}", "<\(raw)>"] {
+            let block = try XCTUnwrap(NativeAgentAnswerArtifacts.collect(from: answer), answer)
+            XCTAssertEqual(block.items.compactMap { $0.openTarget?.absoluteString }, [raw], answer)
+        }
+        for bad in [raw + "?keys=option", raw + "#fragment", raw + "/", raw + "0",
+                    "whytap://meeting/abc", "whytap://hotkey/shot?keys=option+s", "whytap://settings/models",
+                    "file:///etc/passwd", "javascript:alert(1)"] {
+            XCTAssertNil(WhytapLink.meetingURL(bad))
+            XCTAssertNil(UsefulActionsBlock(items: [.copy(text: bad, description: nil)]).items.first?.openTarget)
+            XCTAssertThrowsError(try NativeAgentFinalAnswer(arguments: [
+                "status": "answered", "answer": "Here", "sources": [["title": "Note", "url": bad]], "actions": []
+            ]))
+            if bad.hasPrefix("whytap:") {
+                XCTAssertNil(NativeAgentAnswerArtifacts.collect(from: "Link \(bad)")?.items.first?.openTarget, bad)
+            }
+        }
+    }
+
     func testPlainSourceURLFromReportedAnswerBecomesAnAction() throws {
         let source = "https://www.espn.com/soccer/player/_/id/45843/lionel-messi"
         let block = try XCTUnwrap(NativeAgentAnswerArtifacts.collect(from: "Короткий ответ.\nИсточник: \(source)"))

@@ -5,6 +5,22 @@ import Foundation
 @MainActor
 final class OnDeviceSpeechModelController: ObservableObject {
     static let shared = OnDeviceSpeechModelController()
+    static let upgraded = Notification.Name("WhytapOnDeviceSpeechUpgraded")
+
+    @Published private(set) var upgradingLegacyModel = false
+
+    /// A background replacement never owns the foreground download UI,
+    /// clears a route or asks the user to assign additional features.
+    static func upgradeAfterLaunch() async {
+        guard OnDeviceSpeechModelStore.isSupportedHost, OnDeviceSpeechModel.current == .parakeetTdtV3 else { return }
+        let controller = shared
+        controller.upgradingLegacyModel = true
+        defer { controller.upgradingLegacyModel = false }
+        if await OnDeviceSpeechModelStore.shared.upgradeLegacyModelIfNeeded() {
+            await controller.refresh()
+            NotificationCenter.default.post(name: upgraded, object: nil)
+        }
+    }
 
     @Published private(set) var status: OnDeviceSpeechModelStatus = .notDownloaded {
         didSet { if status != oldValue { statusChanged() } }
@@ -89,12 +105,11 @@ final class OnDeviceSpeechModelController: ObservableObject {
         return loaded
     }
 
-    /// `true` when the model's files are in place afterwards; by then the
-    /// model has also been prepared (Ready), or its load failed. A second
-    /// call while a download runs joins it.
+    /// `true` when the model's files are in place. Settings waits for the
+    /// load result too. A second call while a download runs joins it.
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     @discardableResult
-    func download() async -> Bool {
+    func download(waitForPreparation: Bool = true) async -> Bool {
         if case .downloading = status {} else {
             // The downloader's first report is the baseline (files already
             // on disk count there), not a zero recorded here.
@@ -109,7 +124,11 @@ final class OnDeviceSpeechModelController: ObservableObject {
             // The status says the rest: failed, or not downloaded after Cancel.
         }
         status = await store.status()
-        if status == .preparing { await prepare() }
+        if status == .preparing {
+            // Onboarding assigns the route as soon as the files arrive.
+            // A first take can already join the store's running preparation.
+            if waitForPreparation { await prepare() } else { Task { await prepare() } }
+        }
         return Self.filesInPlace(status)
     }
 

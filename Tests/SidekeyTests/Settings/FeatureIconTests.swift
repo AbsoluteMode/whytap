@@ -3,12 +3,52 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// Every feature in Settings → Features has one monochrome icon, the same one
-/// its island tool shows, in the list and in its own header.
-// WHY: .project-docs/decisions/2026-11-25-feature-icons.md
+// WHY: docs/decisions/2026-12-29-settings-icons.md
 @MainActor
 final class FeatureIconTests: XCTestCase {
-    func testAFeatureWithAnIslandToolShowsThatToolsIcon() {
+    func testSettingsArtworkCoversTheCatalogAndSidebar() {
+        let overview = OverviewSection.pages.compactMap(\.settingsIcon)
+        let tabs = SettingsWindowTab.sidebarCases.compactMap(\.sidebarIcon)
+        XCTAssertEqual(overview, [.dictate, .translate, .ask, .search,
+                                  .meetingNotes, .subtitles, .calendar, .todo,
+                                  .typing, .history, .screenshot, .brightness,
+                                  .caseVault, .notifications, .dashboards, .edgeTools])
+        XCTAssertEqual(tabs, [.overview, .shortcuts, .general, .models, .permissions])
+        let icons = overview + tabs + [.whytap, .github, .help]
+        XCTAssertEqual(icons.count, 24)
+        XCTAssertEqual(Set(icons), Set(SettingsIcon.allCases))
+    }
+
+    func testEverySettingsIconLoadsBothAppearancesAndCachesThemSeparately() throws {
+        let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../Resources/SettingsIcons", isDirectory: true).standardizedFileURL
+        for icon in SettingsIcon.allCases {
+            let light = try XCTUnwrap(icon.image(for: .light, in: directory), "\(icon) light")
+            let dark = try XCTUnwrap(icon.image(for: .dark, in: directory), "\(icon) dark")
+            XCTAssertFalse(light === dark, "\(icon)")
+            XCTAssertTrue(icon.image(for: .light, in: directory) === light, "\(icon)")
+            XCTAssertTrue(icon.image(for: .dark, in: directory) === dark, "\(icon)")
+            for image in [light, dark] {
+                XCTAssertTrue(image.isValid, "\(icon)")
+                XCTAssertEqual(image.size, NSSize(width: 24, height: 24), "\(icon)")
+                XCTAssertFalse(image.isTemplate, "\(icon)")
+            }
+        }
+        XCTAssertNil(SettingsIcon.ask.image(for: .light, in: nil))
+    }
+
+    func testToolShortcutsUseTheMatchingFeatureArtwork() {
+        for feature in AppFeature.allCases {
+            guard let tool = feature.islandTool else { continue }
+            XCTAssertEqual(tool.settingsIcon, feature.settingsIcon)
+        }
+        XCTAssertEqual(HoverTool.meetingRecord.settingsIcon, AppFeature.meetings.settingsIcon)
+        XCTAssertEqual(HoverTool.layoutSwitch.settingsIcon, AppFeature.layoutSwitch.settingsIcon)
+        XCTAssertEqual(HoverTool.subtitles.settingsIcon, .subtitles)
+        XCTAssertNil(HoverTool.quit.settingsIcon)
+    }
+
+    func testIslandFeaturesKeepTheirToolsFallbackSymbol() {
         let expected: [AppFeature: HoverTool] = [
             .translateSubtitles: .translate, .screenshots: .screenshot, .todo: .tasks,
             .caseVault: .caseVault, .notify: .notifs, .monitor: .monitor,
@@ -20,15 +60,15 @@ final class FeatureIconTests: XCTestCase {
         XCTAssertEqual(AppFeature.screenshots.symbol, "viewfinder", "Screenshots = Shot's icon")
     }
 
-    func testTheOthersCarryTheirHotkeysIcon() {
+    func testFallbackSymbolsForFeaturesWithoutIslandTools() {
         XCTAssertEqual(AppFeature.drop.symbol, "mic")
-        XCTAssertEqual(AppFeature.agent.symbol, "sparkles")
+        XCTAssertEqual(AppFeature.agent.symbol, "waveform.circle")
         XCTAssertEqual(AppFeature.meetings.symbol, "record.circle")
         XCTAssertEqual(AppFeature.googleSearch.symbol, "magnifyingglass")
         XCTAssertEqual(AppFeature.hover.symbol, "square.grid.2x2")
     }
 
-    func testEveryIconIsARealSymbolAndNoTwoFeaturesShareOne() {
+    func testEveryFallbackIsARealSymbolAndNoTwoFeaturesShareOne() {
         for feature in AppFeature.allCases {
             XCTAssertNotNil(NSImage(systemSymbolName: feature.symbol, accessibilityDescription: nil),
                             "\(feature): \(feature.symbol) exists on macOS 14")

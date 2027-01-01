@@ -8,15 +8,24 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
     var subtitle: String = ""
     var systemImage: String = "rectangle.3.group"
     var accentHex: String?
+    var html: String?
     var preferredWidth: Double = 440
     var preferredHeight: Double = 560
     var updatedAt: Date?
     var staleAfterSeconds: Double = 60
     var widgets: [MonitorWidget]
+    private var presentation: String?
+
+    var standaloneValue: String? {
+        guard presentation == "valueOnly", widgets.count == 1,
+              let widget = widgets.first, widget.kind == .metric else { return nil }
+        return widget.value ?? "—"
+    }
 
     enum CodingKeys: String, CodingKey {
+        case html
         case id, title, subtitle, systemImage, accentHex, preferredWidth,
-             preferredHeight, updatedAt, staleAfterSeconds, widgets
+             preferredHeight, updatedAt, staleAfterSeconds, widgets, presentation
     }
 
     init(id: String, title: String, subtitle: String = "", updatedAt: Date? = nil,
@@ -36,11 +45,18 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
         subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
         systemImage = try c.decodeIfPresent(String.self, forKey: .systemImage) ?? "rectangle.3.group"
         accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex)
-        preferredWidth = try c.decodeIfPresent(Double.self, forKey: .preferredWidth) ?? 440
-        preferredHeight = try c.decodeIfPresent(Double.self, forKey: .preferredHeight) ?? 560
+        html = try c.decodeIfPresent(String.self, forKey: .html)
+        preferredWidth = try c.decodeIfPresent(Double.self, forKey: .preferredWidth) ?? (html == nil ? 440 : 760)
+        preferredHeight = try c.decodeIfPresent(Double.self, forKey: .preferredHeight) ?? (html == nil ? 560 : 440)
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         staleAfterSeconds = try c.decodeIfPresent(Double.self, forKey: .staleAfterSeconds) ?? 60
+        if html != nil && !c.contains(.widgets) {
+            widgets = []
+            return
+        }
         widgets = try c.decode([MonitorWidget].self, forKey: .widgets)
+        // Older snapshots could carry arbitrary metadata under this key.
+        presentation = try? c.decode(String.self, forKey: .presentation)
     }
 
     func validate() throws {
@@ -49,9 +65,17 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
         }
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               title.count <= 200, subtitle.count <= 1_000,
-              (320...1_200).contains(preferredWidth),
-              (360...1_200).contains(preferredHeight),
-              (5...86_400).contains(staleAfterSeconds),
+              (5...86_400).contains(staleAfterSeconds) else {
+            throw MonitorValidationError.invalidDashboard
+        }
+        if let html {
+            guard widgets.isEmpty, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  (160...10_000).contains(preferredWidth), (160...10_000).contains(preferredHeight) else {
+                throw MonitorValidationError.invalidDashboard
+            }
+            return
+        }
+        guard (320...1_200).contains(preferredWidth), (360...1_200).contains(preferredHeight),
               !widgets.isEmpty, widgets.count <= 128,
               Set(widgets.map(\.id)).count == widgets.count else {
             throw MonitorValidationError.invalidDashboard
@@ -93,8 +117,8 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func validID(_ id: String) -> Bool {
-        id.count <= 120 && id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#,
-                                    options: .regularExpression) != nil
+        id.utf8.count <= 120 && id.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._-]*\z"#,
+                                         options: .regularExpression) != nil
     }
 }
 
@@ -132,7 +156,7 @@ enum MonitorValidationError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidDashboard: return "Invalid dashboard. Check its id, title, size and widgets."
+        case .invalidDashboard: return "Invalid Dash. Check its ID, title, size and HTML or widgets."
         case .invalidWidget: return "Invalid widget. Use unique ids, finite values and progress from 0 to 1."
         case .invalidServers: return "Invalid server configuration. Check ids, SSH targets and credential references."
         }

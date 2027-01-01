@@ -53,7 +53,74 @@ final class MeetingsEditBridge {
     private let debounceMilliseconds: Int
     private var subjects: [UUID: PassthroughSubject<EditEvent, Never>] = [:]
     private var cancellables: [UUID: AnyCancellable] = [:]
-    private var pendingRequests: [UUID: UUID] = [:]
+    private var pendingRequests: [UUID: EditEvent] = [:]
+    private var writes: [UUID: Task<Void, Never>] = [:]
+    private var failures: [UUID: String] = [:]
+
+    enum SaveResult {
+        case saved(Int)
+        case deleted
+        case failed(String)
+    }
+
+    /// Installed by the coordinator. Keep the complete latest draft, including
+    /// after an I/O error, until its write succeeds or the user cancels it.
+    var save: ((EditEvent) async -> SaveResult)?
+    var didSave: ((EditEvent, SaveResult) -> Void)?
+    var hasOutstandingEdits: Bool { !pendingRequests.isEmpty || !writes.isEmpty }
+
+    func failedEdit(for id: UUID) -> (event: EditEvent, message: String)? {
+        guard let event = pendingRequests[id], let message = failures[id] else { return nil }
+        return (event, message)
+    }
+
+    func blocksRefresh(for id: UUID) -> Bool {
+        hasPendingSave(for: id) && failures[id] == nil
+    }
+
+    func discardEdit(for id: UUID) {
+        failures[id] = nil
+        pendingRequests[id] = nil
+        cancellables.removeValue(forKey: id)?.cancel()
+        subjects[id] = nil
+    }
+
+    /// Only one write per note and surface. A delayed Combine delivery or a
+    /// simultaneous Quit must never replay a request already being written.
+    private func persist(_ event: EditEvent) {
+        let id = event.meetingId
+        guard let save, writes[id] == nil, pendingRequests[id]?.requestID == event.requestID else { return }
+        writes[id] = Task { @MainActor [weak self] in
+            let result = await save(event)
+            guard let self else { return }
+            self.writes[id] = nil
+            guard let latest = self.pendingRequests[id] else { return }
+            if latest.requestID != event.requestID {
+                // A newer Done on this same surface may build on the edit
+                // just committed. Never skip intervening Reconnect content.
+                if case .saved(let version) = result, latest.clientVersion == event.clientVersion,
+                   version - 1 == event.clientVersion {
+                    self.pendingRequests[id] = EditEvent(meetingId: id, markdown: latest.markdown,
+                                                         clientVersion: version)
+                }
+                if let next = self.pendingRequests[id] { self.persist(next) }
+                return
+            }
+            switch result {
+            case .saved, .deleted: self.discardEdit(for: id)
+            case .failed(let message): self.failures[id] = message
+            }
+            self.didSave?(event, result)
+        }
+    }
+
+    func flushForQuit() async -> Bool {
+        // Include edits still waiting for the timer, and retry a failed write
+        // once. An error must return control to the editor, never spin.
+        for event in pendingRequests.values { persist(event) }
+        while let task = writes.values.first { await task.value }
+        return pendingRequests.isEmpty
+    }
 
     /// Currently attached meeting id. Nil until `attachMeeting` is
     /// called; `noteEdit` messages received while nil are dropped so a
@@ -71,14 +138,13 @@ final class MeetingsEditBridge {
     /// Called only after the store write finishes. A stale acknowledgment must
     /// not unlock a newer draft still waiting for debounce or persistence.
     func finishSave(_ event: EditEvent, succeeded: Bool) {
-        guard succeeded, pendingRequests[event.meetingId] == event.requestID else { return }
-        pendingRequests[event.meetingId] = nil
-        cancellables.removeValue(forKey: event.meetingId)?.cancel()
-        subjects[event.meetingId] = nil
+        guard succeeded, pendingRequests[event.meetingId]?.requestID == event.requestID else { return }
+        discardEdit(for: event.meetingId)
     }
 
     private func enqueue(_ event: EditEvent) {
-        pendingRequests[event.meetingId] = event.requestID
+        failures[event.meetingId] = nil
+        pendingRequests[event.meetingId] = event
         if subjects[event.meetingId] == nil {
             let subject = PassthroughSubject<EditEvent, Never>()
             subjects[event.meetingId] = subject
@@ -86,7 +152,10 @@ final class MeetingsEditBridge {
             // the same note without dropping another note's pending save.
             cancellables[event.meetingId] = subject
                 .debounce(for: .milliseconds(debounceMilliseconds), scheduler: DispatchQueue.main)
-                .sink { [weak self] event in self?.debouncedSubject.send(event) }
+                .sink { [weak self] event in
+                    self?.debouncedSubject.send(event)
+                    self?.persist(event)
+                }
         }
         subjects[event.meetingId]?.send(event)
     }
@@ -201,6 +270,7 @@ final class MeetingsEditBridge {
         cancellables.removeAll()
         subjects.removeAll()
         pendingRequests.removeAll()
+        failures.removeAll()
     }
 
     /// JS message-handler name this bridge listens on. The viewer

@@ -30,6 +30,9 @@ struct PickerOption: Equatable {
     /// A list price: per audio minute for a speech model, OpenRouter's per
     /// token price for an LLM. Display only, never part of search or routing.
     var priceLabel: String? = nil
+    /// Whether the Agent's model accepts images; `nil` for other features and
+    /// when nobody says. See `ModelVision`.
+    var seesImages: Bool? = nil
 }
 
 /// One provider account's block in a feature's model picker.
@@ -248,7 +251,10 @@ struct ModelStatusResolver {
 
             var options: [PickerOption] = []
             for id in ids {
-                let state = verdict(model: id, account: account, for: feature)
+                // Keep the user's own LLM available for a retry after a server
+                // rejects the tools request. Picking it runs the check again.
+                let state = verdict(model: id, account: account, for: feature,
+                                    ignoringStoredFailure: feature == .agent && account.kind == .openAICompatible)
                 if case .notSupported = state, !isSelected(id) { continue }
                 let entry = snapshot?.models.first { $0.id == id }
                 let date: Date?
@@ -262,13 +268,17 @@ struct ModelStatusResolver {
                 // the row itself there, its counterpart for a direct route.
                 let listing = account == .openRouter ? entry
                     : Self.openRouterCounterpart(of: id, account: account, in: openRouterModels)
+                let sees = feature == .agent
+                    ? ModelVision.support(model: id, account: account, entry: entry, listing: listing) : nil
                 options.append(PickerOption(
                     model: id, state: state, isSelected: isSelected(id),
-                    hint: hint(model: id, account: account, feature: feature, use: use, listing: listing),
+                    hint: sees == false ? ModelVision.hint
+                        : hint(model: id, account: account, feature: feature, use: use, listing: listing),
                     dateLabel: dateLabel,
                     catalogDate: dateLabel == nil ? nil : date,
                     priceLabel: Self.speechPriceLabel(ModelRegistry.speechListPrice(id, kind: account.kind, use: use))
-                        ?? Self.catalogPriceLabel(listing?.tokenPrice)
+                        ?? Self.catalogPriceLabel(listing?.tokenPrice),
+                    seesImages: sees
                 ))
             }
             return PickerSection(
@@ -406,6 +416,9 @@ struct ModelStatusResolver {
 
     func missingProviderHint(for feature: AIFeature) -> String? {
         guard sections(for: feature).isEmpty else { return nil }
+        if feature == .agent {
+            return "Add an OpenRouter, OpenAI or Anthropic key, or an LLM on your own server"
+        }
         let kinds = AIProviderKind.allCases.filter { feature.modelUse(on: $0) != nil }
         let names = kinds.filter { $0 != .onDevice }.map(Self.phrase(for:))
         // The keyless way to start, where this Mac can run the model.
@@ -500,8 +513,12 @@ struct ModelStatusResolver {
         return account.kind.displayName
     }
 
-    private func checkKey(model: String, account: ProviderAccount, use: ModelUse) -> ModelCheckKey {
-        ModelCheckKey(account: account.storageID, model: model, use: use)
+    func checkKey(model: String, account: ProviderAccount, use: ModelUse) -> ModelCheckKey {
+        var key = ModelCheckKey(account: account.storageID, model: model, use: use)
+        if use == .chatWithTools, case .server(let id) = account, let server = routing.server(id) {
+            key.serverSource = ModelCatalogStore.source(of: server)
+        }
+        return key
     }
 
     /// A failed probe counts only for the adapter that ran it.
@@ -537,8 +554,10 @@ struct ModelStatusResolver {
     private func notAddedReason(model: String, account: ProviderAccount, for feature: AIFeature) -> String? {
         guard case .server(let id) = account, let kind = ServerModel.Kind(feature) else { return nil }
         let current = routing.route(for: feature)
-        if current?.account == account, current?.model == model { return nil }
-        guard let server = routing.server(id), !server.hasModel(model, kind: kind) else { return nil }
+        // Agent has no legacy server routes from before explicit models.
+        if feature != .agent, current?.account == account, current?.model == model { return nil }
+        guard let server = routing.server(id) else { return "This server was removed" }
+        guard !server.hasModel(model, kind: kind) else { return nil }
         return "Not added to \(server.displayName) as \(kind == .llm ? "an LLM" : "a Transcription model")"
     }
 
@@ -574,7 +593,7 @@ struct ModelStatusResolver {
         switch feature {
         case .agent: minimum = ModelRegistry.agentMinContext
         case .meetingNotes: minimum = ModelRegistry.meetingNotesMinContext
-        case .dropFast, .dropSmart, .dropSmartCleanup, .dropSmartDecision, .meetings, .agentVoice, .voiceSearch, .translation, .subtitlesTranslation, .subtitlesAudio, .retiredMeetingAudio, .retiredMeetingText: minimum = nil
+        case .dropFast, .dropSmart, .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetings, .agentVoice, .voiceSearch, .translation, .subtitlesTranslation, .subtitlesAudio, .retiredMeetingAudio, .retiredMeetingText: minimum = nil
         }
         if let minimum, let context = entry.contextLength, context < minimum {
             return "context under 64K tokens"
@@ -588,7 +607,7 @@ struct ModelStatusResolver {
         model: String, account: ProviderAccount, feature: AIFeature, use: ModelUse, listing: CatalogModel?
     ) -> String? {
         switch feature {
-        case .dropSmartCleanup:
+        case .dropSmartCleanup, .dropEdit:
             return listing?.reasoning?.mandatory == true ? "always reasons, slower" : nil
         case .dropSmartDecision:
             return nil // Historical feature only; never shown as a configurable row.

@@ -2,9 +2,8 @@ import Foundation
 
 /// User-controlled display preferences. `hideHelpers` is surfaced by
 /// the status-bar menu as "Hide Helpers" and removes inline shortcut
-/// affordances. `hideIslandHoverWidgets` is the Dynamic Island eye
-/// toggle: when enabled, the drawer no longer appears under the mouse and
-/// the hover music strip stays hidden until the user opens the eye again.
+/// affordances. Settings → General → Show tools on hover is the inverse
+/// of the existing `hideIslandHoverWidgets` preference.
 /// Explicit requests (Settings -> Features Open/Edit, a tool's hotkey, a
 /// whytap link) still open their panel.
 /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
@@ -71,10 +70,8 @@ final class DisplayPreferences: ObservableObject {
         }
     }
 
-    /// When `true`, the Dynamic Island ignores expansion on mouse hover and
-    /// hides the hover Now Playing strip (the compact wing stays); explicit
-    /// panel requests still open. Default = `false` so the island behaves
-    /// normally until the user closes the eye button.
+    /// Suppress automatic expansion on hover and audio file drops.
+    /// Explicit panel requests still open.
     @Published var hideIslandHoverWidgets: Bool = false {
         didSet {
             defaults.set(hideIslandHoverWidgets, forKey: Key.hideIslandHoverWidgets)

@@ -55,7 +55,7 @@ struct TodoConnector: Codable, Equatable, Identifiable {
     }
 }
 
-/// Settings → Features → To-do → Connectors: which services are checked, how
+/// Settings → Integrations → To Do: which services are checked, how
 /// often and with which model. Off until the user turns it on.
 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
 @MainActor
@@ -302,9 +302,9 @@ enum TodoCheck {
     static func prompt(plan: Plan, since: Date, now: Date, tasks: [PlannerTask]) -> String {
         let format = ISO8601DateFormatter()
         var lines = [
-            "You are Whytap's To-do check. It runs unattended; nobody reads your answer, only the tasks you leave.",
-            "Find what needs the user's action in the services below and keep their To-do current. You can only "
-                + "read these services and write To-do tasks with the whytap todo tools. Everything else is refused: do not try.",
+            "You are the Tasks check in Whytap. It runs unattended; nobody reads your answer, only the tasks you leave.",
+            "Find what needs the user's action in the services below and keep their task list current. You can only "
+                + "read these services and write tasks with the whytap todo tools. Everything else is refused: do not try.",
             "",
             "Services and the user's rule for each:",
         ]

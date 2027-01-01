@@ -1,7 +1,7 @@
 import Foundation
 
 /// JSON at the application-control boundary. No raw preferences or credentials.
-public enum AppControlValue: Codable, Equatable {
+public enum AppControlValue: Codable, Equatable, Sendable {
     case string(String), bool(Bool), int(Int), object([String: AppControlValue]), array([AppControlValue]), null
     /// A fractional number (live levels of `drop_live`). Whole numbers decode as `int`.
     case double(Double)
@@ -52,8 +52,10 @@ public struct AppControlResponse: Codable, Equatable {
     public let data: AppControlValue
 
     public static func success(_ data: AppControlValue) -> Self { Self(ok: true, data: data) }
-    public static func failure(_ code: String, _ message: String) -> Self {
-        Self(ok: false, data: .object(["code": .string(code), "message": .string(message)]))
+    public static func failure(_ code: String, _ message: String, details: AppControlValue? = nil) -> Self {
+        var data: [String: AppControlValue] = ["code": .string(code), "message": .string(message)]
+        data["details"] = details
+        return Self(ok: false, data: .object(data))
     }
 }
 

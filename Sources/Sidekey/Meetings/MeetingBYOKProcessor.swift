@@ -219,7 +219,13 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
             let previousCommitted = try await meetingsStore.hasProcessedRecording(continuation.precedingRecordingId)
             let previousNote = try await meetingsStore.markdown(id: continuation.meetingId)
             let legacyNote = continuation.precedingRecordingId == continuation.meetingId && previousNote != nil
-            guard previousCommitted || legacyNote else { throw MeetingContinuationError.previousPartNotReady }
+            if !previousCommitted && !legacyNote {
+                guard try await meetingsStore.hasEmptyFirstPart(continuation),
+                      let root = event.chunkURLs.first?.deletingLastPathComponent().deletingLastPathComponent(),
+                      !MeetingFinalizeManifestStore().manifestExists(
+                        in: root.appendingPathComponent(continuation.precedingRecordingId.uuidString))
+                else { throw MeetingContinuationError.previousPartNotReady }
+            }
         }
         let keptBefore = try await meetingsStore.pendingTranscript(recordingId: event.meetingId)
         let hasKept = keptBefore?.isEmpty == false
@@ -249,7 +255,9 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         // Without a notes model nothing would be made from a recording that
         // also cannot be transcribed: that stays "not configured".
         if route == nil, !hasKept {
-            do { _ = try resolveMeetingsRoute() } catch {
+            do { _ = try resolveMeetingsRoute() } catch let error as KeychainError {
+                throw error
+            } catch {
                 throw MeetingBYOKProcessingError.notConfigured
             }
         }
@@ -280,10 +288,18 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
             segments = result.segments
             transcript = Self.transcriptText(segments)
         } else {
-            // A user's own server: its real-time adapter, without speakers.
+            // A user's own server or the on-device streaming adapter.
             transcript = try await MeetingBYOKTranscriber(
                 adapter: try makeAdapterMapped(try resolveMeetingsRoute()), terms: vocab.terms
             ).transcribe(chunkURLs: event.chunkURLs, language: language)
+            // Only explicit completion without final words returns an empty
+            // string. An interrupted stream without words still throws.
+            if transcript.isEmpty {
+                return try await storeNoSpeechMeeting(
+                    event: event, startedAt: startedAt, meetingsStore: meetingsStore,
+                    continuation: continuation, endedAt: endedAt
+                )
+            }
             segments = [TranscriptSegment(speaker: nil, start: 0,
                 end: max(0, event.totalDurationSeconds), text: transcript)]
         }
@@ -356,6 +372,8 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
                 throw OpenRouterLLMError.notConfigured
             }
             route = enabled
+        } catch let error as KeychainError {
+            throw error
         } catch {
             throw MeetingNotesFailure(error)
         }
@@ -398,6 +416,8 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
                 throw OpenRouterLLMError.notConfigured
             }
             route = enabled
+        } catch let error as KeychainError {
+            throw error
         } catch {
             throw MeetingNotesFailure(error)
         }
@@ -487,6 +507,8 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
     private func resolveMeetingsRoute() throws -> ResolvedRoute {
         do {
             return try FeatureRouteResolver(routing: routing, keys: keys, onDevice: onDevice).resolve(.meetings)
+        } catch let error as KeychainError {
+            throw error
         } catch {
             throw Self.processingError(for: error)
         }
@@ -571,12 +593,10 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
                     OpenRouterChatMessage(role: "user", content: context.joined(separator: "\n\n")),
                 ]
             )
-            // The model works: an earlier refusal badge for it goes.
-            checks.clearRefusal(feature: .meetingNotes, model: route.model)
+            notesRoute.updateRefusal(for: route, refused: false, checks: checks)
             return markdown
         } catch let error as OpenRouterLLMError where error.isModelRefusal {
-            // The Meeting notes row shows the refusal until this model works or is picked again.
-            checks.recordRefusal(feature: .meetingNotes, model: route.model, at: Date())
+            notesRoute.updateRefusal(for: route, refused: true, checks: checks)
             throw error
         }
     }
@@ -689,6 +709,7 @@ struct MeetingBYOKTranscriber {
             }
         }
 
+        await session.close()
         let transcript = finals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !transcript.isEmpty else { throw MeetingBYOKProcessingError.noTranscript }
         return transcript

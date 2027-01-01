@@ -5,15 +5,17 @@ import Foundation
 /// The place a `whytap://` link shows. Any web page can open a link, so a
 /// link only shows where a feature lives: it never records, captures,
 /// toggles a mode, copies, pastes, authenticates or quits. Action tools open
-/// their own window or their Toolbox pane, whose button stays explicit.
+/// their own window or their settings. The action stays explicit.
 /// Add a case only if it is show-only (Invariant 7).
 /// WHY: .project-docs/decisions/2026-10-20-whytap-links.md
 enum WhytapLinkDestination: Equatable {
+    /// Show the task chooser. A link cannot select a path or perform a step.
+    case onboarding
     /// Expand the island and open this inline hover panel.
     case hoverPanel(HoverInlinePanel)
     /// Open Settings and highlight this sidebar tab or the Quit row.
     case settings(HoverNavigationTarget)
-    /// Open Settings -> Toolbox with this tool's pane selected.
+    /// Show the tool's screen in Features, or its row in Hover.
     case toolboxTool(HoverTool)
     case translation(TranslationWindowController.Mode)
     /// Open Settings -> Meetings on this note. An unknown id shows the list.
@@ -48,7 +50,7 @@ enum WhytapLinkChangePlan: Equatable {
     case conflict(actionTitles: [String])
 }
 
-/// Parses `whytap://tool/<HoverTool rawValue>`,
+/// Parses `whytap://show/onboarding`, `whytap://tool/<HoverTool rawValue>`,
 /// `whytap://settings/<SettingsWindowTab rawValue>`,
 /// `whytap://meeting/<meeting id without dashes>` and
 /// `whytap://hotkey/<HoverTool rawValue>?keys=option+shift+s`. The enums
@@ -57,6 +59,16 @@ enum WhytapLinkChangePlan: Equatable {
 /// destination and a hotkey decision.
 enum WhytapLink {
     static let scheme = "whytap"
+
+    /// Answers may offer Open for the exact, show-only link issued by Meetings.
+    /// A general Whytap link can propose a settings change and is not eligible.
+    static func meetingURL(_ text: String) -> URL? {
+        let prefix = "whytap://meeting/"
+        guard text.hasPrefix(prefix), text.utf8.count == prefix.utf8.count + 32,
+              let id = AppControlMeetings.meetingID(String(text.dropFirst(prefix.count))),
+              AppControlMeetings.link(id) == text else { return nil }
+        return URL(string: text)
+    }
 
     /// `nil` rejects the URL: another scheme, no kind, an empty or nested
     /// path, or an id with characters no enum raw value uses (`..`, `%2F`).
@@ -75,6 +87,8 @@ enum WhytapLink {
         else { return nil }
 
         switch kind {
+        case "show" where id == "onboarding" && components.query == nil && components.fragment == nil:
+            return .show(.onboarding)
         case "tool":
             return .show(HoverTool(rawValue: id).map(destination(for:)) ?? .island)
         case "settings":
@@ -99,8 +113,7 @@ enum WhytapLink {
         case .clipboard: return .hoverPanel(.history)
         case .notifs: return .hoverPanel(.notifications)
         case .vocab: return .hoverPanel(.vocabularyEditor)
-        // Both Case surfaces request Touch ID on appear; a link must not
-        // prompt. Toolbox lists Case in its catalog for the user to click.
+        // Case itself requests Touch ID. Show Hover without opening a vault.
         case .caseVault: return .settings(.tab(.toolbox))
         case .filler: return .hoverPanel(.fillerEditor)
         case .layoutSwitch: return .hoverPanel(.switchWords)
@@ -114,7 +127,7 @@ enum WhytapLink {
         case .quit: return .settings(.quitRow)
         case .settings: return .settings(.tab(.features))
         case .tasks: return .hoverPanel(.tasks)
-        // Closed Calendar ("Soon"): the link shows its Toolbox pane instead.
+        // Closed Calendar ("Soon"): show its settings instead.
         case .calendar: return tool.isComingSoon ? .toolboxTool(.calendar) : .hoverPanel(.calendar)
         case .translate: return .translation(.text)
         // The window opens idle; subtitles start from its own button.

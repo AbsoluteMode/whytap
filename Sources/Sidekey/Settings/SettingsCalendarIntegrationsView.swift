@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings → Features → Calendar → Calendars: Calendar on this Mac is the one way to
+/// Settings → Integrations → Calendars: Calendar on this Mac is the one way to
 /// connect calendars; Google, Outlook and the rest come through Internet
 /// Accounts. Accounts connected directly by an earlier build keep working and
 /// are listed with Disconnect; the direct sign-in code stays but is not offered.
@@ -59,15 +59,12 @@ struct SettingsCalendarIntegrationsView: View {
             NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
                 userInfo: [.announcement: error, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
-        .alert("Disconnect calendars of this Mac?", isPresented: $confirmingAppleDisconnect) {
-            Button("Cancel", role: .cancel) {}
-            Button("Disconnect", role: .destructive) { connections.disableApple() }
-        } message: { Text("Whytap stops showing them. Your calendars and macOS access stay as they are.") }
-        .alert("Disconnect \(removing?.label ?? "account")?", isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { account in
-                Button("Cancel", role: .cancel) { removing = nil }
-                Button("Disconnect", role: .destructive) { disconnect(account) }
-            } message: { _ in Text("This removes the direct connection from Whytap. Your events stay in the source calendar.") }
+        .confirmRemoval("Disconnect calendars of this Mac?",
+                        message: "Whytap stops showing them. Your calendars and macOS access stay as they are.",
+                        action: "Disconnect", isPresented: $confirmingAppleDisconnect) { connections.disableApple() }
+        .confirmRemoval("Disconnect \(removing?.label ?? "account")?",
+                        message: "This removes the direct connection from Whytap. Your events stay in the source calendar.",
+                        action: "Disconnect", item: $removing, perform: disconnect)
     }
 
     private var macStatus: String {

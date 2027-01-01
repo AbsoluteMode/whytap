@@ -8,8 +8,9 @@ import SwiftUI
 /// surface renders the body bit-for-bit identically.
 @MainActor
 struct AgentAnswerBodyView: View {
+    @Environment(\.islandEdgeStyle) private var edge
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
-    /// caps its single-line title at this width; the value tracks the
+    /// caps the request at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
     /// their established proportions regardless of the host's own frame.
     static let panelWidth: CGFloat = 336
@@ -28,45 +29,101 @@ struct AgentAnswerBodyView: View {
     /// (compactWidth > 336). Defaults to the legacy 336 for any other host.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
     let contentMaxHeight: CGFloat
+    /// Tells a stack of answers how much room this one asks for.
+    var onExtent: (AnswerExtent) -> Void = { _ in }
+    @State private var shotHeight: CGFloat = 0
     @State private var headerHeight: CGFloat = 0
+    @State private var stepsHeight: CGFloat = 0
     @State private var blocksHeight: CGFloat = 0
+    @State private var textHeight: CGFloat = 0
+    @State private var errorHeight: CGFloat = 0
 
     var body: some View {
         let blocks = displayBlocks
+        if store.status == .failed, store.displayedPermission == nil,
+           blocks.count == 1, case .stateError(let failure) = blocks.first {
+            // The error owns its surface. A second Edge panel behind it leaves
+            // two different corner radii and an extra strip below the message.
+            StateErrorView(block: failure, maxHeight: contentMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { errorHeight = $0 }
+                .onChange(of: errorHeight, initial: true) { onExtent(AnswerExtent(full: $1, brief: $1)) }
+        } else {
+            answerStack(blocks)
+                .onChange(of: extent(hasBlocks: !blocks.isEmpty), initial: true) { onExtent($1) }
+        }
+    }
+
+    private var showsText: Bool {
+        store.displayedPermission == nil && store.status != .failed && !store.streamingText.isEmpty
+    }
+
+    private func extent(hasBlocks: Bool) -> AnswerExtent {
+        AnswerExtent(header: hasHeader ? headerHeight : 0,
+                     steps: store.displayedPermission == nil && !store.taskSteps.isEmpty ? stepsHeight : 0,
+                     text: showsText ? textHeight + 2 * ToolLabelPill.verticalPadding : 0,
+                     shot: shotHeight, blocks: hasBlocks ? blocksHeight : 0,
+                     padding: Self.topPadding + Self.bottomPadding, spacing: Self.pillSpacing)
+    }
+
+    private func answerStack(_ blocks: [UIBlock]) -> some View {
         VStack(alignment: .leading, spacing: Self.pillSpacing) {
             if hasHeader {
                 header
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             }
-            if store.displayedPermission == nil, let pillText = toolLabelPillText {
+            if showsText {
                 ToolLabelPill(
-                    text: pillText,
-                    shimmer: toolLabelPillShimmer,
-                    isAnswerMode: isAnswerMode,
+                    text: store.streamingText,
                     isCompleted: store.streamCompleted,
-                    maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
+                    maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty),
+                    answerBodyHeight: $textHeight
                 )
             }
+            if store.displayedPermission == nil, store.streamCompleted, store.status != .failed,
+               let id = store.answerTurnID, let workspace = AgentWorkspace.installed,
+               workspace.preview(for: id) != nil {
+                AgentShotCard(workspace: workspace, turn: id, width: contentMaxWidth,
+                              maxHeight: min(220, max(AnswerExtent.briefShot,
+                                                      contentMaxHeight * (blocks.isEmpty ? 0.46 : 0.36))))
+                    .id(id)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shotHeight = $0 }
+                    .onDisappear { shotHeight = 0 }
+            }
             if store.displayedPermission == nil, !blocks.isEmpty {
-                renderedBlocks(blocks)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                // A Shot and several actions can otherwise leave one pixel
+                // of text in a shared slot. Keep the actions scrollable.
+                if shotHeight > 0, contentMaxHeight < 380 {
+                    ScrollView(.vertical) { renderedBlocks(blocks) }
+                        .frame(height: floor(contentMaxHeight * AnswerExtent.sharedBlocks))
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                } else {
+                    renderedBlocks(blocks)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                }
             }
         }
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
+        .background {
+            if edge && store.displayedPermission == nil {
+                EdgePanelSurface()
+            }
+        }
     }
 
     private var hasHeader: Bool {
-        store.displayedPermission != nil || shouldShowChatTitlePill
+        store.displayedPermission != nil || shouldShowChatTitlePill || !store.taskSteps.isEmpty
     }
 
     // WHY: .project-docs/decisions/2026-11-21-structured-agent-answers.md
     private func maxAnswerHeight(hasBlocks: Bool) -> CGFloat {
         let headerSpace = hasHeader ? headerHeight + Self.pillSpacing : 0
         let blockSpace = hasBlocks ? blocksHeight + Self.pillSpacing : 0
-        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding
+        let shotSpace = shotHeight > 0 ? shotHeight + Self.pillSpacing : 0
+        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding - shotSpace
                    - headerSpace - blockSpace - 2 * ToolLabelPill.verticalPadding)
     }
 
@@ -78,26 +135,29 @@ struct AgentAnswerBodyView: View {
             // pending ask via AskResponseStore.decide(_:).
             if let p = store.displayedPermission, store.approvalFeedback?.showingCard != false {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: store.approvalFeedback == nil)) { _ in
-                    PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame())
+                    PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame(),
+                                         maxHeight: contentMaxHeight - Self.topPadding - Self.bottomPadding)
                 }
                 .id(p.id)
             }
 
-            // Pill 1: chat title from Nano. Surfaces as soon as a
-            // turn is in flight ("Thinking" shimmer placeholder) and
-            // stays on screen as the request artifact — shimmer
-            // fades once the stream finishes, but the pill itself
-            // sticks around until the user closes the panel.
-            //
-            // Lives at the TOP of the VStack so that, with the stack
-            // bottom-anchored inside a bottom-anchored window, Pill 1
-            // sits visually ABOVE Pill 2 (i.e. further from the orb).
+            // The recording strip can already be showing the next question.
+            // Read the request from this card, including when it moves up.
             if store.displayedPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
-                    shimmer: chatTitlePillShimmer,
+                    request: displayedRequest,
                     contentMaxWidth: contentMaxWidth
                 )
+            }
+            // An approval card needs the room and the user's attention.
+            if store.displayedPermission == nil, !store.taskSteps.isEmpty {
+                // Leave room for the question and the beginning of the reply
+                // even when both cards have a long plan.
+                AgentTaskStepsView(steps: store.taskSteps, isCompleted: store.streamCompleted,
+                                   maximumHeight: max(AnswerExtent.briefSteps,
+                                                      contentMaxHeight - (store.streamingText.isEmpty ? 86 : 148)))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stepsHeight = $0 }
             }
         }
     }
@@ -126,63 +186,16 @@ struct AgentAnswerBodyView: View {
         }
     }
 
-    /// Pill 1 is the "request artifact". It surfaces the moment a turn
-    /// starts (status flips away from `.ready`) and stays on screen until
-    /// the user closes the panel — even after `done` lands. The only state
-    /// that hides it is a fresh, untouched store (status == .ready, no
-    /// title, no stream completed) and an explicit `.failed` (the state
-    /// error block takes over visually then).
-    private var shouldShowChatTitlePill: Bool {
-        if store.status == .failed { return false }
-        return store.status != .ready
-            || store.streamCompleted
-            || (store.chatTitle?.isEmpty == false)
+    private var shouldShowChatTitlePill: Bool { displayedRequest != nil }
+
+    var displayedRequest: String? {
+        guard store.status != .failed, store.hasAnswerContent,
+              let request = store.chatTitle, !request.isEmpty else { return nil }
+        return request
     }
 
-    /// Shimmer the title only while the turn is live. After `done` lands
-    /// the pill stays as a static record of which chat this answer belongs
-    /// to — the animation would imply "still thinking", which it isn't.
-    private var chatTitlePillShimmer: Bool {
-        store.status != .ready && store.status != .failed && !store.streamCompleted
-    }
-
-    /// Pill 2 content: Sonnet's streaming answer wins as soon as any text
-    /// is in the typewriter; otherwise we show Nano's tool action label;
-    /// otherwise nothing (Pill 2 hidden). Pill 1 owns the "Thinking"
-    /// placeholder so Pill 2 stays empty during the warm-up phase.
-    /// `nil` means hide.
-    private var toolLabelPillText: String? {
-        if store.status == .failed { return nil }
-        if !store.streamingText.isEmpty {
-            return store.streamingText
-        }
-        if let label = store.currentToolLabel, !label.isEmpty {
-            return label
-        }
-        return nil
-    }
-
-    /// Shimmer Pill 2 while it carries the Nano action label. As soon as
-    /// the streaming answer takes over the shimmer turns off — the user
-    /// is now reading the actual response, not an in-flight status.
-    private var toolLabelPillShimmer: Bool {
-        guard !store.streamingText.isEmpty == false else { return false }
-        guard !store.streamCompleted, store.status != .failed else { return false }
-        return store.currentToolLabel?.isEmpty == false
-    }
-
-    /// `true` once Pill 2 has transitioned from "tool action label" to
-    /// "Sonnet streaming answer". Drives layout (multi-line, smaller
-    /// corner radius, plain text styling).
-    private var isAnswerMode: Bool {
-        !store.streamingText.isEmpty
-    }
-
-    private var chatTitlePillText: String {
-        if let title = store.chatTitle, !title.isEmpty {
-            return title
-        }
-        return "Thinking"
+    var chatTitlePillText: String {
+        displayedRequest == nil ? "" : "You"
     }
 
     private var displayBlocks: [UIBlock] {
@@ -198,7 +211,7 @@ struct AgentAnswerBodyView: View {
 
         if store.status == .failed {
             let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
-            let code = issue == nil ? store.errorCode : nil
+            let code = issue == nil && store.errorCode != "native_agent" ? store.errorCode : nil
             return [
                 .stateError(StateErrorBlock(
                     title: issue?.title ?? "Agent error",
@@ -214,42 +227,52 @@ struct AgentAnswerBodyView: View {
     }
 }
 
-/// Pill 1 — chat-title pill. Before Nano returns `chat.title` the text is
-/// "Thinking". Once the title arrives the text typewriter-replaces in place.
-/// After `done` the pill stays on screen as a static request artifact until
-/// the user dismisses the panel. No spinner, no bullet — Pill 2 owns the
-/// tool action labels separately.
+/// A speaker label with the submitted request.
 private struct ChatTitlePill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
-    let shimmer: Bool
+    let request: String?
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
     /// (the island's compactWidth) so a long request title spans the full
     /// Dynamic Island width instead of the legacy fixed 336pt.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
-    /// Subtask C: Maxim "шрифты … про нейминг запроса" — drop the title
-    /// font from 13pt semibold to 11pt semibold so the chip reads as a
-    /// tight request label rather than a heading.
+    /// Keep the speaker label compact beside the request.
     private static let font: Font = .system(size: 11, weight: .semibold)
 
     var body: some View {
         // Subtask C: "для нейминга поле сделать поуже надо" — the chip
         // hugs its text instead of stretching to the panel width, pinned
         // leading inside the wider VStack so it sits flush with Pill 2.
-        // Width is capped at `panelWidth` (see `.frame(maxWidth:)` below)
-        // so a long title truncates at one line (lineLimit(1) + tail)
+        // Keep the speaker label intact. Let the request wrap on three lines
         // rather than overflowing the panel.
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
+            if edge {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .accessibilityHidden(true)
+            }
             Text(text)
                 .font(Self.font)
-                .foregroundColor(.primary)
+                .foregroundColor(edge ? .white.opacity(0.72) : .primary)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize()
+            if let request {
+                Text(verbatim: request.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+                    .font(.system(size: 11.5))
+                    .lineLimit(3)
+                    .allowsTightening(true)
+                    .truncationMode(.middle)
+                    .padding(.leading, 3)
+                    .help(Text(verbatim: request))
+                    .accessibilityLabel(Text(verbatim: request))
+            }
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
         // and the whole chip lands in the ~21pt-tall neighbourhood.
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.horizontal, edge ? 12 : 9)
+        .padding(.vertical, edge ? 7 : 4)
         // Hug short titles, but CAP at the panel width so a long title
         // truncates instead of overflowing. The old `.fixedSize(horizontal:
         // true)` was the bug: it forced the full single-line text width
@@ -257,56 +280,44 @@ private struct ChatTitlePill: View {
         // view past `panelWidth` and the NSWindow clipped every pill on
         // the right edge.
         .frame(maxWidth: contentMaxWidth, alignment: .leading)
-        .background(
-            // `.thickMaterial` is an NSVisualEffectView under the hood —
-            // gives real frosted-glass blur of the wallpaper behind the
-            // panel, not just a translucent tint. Without it the pill
-            // reads "see-through" on dark backgrounds and the
-            // wallpaper bleeds through the text.
-            Capsule(style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-        )
+        .background {
+            if !edge { Capsule(style: .continuous).fill(.thickMaterial) }
+        }
+        .overlay(alignment: .bottom) {
+            if edge {
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 12)
+            } else {
+                Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            }
+        }
     }
 }
 
-/// The in-flight tool label becomes a vertically scrolling Markdown answer.
+/// Only user-facing Markdown belongs in the reply.
 private struct ToolLabelPill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
-    let shimmer: Bool
-    let isAnswerMode: Bool
     let isCompleted: Bool
     let maxBodyHeight: CGFloat
     static let verticalPadding: CGFloat = 5
-    private static let labelFont: Font = .system(size: 13, weight: .medium)
     private static let cornerRadius: CGFloat = 16
     /// Measured height of the streamed markdown body. A bare ScrollView is
     /// GREEDY: without an external constraint `.frame(maxHeight:)` resolves
     /// to the full cap even for a one-line answer (the legacy NSPanel host
     /// used to clamp this from outside; the island host does not). Sizing
     /// the frame to the measured content keeps the capsule as small as the
-    /// answer until the cap kicks in.
-    @State private var answerBodyHeight: CGFloat = 0
+    /// answer until the cap kicks in. The card uses the same number to ask
+    /// for more room.
+    @Binding var answerBodyHeight: CGFloat
     @Environment(\.islandAnswerHitBridge) private var answerHitBridge
+    @Environment(\.hasLiveAnswerRegion) private var hasLiveAnswerRegion
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            Group {
-                if isAnswerMode {
-                    if let answerHitBridge {
-                        answerViewport.islandHoverHitRegion(bridge: answerHitBridge, surface: .agentAnswer)
-                    } else {
-                        answerViewport
-                    }
-                } else {
-                    Text(text)
-                        .font(Self.labelFont)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                }
+            if let answerHitBridge, !hasLiveAnswerRegion {
+                answerViewport.islandHoverHitRegion(bridge: answerHitBridge, surface: .agentAnswer)
+            } else {
+                answerViewport
             }
             Spacer(minLength: 0)
         }
@@ -314,22 +325,21 @@ private struct ToolLabelPill: View {
         // dwarf the body content. The body itself (MarkdownBodyText
         // 12pt with lineSpacing 2pt) is unchanged so the streamed
         // answer stays legible.
-        .padding(.horizontal, 9)
+        .padding(.horizontal, edge ? 12 : 9)
         .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            // Same frosted-glass treatment as Pill 1 — `.thickMaterial`
-            // (NSVisualEffectView) blurs the wallpaper so the streaming
-            // markdown is readable without bleed-through.
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            ShineBorderView(
-                shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
-                lineWidth: 1.2
-            )
-        )
+        .background {
+            if !edge {
+                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                    .fill(.thickMaterial)
+            }
+        }
+        .overlay {
+            if !edge {
+                ShineBorderView(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
+                                lineWidth: 1.2)
+            }
+        }
     }
 
     private var answerViewport: some View {

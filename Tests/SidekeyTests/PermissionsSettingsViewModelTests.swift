@@ -29,6 +29,41 @@ final class PermissionsSettingsViewModelTests: XCTestCase {
         XCTAssertFalse(model.snapshot.accessibilityGranted)
     }
 
+    func testRepairStaysOpenWhilePostingListeningOrRestartIsMissing() async throws {
+        AppState.shared.dropHotkeyStatus = .ready
+        let ready = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized)
+        var completed = 0
+        var repairs: [PermissionsSettingsViewModel] = []
+        for missing in [PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized,
+                                                   postEventGranted: false),
+                        .init(accessibilityGranted: true, microphoneStatus: .authorized, listenEventGranted: false)] {
+            for current in [missing, ready] {
+                let model = PermissionsSettingsViewModel(onComplete: { completed += 1 },
+                    snapshotProvider: { current }, screenRecordingAccessProvider: { false },
+                    usesProtectionOverridePane: { true }, launchGrants: .init(snapshot: missing, screenRecording: false),
+                    runtimeRefresh: { _, _ in })
+                repairs.append(model)
+                model.refresh()
+                XCTAssertFalse(model.allRequiredGranted)
+                XCTAssertEqual(model.keyboardNeedsRestart, current == ready)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(repairs.count, 4)
+        XCTAssertEqual(completed, 0)
+    }
+
+    func testInputMonitoringRepairOpensThePaneOnSettingsOnlySystems() {
+        var opened = 0
+        let model = PermissionsSettingsViewModel(onComplete: {}, autoComplete: false,
+            snapshotProvider: { .init(accessibilityGranted: true, microphoneStatus: .authorized,
+                                      listenEventGranted: false) },
+            screenRecordingAccessProvider: { false }, usesProtectionOverridePane: { true },
+            openInputMonitoringSettings: { opened += 1 }, runtimeRefresh: { _, _ in })
+        model.requestInputMonitoring()
+        XCTAssertEqual(opened, 1)
+    }
+
     func testAllowedPermissionsDoNotClaimReadyUntilShortcutActuallyInstalls() {
         AppState.shared.dropHotkeyStatus = .unavailable
         let model = PermissionsSettingsViewModel(onComplete: {}, autoComplete: false,

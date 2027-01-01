@@ -578,6 +578,8 @@ final class LiveTextTickerTests: XCTestCase {
     }
 
     func testOnlyLeftToRightUnjoinedScriptsAreDrawnPerCharacter() {
+        XCTAssertTrue(LiveTextTicker.canDrawPerCharacter("\u{058F}"))
+        XCTAssertFalse(LiveTextTicker.canDrawPerCharacter("abc\u{0590}"))
         for text in ["", "привет мир", "hello, world!", "café naïve", "日本語のテキスト", "한국어", "👍🏽 👨‍👩‍👧 ok", "ภาษาไทย"] {
             XCTAssertTrue(LiveTextTicker.canDrawPerCharacter(text), text)
         }
@@ -714,6 +716,68 @@ final class LiveTextTickerTests: XCTestCase {
             }
         }
         return (lit, rightmost)
+    }
+
+    func testEdgesAfterAnAppendOrRewriteMatchMeasuringFromScratch() {
+        let model = IslandLiveTextTickerModel()
+        model.confirmSeconds = 0
+        model.rewriteHoldSeconds = 0
+        model.wingWidth = 360
+        model.prime("we care", now: 0)
+        model.advance(now: 0)
+        model.textArrived("we care ещё", now: 0.1)
+        XCTAssertLessThan(model.revealedGlyphCount, model.shownText.count)
+        for (index, text) in ["we care ещё раз", "We care ещё", "We C ещё", "We 👋🏻 ещё", "We", "", "снова"].enumerated() {
+            let now = Double(index * 4 + 1)
+            model.textArrived(text, now: now)
+            model.advance(now: now + 3)
+            let fresh = IslandLiveTextTickerModel()
+            fresh.prime(text, now: now)
+            XCTAssertEqual(model.shownText, text)
+            for edge in 0...text.count {
+                XCTAssertEqual(model.glyphX(at: edge), fresh.glyphX(at: edge))
+            }
+        }
+    }
+
+    @MainActor
+    func testRepeatedLettersMatchDirectDrawingAcrossDisplayChanges() throws {
+        let text = "ШШ aa ée\u{301} KK 👍👍🏽"
+        let model = IslandLiveTextTickerModel()
+        model.prime(text, now: 0)
+
+        func pixels(direct: Bool, scale: CGFloat, weight: LegibilityWeight) throws -> Data {
+            let view = Canvas { context, size in
+                if direct {
+                    context.drawLayer { layer in
+                        layer.opacity = IslandLiveTextTickerModel.textOpacity
+                        for (index, character) in text.enumerated() where !character.isWhitespace {
+                            layer.draw(
+                                Text(String(character))
+                                    .font(.system(size: IslandLiveTextTickerModel.fontSize, weight: .medium))
+                                    .foregroundColor(.white),
+                                at: CGPoint(x: model.glyphX(at: index), y: size.height / 2), anchor: .leading
+                            )
+                        }
+                    }
+                } else {
+                    model.draw(in: &context, size: size, now: 1, visibleWidth: size.width)
+                }
+            }
+            .frame(width: 192, height: 32)
+            .background(Color.black)
+            .environment(\.displayScale, scale)
+            .environment(\.legibilityWeight, weight)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = scale
+            return try XCTUnwrap(renderer.cgImage?.dataProvider?.data) as Data
+        }
+
+        for (scale, weight) in [(CGFloat(1), LegibilityWeight.regular), (2, .bold), (2, .regular)] {
+            let frame = try pixels(direct: false, scale: scale, weight: weight)
+            let expected = try pixels(direct: true, scale: scale, weight: weight)
+            XCTAssertTrue(frame == expected)
+        }
     }
 
     @MainActor

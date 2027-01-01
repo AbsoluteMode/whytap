@@ -36,10 +36,11 @@ enum NativeAgentWebSearch: Equatable {
     /// rejected first request falls back (NativeAgentProvider). OpenRouter's
     /// server tool works on every model (native search or Exa).
     static func supportsBuiltIn(provider: OpenCodeModelProvider, model: String, catalogFlag: Bool?) -> Bool {
-        if let catalogFlag { return catalogFlag }
         switch provider {
-        case .anthropic, .openRouter: return true
+        case .server: return false
+        case .anthropic, .openRouter: return catalogFlag ?? true
         case .openAI:
+            if let catalogFlag { return catalogFlag }
             let id = model.lowercased()
             let unsupported = ["gpt-4.1-nano", "gpt-3.5", "o1-mini", "o1-preview", "gpt-4-", "chatgpt-", "gpt-4o-search", "gpt-4o-mini-search",
                                "gpt-audio", "gpt-realtime", "gpt-4o-audio", "gpt-4o-realtime", "codex-mini"]
@@ -65,6 +66,7 @@ enum NativeAgentWebSearch: Equatable {
     static func providerTool(for provider: OpenCodeModelProvider, limit: Int = maxSearches, model: String = "") -> [String: Any] {
         let limit = max(1, min(limit, maxSearches))
         switch provider {
+        case .server: return [:]
         case .anthropic: return ["type": "web_search_20250305", "name": "web_search", "max_uses": limit]
         case .openAI: return ["type": "web_search"]
         case .openRouter:

@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-19
-related: [2026-12-19-whytap-harness.md, 2026-11-22-native-agent-app-control.md, 2026-11-21-one-whytap-mcp-server.md, 2026-11-27-drop-list-removal-mcp.md]
+related: [2026-12-19-whytap-harness.md, 2026-11-22-native-agent-app-control.md, 2026-11-21-one-whytap-mcp-server.md, 2026-11-27-drop-list-removal-mcp.md, 2026-12-26-agent-local-requests.md, 2026-12-26-agent-objects.md]
 ---
 
 # Share the complete Whytap plugin with the native Agent

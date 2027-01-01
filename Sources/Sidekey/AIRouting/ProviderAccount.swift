@@ -17,6 +17,9 @@ enum ProviderAccount: Hashable, Codable, Sendable {
     case thisMac
     case server(UUID)
 
+    /// Built-in accounts in the order used by Keys & models.
+    static let builtIn: [Self] = [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .thisMac]
+
     private static let serverPrefix = "server:"
 
     var kind: AIProviderKind {

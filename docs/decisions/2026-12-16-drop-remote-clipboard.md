@@ -45,3 +45,18 @@ every event. An Edit already has a verified selection and prefix checks.
 Keep the single-event limit for replacements. Never follow a possible
 write with a second method. Record verification separately from dispatch
 using a turn ID and fixed status labels only.
+
+## 2026-12-25 · Short corrections in long drafts
+
+The one-event replacement limit applies to the change being sent.
+When the revised draft exceeds 32 UTF-16 units, trim exact shared
+graphemes at both ends. Include a verified left neighbour for an
+insertion, deletion or leading newline. Refuse before selection if
+the change still cannot replace a nonempty span in one safe event.
+
+Before posting, verify both the new selection and the entire original
+draft in the bound field. A correction inside the draft may leave
+the caret after the changed word. Only after reading the exact
+revised draft and expected caret can Edit put it back at the end of
+the dictated range. Verify the complete draft there again. If focus
+or the caret moves, stop. Never replay a possible write.

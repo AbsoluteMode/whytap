@@ -13,6 +13,7 @@ struct MacSegmented<Value: Hashable>: View {
     /// Values that are present but non-selectable (rendered dimmed, taps
     /// ignored). Default empty — every segment is enabled.
     var disabledValues: Set<Value> = []
+    @FocusState private var focused: Value?
 
     var body: some View {
         HStack(spacing: 2) {
@@ -29,13 +30,20 @@ struct MacSegmented<Value: Hashable>: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity)
-                        .background(
-                            isSel ? MacSettingsTheme.segSel : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                        )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MacButtonInteractionStyle(background: isSel ? MacSettingsTheme.segSel : .clear,
+                                                        focused: focused == item.value, cornerRadius: 5.5))
+                .focused($focused, equals: item.value)
+                .accessibilityAddTraits(isSel ? .isSelected : [])
+                .onMoveCommand { direction in
+                    guard direction == .left || direction == .right else { return }
+                    let enabled = items.filter { !disabledValues.contains($0.value) }
+                    guard let current = enabled.firstIndex(where: { $0.value == item.value }) else { return }
+                    let next = (current + (direction == .left ? -1 : 1) + enabled.count) % enabled.count
+                    focused = enabled[next].value
+                    selection = enabled[next].value
+                }
                 .disabled(isDisabled)
                 .opacity(isDisabled ? 0.38 : 1)
             }

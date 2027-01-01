@@ -174,7 +174,7 @@ final class SettingsWindowControllerTests: XCTestCase {
             .appendingPathComponent("Settings")
             .appendingPathComponent("SettingsWindowController.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-        guard let showRange = source.range(of: "func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil)") else {
+        guard let showRange = source.range(of: "func show(tab: SettingsWindowTab = .features, feature: AIFeature? = nil)") else {
             XCTFail("SettingsWindowController should keep an explicit show(tab:) entrypoint.")
             return
         }
@@ -304,8 +304,8 @@ final class SettingsWindowControllerTests: XCTestCase {
         XCTAssertTrue(SettingsWindowTab.allCases.contains(.toolbox))
     }
 
-    func test_toolbox_tab_has_title() {
-        XCTAssertEqual(SettingsWindowTab.toolbox.title, "Toolbox")
+    func test_toolbox_link_uses_the_current_destination_title() {
+        XCTAssertEqual(SettingsWindowTab.toolbox.title, FeatureCatalog.info(for: .hover).name)
     }
 
     func test_toolbox_tab_has_system_image() {
@@ -347,10 +347,10 @@ final class SettingsWindowControllerTests: XCTestCase {
 
         XCTAssertFalse(source.contains("tab: .models"), "the Models tab is gone")
         XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: routeError.feature)"))
-        XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: .dropSmartCleanup)"))
+        XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: feature)"))
     }
 
-    func test_settings_window_view_source_has_toolbox_case() throws {
+    func test_settings_window_has_no_separate_toolbox_pane() throws {
         let root = try projectRoot()
         let sourceURL = root
             .appendingPathComponent("Sources")
@@ -358,10 +358,8 @@ final class SettingsWindowControllerTests: XCTestCase {
             .appendingPathComponent("Settings")
             .appendingPathComponent("SettingsWindowView.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-        XCTAssertTrue(source.contains("case .toolbox:"),
-                      "detailPane must handle .toolbox tab")
-        XCTAssertTrue(source.contains("ToolboxSettingsView"),
-                      "detailPane must route to ToolboxSettingsView")
+        XCTAssertFalse(source.contains("ToolboxSettingsView("))
+        XCTAssertFalse(source.contains("case .toolbox:"))
     }
 
     private func projectRoot() throws -> URL {

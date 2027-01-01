@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 enum AppPhase: Equatable {
     case idle
@@ -15,6 +16,8 @@ enum AppPhase: Equatable {
     /// captured audio is kept and a manual Retry is offered. A non-alarming
     /// error state; only reached on the `.degraded` path (flag on).
     case deliveryFailed
+
+    var dropInFlight: Bool { self != .idle && self != .deliveryFailed }
 }
 
 enum AgentPhase: Equatable {
@@ -27,6 +30,32 @@ enum AgentPhase: Equatable {
     case executing
 }
 
+/// The microphone updates only the active orb and the onboarding preview.
+/// Views observing AppState should not invalidate on every sample.
+@MainActor
+final class DictationMeter: ObservableObject {
+    @Published fileprivate(set) var levels: [Float] = []
+}
+
+/// Track each property separately. The Toolbox reads the full duration, the
+/// island reads its formatted timer, and only a mounted meter reads levels.
+@Observable @MainActor
+final class MeetingRecordingMeter {
+    fileprivate(set) var levels: [Double] = []
+    fileprivate(set) var duration: TimeInterval = 0
+    private(set) var elapsed = IslandMeetingRecordingSlot.formattedElapsed(0)
+
+    fileprivate func setDuration(_ value: TimeInterval) {
+        guard value != duration else { return }
+        let nextSecond = value.rounded(.down) != duration.rounded(.down)
+        duration = value
+        if nextSecond {
+            let next = IslandMeetingRecordingSlot.formattedElapsed(value)
+            if elapsed != next { elapsed = next }
+        }
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
@@ -37,6 +66,12 @@ final class AppState: ObservableObject {
     /// Fixed, privacy-safe copy for a retained Smart-processing failure.
     @Published var dropDeliveryFailureMessage: String?
     @Published var agentPhase: AgentPhase = .idle
+    /// True between replies too, so updates cannot interrupt the microphone.
+    @Published var agentLiveActive = false
+    /// The Agent voice key is down. The microphone stays on while it works.
+    @Published var agentLiveListening = false
+    /// Live has entered Computer Use, independently of the saved preference.
+    @Published var agentUsingMac = false
     /// Visible translation work (including unsent input) or an active session.
     @Published var translationActive = false
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.
@@ -45,23 +80,17 @@ final class AppState: ObservableObject {
     @Published var screenshotPreparing = false
     /// A Settings shortcut recorder currently owns bare Escape cancellation.
     @Published var hotkeyRecordingActive = false
-    /// Visible Planner work or a retained unsent task draft.
-    @Published var plannerActive = false
-    /// Inline To-do visibility or a retained unsent draft.
+    /// Inline or floating Tasks visibility or a retained unsent draft.
     @Published var todoActive = false
     /// The current-day calendar and its inline connection/details surfaces.
     @Published var calendarHoverActive = false
     /// Only a permission operation owned by Hover; Settings must not pin Hover.
     @Published var calendarHoverConnectionActive = false
-    /// Native calendar permission or browser OAuth in either Settings or Planner.
+    /// Native calendar permission or browser OAuth in Settings or Calendar.
     @Published var calendarConnectionActive = false
 
-    /// Dynamic Island idle-hide visibility, mirrored from `IslandIdleController`
-    /// by `AppDelegate` (controller-owns-logic / AppState-mirrors-for-view).
-    /// `IslandView` reads this to fade the
-    /// compact content to the bare notch after the idle timeout; `IslandPanel`
-    /// reads it to gate the compact hit-rect. Default `.active` so the island is
-    /// visible on launch and before the controller is installed.
+    /// The idle controller dims the Edge light and releases inactive hit
+    /// regions. Default to active until the controller is installed.
     @Published private(set) var idleVisibility: IdleVisibility = .active
 
     /// Setter for `AppDelegate`'s controller→AppState mirror. Kept a method (not
@@ -71,7 +100,8 @@ final class AppState: ObservableObject {
         idleVisibility = visibility
     }
 
-    @Published private(set) var audioLevels: [Float] = []
+    let dictationMeter = DictationMeter()
+    var audioLevels: [Float] { dictationMeter.levels }
     @Published var hotkeyFlash: Bool = false
     @Published var rightCommandHeld: Bool = false
     @Published var rightOptionHeld: Bool = false
@@ -80,23 +110,28 @@ final class AppState: ObservableObject {
     /// A Case Approve prompt is attached under the island (`CaseApprovalController`).
     /// Holds idle-hide off and keeps the hover drawer closed while it is up.
     @Published var caseApprovalActive: Bool = false
+    @Published var agentApprovalActive = false
 
     /// A pinned editor reserves the drawer and its close button across app changes.
     @Published var casePin: IslandCasePin?
     @Published var caseClosePressed = false
     var caseEditorBusy = false
+    // The Edge field owns Escape while it is active. Its text stays in the fan.
+    @Published var edgeSearchActive = false
+    @Published var editEscapeActive = false
 
-    /// The right-wing label and its actual keyboard route share one decision.
+    /// The Edge ring and Escape handler share one decision.
     nonisolated static func canCloseAnswerWithEscape(
-        phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool
+        phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool,
+        searchingEdge: Bool, editing: Bool = false
     ) -> Bool {
-        !pinned && phase != .recording && !screenshot && !approval && !recordingShortcut
+        !editing && !pinned && !searchingEdge && phase != .recording && !screenshot && !approval && !recordingShortcut
     }
 
     var canCloseAnswerWithEscape: Bool {
         Self.canCloseAnswerWithEscape(phase: phase, screenshot: screenshotActive,
                                       approval: caseApprovalActive, recordingShortcut: hotkeyRecordingActive,
-                                      pinned: casePin != nil)
+                                      pinned: casePin != nil, searchingEdge: edgeSearchActive, editing: editEscapeActive)
     }
 
     func acceptCaseDraft(_ request: CaseKeyDraftPresenter.Request) -> Bool {
@@ -129,6 +164,10 @@ final class AppState: ObservableObject {
     /// and squares its bottom edge, as for a Case prompt. It takes no Escape.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     @Published var layoutSwitchCardAttached: Bool = false
+    /// Adaptive Dictation's chip is beside Edge. It wakes a dimmed light and
+    /// holds back other questions, but never the tools.
+    // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    @Published var adaptiveCardAttached: Bool = false
     /// Height of the agent answer card below the island (0 when none); the Case
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0
@@ -142,20 +181,9 @@ final class AppState: ObservableObject {
 
     @Published private(set) var meetingRecordingActive: Bool = false
     @Published private(set) var meetingRecordingPaused: Bool = false
-    @Published private(set) var meetingRecordingDuration: TimeInterval = 0
-    @Published private(set) var meetingRecordingLevels: [Double] = []
-
-    /// Current track from Apple Music / Spotify, owned by
-    /// `NowPlayingController` and published here for the Dynamic Island
-    /// music surfaces (Stages 2–3). Non-nil while a track is active
-    /// (playing OR paused); cleared (debounced) when nothing is active.
-    /// Stays nil when the feature flag is off (no polling runs).
-    @Published private(set) var nowPlaying: NowPlayingSnapshot?
-
-    /// Which transport button the cursor is over, resolved geometrically by
-    /// `IslandPanel` (SwiftUI `.onHover` flickers in the non-activating panel).
-    /// Drives the music strip's hover highlight.
-    @Published var hoveredMusicTransport: MusicTransportButton?
+    let meetingMeter = MeetingRecordingMeter()
+    var meetingRecordingDuration: TimeInterval { meetingMeter.duration }
+    var meetingRecordingLevels: [Double] { meetingMeter.levels }
 
     /// Active scheduled-update prompt, owned by `UpdateController`. The
     /// Dynamic Island right band (Stage 2 of ROO-186) observes this via
@@ -240,20 +268,6 @@ final class AppState: ObservableObject {
     /// behaviour the rest of the app needs to read.
     weak var meetingsCoordinator: MeetingsCoordinator?
 
-    /// Singleton-level handle on the Now Playing coordinator. Owned
-    /// strongly by `AppDelegate`; held weakly here so the Stage 3 strip's
-    /// transport buttons can drive the active player without reaching back
-    /// into the app delegate. Mirrors `meetingsCoordinator` ownership. Nil
-    /// when the feature flag is off (coordinator inert).
-    weak var nowPlayingCoordinator: NowPlayingCoordinator?
-
-    /// Which now-playing data source was selected for this session
-    /// (MediaRemote adapter vs AppleScript fallback). Read by the Settings
-    /// view to decide whether the Automation permission row is meaningful —
-    /// the adapter needs no permission, so its row is informational. `nil`
-    /// until the coordinator is installed.
-    var nowPlayingSourceKind: NowPlayingSourceFactory.Kind?
-
     /// True while Meeting Notes owns or is acquiring the microphone.
     /// Dictation and automatic restarts wait until the recorder is done.
     var isMeetingRecording: Bool {
@@ -264,15 +278,15 @@ final class AppState: ObservableObject {
     /// Also feeds the global `NoiseFloorEstimator` so the orb's voice
     /// gate adapts to the user's ambient room tone.
     func pushAudioLevel(_ level: Float) {
-        audioLevels.append(level)
-        if audioLevels.count > AudioMeter.bufferSize {
-            audioLevels.removeFirst()
-        }
+        var next = audioLevels
+        if next.count == AudioMeter.bufferSize { next.removeFirst() }
+        next.append(level)
+        dictationMeter.levels = next
         NoiseFloorEstimator.shared.record(level)
     }
 
     func clearAudioLevels() {
-        audioLevels = []
+        if !audioLevels.isEmpty { dictationMeter.levels = [] }
     }
 
     func updateMeetingRecordingState(
@@ -280,35 +294,21 @@ final class AppState: ObservableObject {
         duration: TimeInterval,
         paused: Bool
     ) {
-        meetingRecordingActive = true
-        meetingRecordingPaused = paused
-        meetingRecordingDuration = max(0, duration)
-        meetingRecordingLevels = IslandMeetingRecordingSlot.appendingLevel(
+        if !meetingRecordingActive { meetingRecordingActive = true }
+        if meetingRecordingPaused != paused { meetingRecordingPaused = paused }
+        meetingMeter.setDuration(max(0, duration))
+        let next = IslandMeetingRecordingSlot.appendingLevel(
             to: meetingRecordingLevels,
             level: paused ? 0 : audioLevel
         )
+        if meetingMeter.levels != next { meetingMeter.levels = next }
     }
 
     func clearMeetingRecordingState() {
-        meetingRecordingActive = false
-        meetingRecordingPaused = false
-        meetingRecordingDuration = 0
-        meetingRecordingLevels = []
-    }
-
-    /// Publish the latest Now Playing snapshot. Idempotent-friendly: a
-    /// value equal to the current one is a no-op so SwiftUI does not
-    /// re-render on identical ~1 s polls.
-    func updateNowPlaying(_ snapshot: NowPlayingSnapshot) {
-        guard nowPlaying != snapshot else { return }
-        nowPlaying = snapshot
-    }
-
-    /// Clear the Now Playing snapshot (no active player). No-op when
-    /// already nil.
-    func clearNowPlaying() {
-        guard nowPlaying != nil else { return }
-        nowPlaying = nil
+        if meetingRecordingActive { meetingRecordingActive = false }
+        if meetingRecordingPaused { meetingRecordingPaused = false }
+        meetingMeter.setDuration(0)
+        if !meetingMeter.levels.isEmpty { meetingMeter.levels = [] }
     }
 
     /// Production uses `shared`; isolated controllers/tests may inject a

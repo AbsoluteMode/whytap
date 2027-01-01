@@ -12,9 +12,8 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
     @Published private(set) var contents: [KeycapContent] = []
 
     private var recorder = HotkeyShortcutRecorder()
-    private var eventMonitor: Any?
+    private let registration = HotkeyRecordingRegistration()
     private var onRecord: ((HotkeyShortcut, Target) -> Void)?
-    private var onStop: (() -> Void)?
 
     /// Starts recording for `target`, seeded with its current shortcut.
     /// `onRecord` receives each committed shortcut; recording stays open until
@@ -22,18 +21,33 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
     /// `onStop` runs once whenever recording ends: Escape, `stop()` or a new
     /// `start`. Tests pass `monitorsEvents: false` and call `monitorHandler()`.
     func start(_ target: Target, current: HotkeyShortcut?, monitorsEvents: Bool = true,
-               onStop: (() -> Void)? = nil,
+               allowsModifiedReturn: Bool = false, onStop: (() -> Void)? = nil,
+               onRegistered: HotkeyRecordingCapture.Receiver? = nil,
                onRecord: @escaping (HotkeyShortcut, Target) -> Void) {
         stop()
         recorder = HotkeyShortcutRecorder(shortcut: current)
+        recorder.allowsModifiedReturn = allowsModifiedReturn
         contents = current?.contents ?? []
         self.target = target
         self.onRecord = onRecord
-        self.onStop = onStop
-        AppState.shared.hotkeyRecordingActive = true
-        guard monitorsEvents else { return }
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged],
-                                                        handler: monitorHandler())
+        registration.onStop = onStop
+        let id = UUID()
+        registration.id = id
+        HotkeyRecordingCapture.begin(owner: id, cancel: { [weak self] in self?.stop() }) { [weak self] code, modifiers, down in
+            guard let self, self.registration.id == id else { return }
+            if let onRegistered { onRegistered(code, modifiers, down) }
+            else { self.handleRegistered(code: code, modifiers: modifiers, down: down) }
+        }
+        guard monitorsEvents, registration.id == id else { return }
+        registration.eventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.keyDown, .keyUp, .flagsChanged], handler: monitorHandler())
+        guard registration.eventMonitor != nil else { stop(); return }
+        if let window = NSApp.keyWindow {
+            registration.lostFocus = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
+                object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stop() }
+            }
+        }
     }
 
     /// The handler installed as the local key monitor. A live session returns
@@ -48,19 +62,10 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
     }
 
     func stop() {
-        if let eventMonitor {
-            NSEvent.removeMonitor(eventMonitor)
-            self.eventMonitor = nil
-        }
-        let wasRecording = target != nil
-        let stopped = onStop
-        target = nil
-        onRecord = nil
-        onStop = nil
-        contents = []
-        if wasRecording {
-            AppState.shared.hotkeyRecordingActive = false
-            stopped?()
+        registration.stop {
+            target = nil
+            onRecord = nil
+            contents = []
         }
     }
 
@@ -91,4 +96,32 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
     }
 
     func isRecording(_ candidate: Target) -> Bool { target == candidate }
+}
+
+// Swift 6.3.1 crashes in EarlyPerfInliner on an isolated deinit in a generic
+// class. Keep the main-actor resources and their teardown together here.
+@MainActor
+private final class HotkeyRecordingRegistration {
+    var id: UUID?
+    var eventMonitor: Any?
+    var lostFocus: NSObjectProtocol?
+    var onStop: (() -> Void)?
+
+    isolated deinit { stop() }
+
+    func stop(reset: () -> Void = {}) {
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+            self.eventMonitor = nil
+        }
+        if let lostFocus { NotificationCenter.default.removeObserver(lostFocus) }
+        lostFocus = nil
+        guard let id else { return }
+        self.id = nil
+        let stopped = onStop
+        onStop = nil
+        reset()
+        HotkeyRecordingCapture.end(owner: id)
+        stopped?()
+    }
 }

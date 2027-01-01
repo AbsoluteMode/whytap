@@ -1,12 +1,15 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import os.log
 
 final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
     typealias Callback = () -> Void
     typealias SnapshotCallback = (FocusSnapshot?) -> Void
 
     static let gestureThresholdMs: TimeInterval = 0.2
+    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "agent")
 
     private static let monitoredEvents: NSEvent.EventTypeMask = [
         .flagsChanged,
@@ -84,7 +87,10 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
             onTap: onTextTap,
             onVoiceTap: onVoiceTap,
             onHoldStart: onVoiceHoldStart,
-            onHoldEnd: onVoiceHoldEnd,
+            onHoldEnd: { [weak self] in
+                self?.logKeyUp()
+                onVoiceHoldEnd()
+            },
             onCancel: onCancel,
             onScheduleThreshold: { [weak self] in
                 self?.scheduleHoldTimer()
@@ -174,6 +180,21 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
         localMonitor = nil
     }
 
+    /// Tells a released key from a key-up that the keyboard did not make.
+    /// Only the state of the shortcut's own key goes to the local log.
+    private func logKeyUp() {
+        guard let key = stateMachine.configuration.agentVoiceShortcut.modifierKey else { return }
+        let code = CGKeyCode(key == .rightCommand ? kVK_RightCommand : kVK_RightOption)
+        let down = CGEventSource.keyState(.hidSystemState, key: code)
+        os_log("agent_key_up still_down=%{public}d", log: Self.log, type: .default, down ? 1 : 0)
+    }
+
+    /// Asked while the Agent's key is held. See the state machine.
+    var keepsHold: () -> Bool {
+        get { stateMachine.keepsHold }
+        set { stateMachine.keepsHold = newValue }
+    }
+
     var hasLocalMonitorForTesting: Bool { localMonitor != nil }
     var hasGlobalMonitorForTesting: Bool { globalMonitor != nil }
     var configurationForTesting: HotkeyConfiguration { stateMachine.configuration }
@@ -206,17 +227,30 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
         { HotkeyFireRecorder.noteFired(); callback() }
     }
 
+    // Ignore only synthetic input. Always handle the physical release and
+    // real user clicks, including while the Agent is operating another app.
+    static func isSyntheticInput(_ event: CGEvent?) -> Bool {
+        event?.getIntegerValueField(.eventSourceUserData) == SpaceHoldMonitor.syntheticEventTag
+    }
+
     private func handleNSEvent(_ event: NSEvent) {
         guard !HotkeyRecordingCapture.isActive else { return }
         switch event.type {
         case .flagsChanged:
             guard let cgEvent = event.cgEvent else { return }
+            // Releasing Shift while Right Command is still down is not a
+            // fresh Right Command press. Only its own edge may begin a tap.
+            if stateMachine.state == .idle {
+                let code = Int(event.keyCode)
+                guard (code == kVK_RightCommand && HotkeyFlags.isRightCommandOnly(cgEvent.flags.rawValue))
+                    || (code == kVK_RightOption && HotkeyFlags.isOnly(.rightOption, cgEvent.flags.rawValue)) else { return }
+            }
             _ = stateMachine.handle(
                 .flagsChanged(rawFlags: cgEvent.flags.rawValue),
                 caseKeyActive: MainActor.assumeIsolated { AppState.shared.caseKeyApprovalActive }
             )
         case .keyDown:
-            guard let cgEvent = event.cgEvent else { return }
+            guard let cgEvent = event.cgEvent, !Self.isSyntheticInput(cgEvent) else { return }
             _ = stateMachine.handle(
                 .keyDown(
                     keyCode: cgEvent.getIntegerValueField(.keyboardEventKeycode),
@@ -224,6 +258,7 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
                 )
             )
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard !Self.isSyntheticInput(event.cgEvent) else { return }
             _ = stateMachine.handle(.mouseDown)
         default:
             break
@@ -530,12 +565,17 @@ final class AgentComboGestureController {
         )
     }
 
+    private var generation: UInt64?
+
     deinit {
         holdTimer?.invalidate()
+        // Rebinding can remove the Carbon monitor before key-up.
+        if state == .holding { onHoldEnd() }
     }
 
     func pressed() {
-        guard state == .idle else { return }
+        guard state == .idle, let generation = HotkeyRecordingCapture.actionGeneration else { return }
+        self.generation = generation
         onSnapshot(captureSnapshot())
         state = .pending
         if holdEnabled {
@@ -555,6 +595,7 @@ final class AgentComboGestureController {
             break
         case .pending:
             state = .idle
+            guard generation == HotkeyRecordingCapture.actionGeneration else { return }
             switch tapAction {
             case .text:
                 onTextTap()
@@ -574,7 +615,7 @@ final class AgentComboGestureController {
     }
 
     private func thresholdElapsed() {
-        guard state == .pending, holdEnabled else { return }
+        guard state == .pending, holdEnabled, generation == HotkeyRecordingCapture.actionGeneration else { return }
         state = .holding
         onHoldStart()
     }
@@ -613,6 +654,11 @@ final class RightCmdGestureStateMachine {
 
     private(set) var state: State = .idle
     var configuration: HotkeyConfiguration
+    /// The Agent already heard words in this hold. The user may click, scroll
+    /// or use a shortcut while they talk, so only key-up and Escape end it.
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    var keepsHold: () -> Bool = { false }
+    private var talking: Bool { state == .holding && pendingAction == .agent && keepsHold() }
     private let captureSnapshot: () -> FocusSnapshot?
     private var activeKey: HotkeyModifierKey?
     private var pendingTapAction: TapAction?
@@ -695,7 +741,11 @@ final class RightCmdGestureStateMachine {
         self.onCancelGoogleGrace = onCancelGoogleGrace
     }
 
+    private var generation: UInt64?
+    private var chord: UInt64 = 0
+
     func reset() {
+        if state == .holding { fireHoldEnd() }
         onCancelThreshold()
         onCancelGoogleGrace()
         clearHeldKey()
@@ -707,6 +757,19 @@ final class RightCmdGestureStateMachine {
     }
 
     func handle(_ input: Input, caseKeyActive: Bool = false) -> EventDisposition {
+        // A chord intercepted by Carbon or a tap has no AppKit keyDown.
+        // Retire this gesture without invoking callbacks for a pending tap.
+        let current = HotkeyRecordingCapture.actionGeneration
+        if generation == current, talking { chord = HotkeyFlags.chordGeneration }
+        if state != .idle && (generation != current || chord != HotkeyFlags.chordGeneration) {
+            let recorderChanged = generation != current
+            if state == .holding { cancelGesture() }
+            reset()
+            // The editor can consume the entire release. Accept a new
+            // standalone modifier immediately after recording ends.
+            if !recorderChanged { return .passThrough }
+        }
+        guard let current else { return .passThrough }
         switch (state, input) {
         case (.idle, .flagsChanged(let rawFlags)):
             // The Case tap consumes the letter, so this monitor would otherwise
@@ -715,6 +778,8 @@ final class RightCmdGestureStateMachine {
             guard let candidate = startCandidate(rawFlags: rawFlags) else {
                 break
             }
+            generation = current
+            chord = HotkeyFlags.chordGeneration
             activeKey = candidate.key
             pendingAction = candidate.action
             pendingTapAction = candidate.tapAction
@@ -732,7 +797,7 @@ final class RightCmdGestureStateMachine {
 
         case (.holding, .flagsChanged(let rawFlags))
             where activeKeyIsHeld(rawFlags) && !activeKeyIsOnly(rawFlags):
-            cancelGesture()
+            if !talking { cancelGesture() }
 
         case (.pending, .flagsChanged(let rawFlags)) where !activeKeyIsHeld(rawFlags):
             onCancelThreshold()
@@ -811,11 +876,14 @@ final class RightCmdGestureStateMachine {
             pendingTapAction = nil
             pendingHoldEnabled = false
 
-        case (.pending, .keyDown), (.holding, .keyDown):
+        case (.pending, .keyDown), (.pending, .mouseDown):
             cancelGesture()
 
-        case (.pending, .mouseDown), (.holding, .mouseDown):
-            cancelGesture()
+        case (.holding, .keyDown(let keyCode, _)):
+            if keyCode == Self.escapeKeyCode || !talking { cancelGesture() }
+
+        case (.holding, .mouseDown):
+            if !talking { cancelGesture() }
 
         default:
             break
@@ -829,8 +897,11 @@ final class RightCmdGestureStateMachine {
         guard state == .pending || state == .holding else {
             return
         }
+        let wasHolding = state == .holding
         state = .cancelledWaitingForRelease
-        fireCancel()
+        // A pending Right Option is also the first half of the voice
+        // Toggle combo. It must not cancel an existing Google session.
+        if wasHolding || pendingAction == .agent { fireCancel() }
     }
 
     private enum TapAction {
@@ -890,7 +961,11 @@ final class RightCmdGestureStateMachine {
 
     private func fireTextTap() { pendingAction == .google ? onGoogleTextTap() : onTap() }
     private func fireVoiceTap() { pendingAction == .google ? onGoogleVoiceTap() : onVoiceTap() }
-    private func fireHoldStart() { pendingAction == .google ? onGoogleHoldStart() : onHoldStart() }
+    private func fireHoldStart() {
+        HotkeyFlags.noteConsumedChord()
+        chord = HotkeyFlags.chordGeneration
+        pendingAction == .google ? onGoogleHoldStart() : onHoldStart()
+    }
     private func fireHoldEnd() { pendingAction == .google ? onGoogleHoldEnd() : onHoldEnd() }
     private func fireCancel() { pendingAction == .google ? onGoogleCancel() : onCancel() }
 

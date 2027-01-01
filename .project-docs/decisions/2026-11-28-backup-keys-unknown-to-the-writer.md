@@ -2,11 +2,11 @@
 id: backup-keys-unknown-to-the-writer-2026-11-28
 type: decision
 title: Restoring settings resets a missing preference only when the backup's writer knew it
-summary: Settings payloads and settings-history snapshots now list the preference keys the writing app could back up. A key missing from the values is reset only if that list contains it; a key added in a later app keeps its value. Archives and snapshots from 2.2.27 carry no list, so restoring them keeps the three Google Search hotkeys added since.
+summary: Settings payloads and settings-history snapshots now list the preference keys the writing app could back up. A key missing from the values is reset only if that list contains it; a key added in a later app keeps its value. Archives and snapshots from 2.2.27 carry no list, so restoring them preserves every preference added since.
 status: confirmed
 tags: [backup, restore, settings, hotkeys]
 canonical_for: [backup-keys-unknown-to-the-writer]
-verified_at: 2026-11-28
+verified_at: 2026-12-26
 sources:
   - type: user-confirmed
     reference: On 2026-11-28 the release-batch inquisition (orchestrator card 42) reported that restoring the Hotkeys section from a 2.2.27 archive reset the new Google Search hotkeys because the settings schema stayed 4 and missing keys are removed; the orchestrator asked to preserve keys an older archive could not contain.
@@ -42,13 +42,12 @@ refuse every new archive.
   app always writes it; "App defaults" lists all keys, so a reset stays a full
   reset.
 - On restore, a missing key is reset only when the writer knew it. Without a
-  list (archives and snapshots up to 2.2.27), the keys added since, listed once
-  in `ConfigBackupRegistry.keysAddedAfterUnlistedArchives`, keep their values.
-  That list is closed with the release that ships `knownKeys`: it holds the
-  three Google Search hotkeys and the Subtitles engine choice, the keys added
-  between 2.2.27 and this release. Later additions are covered by
-  `knownKeys`. The Subtitles engine's separate `keptWhenAbsent` list from its
-  PR was folded into this mechanism, so restore has one rule.
+  list (archives and snapshots up to 2.2.27), the app compares its current
+  registry to the frozen set of 82 keys from `v2.2.27`. Every later addition
+  keeps its value. This also protects keys added in future releases when
+  restoring those original archives. The Subtitles engine's separate
+  `keptWhenAbsent` list from its PR was folded into this mechanism, so restore
+  has one rule.
 - The payload schema stays 4. Decoders that do not know the field ignore it, so
   2.2.27 still restores new archives.
 
@@ -61,6 +60,9 @@ removes the need for a schema bump or a new exception per added setting.
 
 - A 2.2.27-shaped payload restoring Hotkeys keeps the Google Search shortcuts,
   restores the keys it contains and still resets known keys it lacks.
+- With and without a legacy key list, restore preserves the Switch lists and
+  preferences, Edit, the Edge shortcut and task notifications. It still resets
+  a missing language variant that 2.2.27 knew.
 - A payload whose writer knew the keys resets them; any key missing from the
   writer's list keeps its value.
 - A backup created now carries its known keys through a real archive.

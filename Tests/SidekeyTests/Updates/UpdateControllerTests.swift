@@ -35,7 +35,6 @@ final class UpdateControllerTests: XCTestCase {
         AppState.shared.agentPhase = .idle
         AppState.shared.translationActive = false
         AppState.shared.screenshotActive = false
-        AppState.shared.plannerActive = false
         AppState.shared.todoActive = false
         AppState.shared.calendarHoverActive = false
         AppState.shared.calendarConnectionActive = false
@@ -49,7 +48,6 @@ final class UpdateControllerTests: XCTestCase {
         AppState.shared.agentPhase = .idle
         AppState.shared.translationActive = false
         AppState.shared.screenshotActive = false
-        AppState.shared.plannerActive = false
         AppState.shared.todoActive = false
         AppState.shared.calendarHoverActive = false
         AppState.shared.calendarConnectionActive = false
@@ -370,24 +368,6 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertFalse(controller.updaterShouldRelaunchApplication(controller.updater))
     }
 
-    func test_plannerDefersUpdateAndIdleStillRequiresExplicitRestart() {
-        var installs = 0
-        let controller = UpdateController(appState: .shared, updatesEnabled: false, installAction: { installs += 1 })
-        controller.handleDiscovered(version: "2.2", build: "2200")
-        AppState.shared.updateAvailable?.startDownload()
-        AppState.shared.plannerActive = true
-        controller.applyDriverStage(.readyToInstall)
-        AppState.shared.updateAvailable?.install()
-        XCTAssertEqual(installs, 0)
-        XCTAssertFalse(controller.updaterShouldRelaunchApplication(controller.updater))
-        XCTAssertTrue(AppState.shared.updateAvailable?.restartDeferralReason?.contains("Planner") == true)
-        AppState.shared.plannerActive = false
-        AppState.shared.todoActive = false
-        XCTAssertEqual(installs, 0)
-        AppState.shared.updateAvailable?.install()
-        XCTAssertEqual(installs, 1)
-    }
-
     func test_calendarSignInDefersRestartAfterSettingsCloses() {
         var installs = 0
         let controller = UpdateController(appState: .shared, updatesEnabled: false, installAction: { installs += 1 })
@@ -415,7 +395,7 @@ final class UpdateControllerTests: XCTestCase {
         AppState.shared.updateAvailable?.install()
         XCTAssertEqual(installs, 0)
         XCTAssertFalse(controller.updaterShouldRelaunchApplication(controller.updater))
-        XCTAssertTrue(AppState.shared.updateAvailable?.restartDeferralReason?.contains("To-do") == true)
+        XCTAssertTrue(AppState.shared.updateAvailable?.restartDeferralReason?.contains("To Do") == true)
         AppState.shared.todoActive = false
         XCTAssertEqual(installs, 0)
         AppState.shared.updateAvailable?.install()

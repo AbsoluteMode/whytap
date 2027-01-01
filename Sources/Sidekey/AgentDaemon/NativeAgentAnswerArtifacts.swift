@@ -89,7 +89,7 @@ enum NativeAgentAnswerArtifacts {
             }
             guard ["", "text", "plaintext", "path"].contains(language) else { continue }
             if let item = path(body) { candidates.append((fence, item)) }
-            else if let url = webURL(body) { candidates.append((fence, link(url))) }
+            else if let url = answerURL(body) { candidates.append((fence, link(url))) }
         }
         // A code span is either a single returned value or code, never a set
         // of links found inside a shell command. Handle it before detection.
@@ -97,7 +97,7 @@ enum NativeAgentAnswerArtifacts {
             guard !overlaps(span.range, excluded) else { continue }
             excluded.append(span.range)
             let value = ns.substring(with: span.range(at: 2))
-            if let url = webURL(value) { candidates.append((span.range, link(url))) }
+            if let url = answerURL(value) { candidates.append((span.range, link(url))) }
             else if let item = path(value) { candidates.append((span.range, item)) }
         }
         for opening in matches(#"\[([^\]\r\n]{1,120})\]\("#) {
@@ -132,9 +132,18 @@ enum NativeAgentAnswerArtifacts {
             target = target.trimmingCharacters(in: .whitespaces)
             if target.hasPrefix("<"), target.hasSuffix(">") { target = String(target.dropFirst().dropLast()) }
             target = target.replacingOccurrences(of: "\\(", with: "(").replacingOccurrences(of: "\\)", with: ")")
-            if let url = webURL(target) {
+            if let url = answerURL(target) {
                 candidates.append((range, link(url, label: ns.substring(with: opening.range(at: 1)))))
             } else if let item = path(target, decodePercent: true) { candidates.append((range, item)) }
+        }
+        // NSDataDetector does not reliably recognise custom schemes. Require
+        // boundaries on both sides so a nested URL or a suffix cannot qualify.
+        for match in matches(#"(?:^|[\s(<«“\["|])(whytap://meeting/[a-f0-9]{32})(?=$|[\s)>»”\]"|]|[.,!;:](?:\s|$))"#) {
+            let range = match.range(at: 1)
+            guard !overlaps(range, excluded + occupied),
+                  let url = WhytapLink.meetingURL(ns.substring(with: range)) else { continue }
+            candidates.append((range, link(url)))
+            occupied.append(range)
         }
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             // Markdown cells can touch their pipe delimiters. Mask the raw
@@ -196,6 +205,29 @@ enum NativeAgentAnswerArtifacts {
         return command
     }
 
+    /// A local note is a result, not a web citation. Some models put it in
+    /// sources even when asked to return copyable text. Keep the same total
+    /// card count and leave malformed entries to normal field validation.
+    static func movingMeetingSourcesToActions(_ input: [String: Any]) -> [String: Any] {
+        guard let sources = input["sources"] as? [[String: Any]], !sources.isEmpty,
+              var actions = input["actions"] as? [[String: Any]], sources.count + actions.count <= 20 else { return input }
+        let remaining = sources.filter { source in
+            guard source.count == 2, let raw = source["url"] as? String, WhytapLink.meetingURL(raw) != nil,
+                  let title = source["title"] as? String, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+            actions.append(["type": "copy", "text": raw, "description": title])
+            return false
+        }
+        guard remaining.count != sources.count else { return input }
+        var result = input
+        result["sources"] = remaining
+        result["actions"] = actions
+        return result
+    }
+
+    private static func answerURL(_ text: String) -> URL? {
+        WhytapLink.meetingURL(text) ?? webURL(text)
+    }
+
     private static func webURL(_ text: String) -> URL? {
         guard !text.contains(where: { $0.isWhitespace }),
               let url = URL(string: text), let scheme = url.scheme?.lowercased(),
@@ -213,7 +245,8 @@ enum NativeAgentAnswerArtifacts {
 
     private static func link(_ url: URL, label: String? = nil) -> ActionItem {
         let label = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let description = label.isEmpty ? (url.host ?? url.absoluteString) : label
+        let fallback = url.scheme == WhytapLink.scheme ? "Meeting notes" : (url.host ?? url.absoluteString)
+        let description = label.isEmpty ? fallback : label
         return .link(url: url, description: String(description.prefix(UsefulLink.maxDescriptionLength)), provider: nil)
     }
 }

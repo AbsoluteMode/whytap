@@ -29,7 +29,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
     confirmed_at: 2026-12-23
-related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md, 2026-12-27-personal-connectors.md]
+related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md, 2026-12-27-personal-connectors.md, 2026-12-29-agent-bypass-review.md, 2026-12-30-agent-connector-continuity.md]
 ---
 
 # Let coding clients prepare connectors for Whytap Agent
@@ -56,9 +56,20 @@ Whytap evaluates each new tool list under the current access mode.
 
 Compatible Telegram servers also offer **Ask before sending**. Chat lookup,
 search, reading and `download_media` run without prompting in this mode.
-Each `send_message` or `send_file` requires one decision on the recipient
-and text or file, even in Bypass mode. Turning off **Allow file edits and
-commands** limits enabled connectors to reads.
+By default, `send_message` and `send_file` require one decision on the
+recipient and payload. [Bypass](2026-12-29-agent-bypass-review.md) skips
+this step. Turning off **Allow file edits and commands** limits enabled
+connectors to reads.
+
+For a spoken name, use the same connector’s available list_chats read.
+Compare the full name after folding case, Cyrillic yo, spaces and dashes.
+A unique match supplies the actual title and chat ID for review. Pin that
+ID to the reviewed send. Keep previews out of the model context. Missing,
+ambiguous or truncated results stop before delivery. Explicit IDs and
+handles already identify the destination. A connector without chat lookup
+keeps its ordinary send contract.
+
+The [connector continuity decision](2026-12-30-agent-connector-continuity.md) supersedes the following limits on tools and follow-ups.
 
 Whytap Agent uses its selected provider directly. It plans independent reads
 before receiving any connector content. After one connector returns content,

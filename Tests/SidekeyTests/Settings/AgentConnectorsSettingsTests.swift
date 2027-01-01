@@ -13,7 +13,7 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertTrue(copier.copied)
         for word in ["whytap_connectors_list", "whytap_connector_propose",
                      "app propose-connector -", "secretEnv", "secretHeaders", "readOnlyHint",
-                     "Never put secrets", "Settings → Features → Agent → Connectors",
+                     "Never put secrets", "Settings → Integrations → Connectors",
                      "send_message", "send_file", "download_media", "Ask before sending"] {
             XCTAssertTrue(pasted.contains(word), word)
         }
@@ -27,7 +27,12 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         let messaging = SourceRow.accessOptions(supportsSending: true)
         XCTAssertEqual(messaging.map(\.value), [.off, .readOnly, .askBeforeSending])
         XCTAssertEqual(messaging.map(\.label), ["Off", "Read only", "Ask before sending"])
-        XCTAssertTrue(SourceRow.sendingNote.contains("even in Bypass mode"))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: false).contains("approve each"))
+        let direct = SourceRow.accessOptions(supportsSending: true, bypassMode: true)
+        XCTAssertEqual(direct.map(\.value), messaging.map(\.value))
+        XCTAssertEqual(direct.map(\.label), ["Off", "Read only", "Read and send"])
+        XCTAssertEqual(SourceRow.accessOptions(supportsSending: false, bypassMode: true).map(\.value), simple.map(\.value))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: true).contains("without confirmation"))
     }
 
     func testWorkspaceShowsCheckAgainOnlyBeforeFirstSuccessfulDiscovery() throws {
@@ -132,6 +137,8 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
         for dark in [false, true] {
             try render(AgentSourcesSection(controller: restored), name: "connected", width: 420, dark: dark)
+            try render(AgentSourcesSection(controller: restored, bypassMode: true), name: "bypass", width: 420, dark: dark)
+            XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
             try render(AgentSourcesSection(controller: restored, allowActions: false),
                        name: "disabled-actions", width: 420, dark: dark)
             try render(MacCard {
@@ -189,10 +196,6 @@ final class AgentConnectorsSettingsTests: XCTestCase {
                 }
                 try render(sheet, name: "sheet-" + name, width: 600, dark: dark)
             }
-            let slackDetails = ConnectorServiceLogin(service: .slack, pending: .constant(nil), details: true) { _, _ in
-                XCTFail("Preview must not authorize Slack")
-            } close: {}
-            try render(slackDetails, name: "slack-details", width: 560, dark: dark)
             try render(ConnectorServicePicker { _ in XCTFail("Selecting a service requires a click") },
                        name: "services", width: 560, dark: dark)
             try render(ConnectorServicePicker(connecting: .gmail) { _ in XCTFail("Busy") }.disabled(true),
@@ -216,6 +219,8 @@ final class AgentConnectorsSettingsTests: XCTestCase {
     func testSlackManifestMatchesTheUserOnlyOAuthRequest() throws {
         let value = try JSONSerialization.jsonObject(with: Data(ConnectorServiceLogin.slackManifest.utf8))
         let manifest = try XCTUnwrap(value as? [String: Any])
+        let display = try XCTUnwrap(manifest["display_information"] as? [String: String])
+        XCTAssertTrue(display["long_description"]?.contains("unless Bypass mode is on") == true)
         let oauth = try XCTUnwrap(manifest["oauth_config"] as? [String: Any])
         XCTAssertEqual(oauth["redirect_urls"] as? [String], [ConnectorOAuth.slackRedirectURI])
         XCTAssertEqual(oauth["pkce_enabled"] as? Bool, true)

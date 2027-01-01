@@ -2,7 +2,10 @@ import Foundation
 
 /// These are terminal outcomes. Missing evidence is neither a success nor
 /// proof that it is safe to run the operation again.
-enum AgentActionIssue: String {
+enum AgentActionIssue: String, Error {
+    case chatMissing = "telegram_chat_missing"
+    case chatAmbiguous = "telegram_chat_ambiguous"
+    case chatUnavailable = "telegram_chat_unavailable"
     case deliveryUnconfirmed = "delivery_unconfirmed"
     case connectorError = "telegram_connector_error"
     case actionUnconfirmed = "action_unconfirmed"
@@ -10,8 +13,11 @@ enum AgentActionIssue: String {
 
     var title: String {
         switch self {
+        case .chatMissing: return "Telegram chat not found"
+        case .chatAmbiguous: return "Which Telegram chat?"
+        case .chatUnavailable: return "Couldn’t check the Telegram chat"
         case .deliveryUnconfirmed: return "Delivery unconfirmed"
-        case .connectorError: return "Telegram connector error"
+        case .connectorError: return "Telegram couldn’t confirm delivery"
         case .actionUnconfirmed: return "Action unconfirmed"
         case .actionFailed: return "Action failed"
         }
@@ -20,8 +26,11 @@ enum AgentActionIssue: String {
     var event: AgentSSEEvent {
         let message: String
         switch self {
+        case .chatMissing: message = "Nothing sent. Use the full chat name or @username."
+        case .chatAmbiguous: message = "Nothing sent. Use the @username or chat ID."
+        case .chatUnavailable: message = "Nothing sent. Check the Telegram connection and try again."
         case .deliveryUnconfirmed: message = "The message or file may have been sent. Check Telegram before sending again."
-        case .connectorError: message = "The connector reported an error. Check Telegram before sending again."
+        case .connectorError: message = "Check the chat before sending again."
         case .actionUnconfirmed: message = AgentActionReceipt.unconfirmedMessage
         case .actionFailed: message = "A tool failed. Check the result before trying again."
         }
@@ -59,9 +68,19 @@ final class AgentActionReceipt {
     var confirmed: Bool { succeeded && !failed && pending.isEmpty }
     var issue: AgentActionIssue { failed ? .actionFailed : .actionUnconfirmed }
 
-    func record(success: Bool, action: Bool) {
+    /// A click that was cancelled before it happened is an open step, not a
+    /// failure: the next successful action closes it. An effect that could
+    /// not be verified still fails the whole request.
+    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    private static let openStep = "whytap:open-step"
+
+    func record(success: Bool, action: Bool, skipped: Bool = false) {
+        if skipped { pending[Self.openStep] = true; return }
         if !success { failed = true }
-        if action && success { succeeded = true }
+        if action && success {
+            succeeded = true
+            pending[Self.openStep] = nil
+        }
     }
 
     private func start(_ id: String, action: Bool) {

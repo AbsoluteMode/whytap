@@ -7,7 +7,18 @@ struct NotifySourceStatus: Identifiable, Equatable {
     var message: String
 }
 
+/// A source can be removed or replaced while a delivery waits for the archive.
+/// Natural exits keep their final line, even if the next poll has started.
+final class NotifySourceLifetime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func cancel() { lock.withLock { cancelled = true } }
+}
+
 enum NotifyRegistry {
+    static let maxManifestBytes = 65_536
     static func read(_ directory: URL) throws -> ([NotifyScript], [String]) {
         let files = try FileManager.default.contentsOfDirectory(at: directory,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey], options: [.skipsHiddenFiles])
@@ -19,7 +30,7 @@ enum NotifyRegistry {
             do {
                 let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                 guard values.isRegularFile == true, values.isSymbolicLink != true,
-                      (values.fileSize ?? 0) <= 65536 else { throw NotifyError.invalidConfiguration }
+                      (values.fileSize ?? 0) <= maxManifestBytes else { throw NotifyError.invalidConfiguration }
                 let script = try JSONDecoder().decode(NotifyScript.self, from: Data(contentsOf: url))
                 try script.validate()
                 guard script.id == url.deletingPathExtension().lastPathComponent, ids.insert(script.id).inserted else {
@@ -44,9 +55,16 @@ final class NotifyScriptSupervisor: ObservableObject {
     private var running = false
     private var generation = 0
     private var polling: Task<Void, Never>?
-    private var processes: [String: NotifyProcess] = [:]
-    private var tokens: [String: UUID] = [:]
-    private var decoders: [String: NotifyLineDecoder] = [:]
+    private var registryRevision = 0
+    private var registryReady = false
+    private struct Worker {
+        let process: NotifyProcess
+        let token: UUID
+        var decoder = NotifyLineDecoder()
+        var stopping = false
+    }
+    private var workers: [String: Worker] = [:]
+    private var lifetimes: [String: NotifySourceLifetime] = [:]
     private var retries: [String: Task<Void, Never>] = [:]
     private var failures: [String: Int] = [:]
     private var rate: [String: (Date, Int)] = [:]
@@ -65,10 +83,10 @@ final class NotifyScriptSupervisor: ObservableObject {
         let workspace = NSWorkspace.shared.notificationCenter
         sleepObservers = [
             workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.suspendWorkers() }
+                MainActor.assumeIsolated { self?.suspendWorkers() }
             },
             workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.resumeWorkers() }
+                MainActor.assumeIsolated { self?.resumeWorkers() }
             }
         ]
         resumeWorkers()
@@ -79,21 +97,18 @@ final class NotifyScriptSupervisor: ObservableObject {
         suspendWorkers()
         sleepObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }; sleepObservers.removeAll()
     }
-    private func suspendWorkers() {
+    func suspendWorkers() {
         generation += 1; polling?.cancel(); polling = nil
-        retries.values.forEach { $0.cancel() }; retries.removeAll()
-        tokens.removeAll(); decoders.removeAll(); rate.removeAll()
-        let children = Array(processes.values); processes.removeAll()
-        children.forEach { $0.stop() }
-        children.forEach { $0.waitUntilStopped() }
+        registryReady = false
         hub.setSuspended(true)
+        for source in sources { stopSource(source.id) }
     }
-    private func resumeWorkers() {
-        guard running else { return }
+    func resumeWorkers() {
+        guard running, polling == nil else { return }
         generation += 1; let run = generation
-        polling?.cancel(); hub.setSuspended(false)
+        hub.setSuspended(false)
         polling = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.generation == run else { return }
             do {
                 for folder in [directory, directory.appendingPathComponent("sources"), directory.appendingPathComponent("logos")] {
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -106,8 +121,12 @@ final class NotifyScriptSupervisor: ObservableObject {
             } catch { self.error = "Couldn’t write the source setup guide." }
             while !Task.isCancelled && self.running && self.generation == run {
                 let sourceDirectory = directory.appendingPathComponent("sources")
+                let revision = self.registryRevision
                 let snapshot = await Task.detached(priority: .utility) { Result { try NotifyRegistry.read(sourceDirectory) } }.value
                 guard !Task.isCancelled, self.generation == run else { return }
+                // A switch or removal may have overtaken the background scan.
+                guard revision == self.registryRevision else { continue }
+                self.registryReady = true
                 switch snapshot {
                 case .success(let (scripts, invalid)):
                     self.publishError(invalid.isEmpty ? nil : "Invalid source configuration: " + invalid.joined(separator: ", "))
@@ -129,27 +148,36 @@ final class NotifyScriptSupervisor: ObservableObject {
             sources.first(where: { $0.script == script }) ?? NotifySourceStatus(id: script.id, script: script, message: script.enabled ? "Starting…" : "Off")
         }
         if next != sources { sources = next }
-        for script in scripts where script.enabled && processes[script.id] == nil && retries[script.id] == nil { launch(script) }
+        for script in scripts { launchIfNeeded(script) }
     }
     private func publishError(_ next: String?) {
         if error != next { error = next }
     }
     private func stopSource(_ id: String) {
-        tokens[id] = nil; decoders[id] = nil; retries.removeValue(forKey: id)?.cancel()
-        if let process = processes.removeValue(forKey: id) { process.stop(); process.waitUntilStopped() }
+        retries.removeValue(forKey: id)?.cancel()
+        lifetimes.removeValue(forKey: id)?.cancel()
+        // Hold this slot through reaping and stdout drain. Only the matching
+        // exit can start a replacement, using the latest enabled manifest.
+        workers[id]?.stopping = true
+        workers[id]?.process.stop()
+        hub.removePresentations(source: id)
         failures[id] = nil; rate[id] = nil
     }
-    private func launch(_ script: NotifyScript) {
-        let token = UUID(); tokens[script.id] = token; decoders[script.id] = NotifyLineDecoder()
+    private func launchIfNeeded(_ script: NotifyScript) {
+        guard running, registryReady, script.enabled, workers[script.id] == nil,
+              retries[script.id] == nil else { return }
+        let token = UUID()
         do {
             let environment = Self.environment(inherited: ProcessInfo.processInfo.environment,
                                                source: script.id, directory: directory)
-            processes[script.id] = try NotifyProcess(command: script.command, environment: environment,
+            let process = try NotifyProcess(command: script.command, environment: environment,
                 onData: { [weak self] data in
                     DispatchQueue.main.sync { self?.consume(data, script: script, token: token) }
                 }, onExit: { [weak self] status in
                     DispatchQueue.main.async { self?.exited(script, status: status, token: token) }
                 })
+            workers[script.id] = Worker(process: process, token: token)
+            if lifetimes[script.id] == nil { lifetimes[script.id] = NotifySourceLifetime() }
             status(script.id, "Running")
         } catch { status(script.id, "Couldn’t start. Check the executable and its permissions."); retry(script, failed: true) }
     }
@@ -165,8 +193,9 @@ final class NotifyScriptSupervisor: ObservableObject {
         return values
     }
     private func consume(_ data: Data, script: NotifyScript, token: UUID) {
-        guard running, tokens[script.id] == token else { return }
-        let output = decoders[script.id]?.append(data) ?? []
+        guard running, workers[script.id]?.token == token, workers[script.id]?.stopping == false,
+              let lifetime = lifetimes[script.id] else { return }
+        let output = workers[script.id]?.decoder.append(data) ?? []
         for result in output {
             do {
                 let payload = try result.get()
@@ -177,15 +206,22 @@ final class NotifyScriptSupervisor: ObservableObject {
                 rate[script.id] = (sample.0, sample.1 + 1)
                 let event = try LocalNotificationEvent.make(payload, script: script)
                 failures[script.id] = 0
-                Task { await hub.receive(event) }
+                Task { await hub.receive(event, lifetime: lifetime) }
             } catch { status(script.id, "Invalid notification output. Expected one JSON object per line.") }
         }
     }
     private func exited(_ script: NotifyScript, status exitStatus: Int32, token: UUID) {
-        guard running, tokens[script.id] == token else { return }
+        guard let worker = workers[script.id], worker.token == token else { return }
+        if worker.stopping {
+            workers[script.id] = nil
+            if let latest = sources.first(where: { $0.id == script.id }) {
+                launchIfNeeded(latest.script)
+            }
+            return
+        }
         // A final unterminated JSON object is accepted too.
         consume(Data([10]), script: script, token: token)
-        processes[script.id] = nil
+        workers[script.id] = nil
         status(script.id, exitStatus == 0 ? "Waiting" : "Script exited; retrying")
         retry(script, failed: exitStatus != 0)
     }
@@ -196,8 +232,8 @@ final class NotifyScriptSupervisor: ObservableObject {
         retries[script.id]?.cancel()
         retries[script.id] = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) } catch { return }
-            guard let self, self.running, self.sources.contains(where: { $0.script == script && $0.script.enabled }) else { return }
-            self.retries[script.id] = nil; self.launch(script)
+            guard !Task.isCancelled, let self, self.sources.contains(where: { $0.script == script }) else { return }
+            self.retries[script.id] = nil; self.launchIfNeeded(script)
         }
     }
     private func status(_ id: String, _ message: String) {
@@ -212,13 +248,16 @@ final class NotifyScriptSupervisor: ObservableObject {
         do {
             let url = directory.appendingPathComponent("sources/\(script.id).json")
             try JSONEncoder().encode(script).write(to: url, options: .atomic)
+            registryRevision += 1
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             reconcile(sources.map { $0.id == script.id ? script : $0.script })
         } catch { self.error = "Couldn’t save the source setting." }
     }
     func remove(id: String) {
+        guard sources.contains(where: { $0.id == id }) else { return }
         do {
             try FileManager.default.removeItem(at: directory.appendingPathComponent("sources/\(id).json"))
+            registryRevision += 1
             stopSource(id); sources.removeAll { $0.id == id }
         } catch { self.error = "Couldn’t remove the source." }
     }

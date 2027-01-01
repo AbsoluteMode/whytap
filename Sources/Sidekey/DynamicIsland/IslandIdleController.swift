@@ -78,6 +78,7 @@ final class IslandIdleController: ObservableObject {
     /// different source (the panel's mouse routing) and is an independent
     /// OR-input into the effective hold.
     private var isHovered = false
+    private var drawerExpanded = false
 
     init(
         now: @escaping () -> Date = Date.init,
@@ -103,7 +104,10 @@ final class IslandIdleController: ObservableObject {
     /// by design (invariant #2).
     func registerActivity() {
         lastActivity = now()
-        reschedule()
+        // An active island either has a tick already or is held. The
+        // scheduled tick reads the latest deadline when it fires. Only a
+        // hidden island needs an immediate wake and a new timer.
+        if visibility != .active { reschedule() }
     }
 
     /// Update the AppState-blocker disjunction (spec §3, wired via Combine in
@@ -137,9 +141,15 @@ final class IslandIdleController: ObservableObject {
         applyBusyInput()
     }
 
-    /// Effective hold: the island stays `.active` while ANY blocker or a hover
-    /// is up.
-    private var effectiveBusy: Bool { isBusy || isHovered }
+    /// History stays mounted after the shortcut's brief expansion flag clears.
+    /// Fading it then would leave an invisible drawer handling keyboard input.
+    func setDrawerExpanded(_ expanded: Bool) {
+        guard drawerExpanded != expanded else { return }
+        drawerExpanded = expanded
+        applyBusyInput()
+    }
+
+    private var effectiveBusy: Bool { isBusy || isHovered || drawerExpanded }
 
     /// Shared handling for a busy/hover input change. When the *effective* hold
     /// falls to `false`, reset the idle window to `now` so post-recording /

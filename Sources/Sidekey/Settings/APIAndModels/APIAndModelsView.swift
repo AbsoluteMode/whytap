@@ -23,32 +23,23 @@ struct APIAndModelsView: View {
     private let onDeviceModel: OnDeviceSpeechModelController
     @State private var activeSheet: ActiveSheet?
     @State private var highlighted: Set<AIFeature> = []
-    @State private var expandedGroup: String?
-    /// The per-feature model menus under the shared Speech and LLM rows.
-    @State private var showAdvanced: Bool
     /// A shared pick waiting for the answer about custom per-feature models.
     @State private var pendingShared: PendingShared?
     @State private var section: APIAndModelsSection
     @StateObject private var usage: AIUsageCostsViewModel
-    @FocusState private var focusedGroup: String?
-    @FocusState private var focusedSection: APIAndModelsSection?
     /// Bumped by "Show": the scroll reader then finds the features with no model.
     @State private var showUnsetTick = 0
+    @FocusState private var focusedBanner: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(viewModel: APIAndModelsViewModel, focusedFeature: Binding<AIFeature?>,
-         initiallyExpandedGroup: String? = nil, initialSection: APIAndModelsSection = .models,
+         initialSection: APIAndModelsSection = .models,
          usageStore: AIUsageStore? = nil, usageModel: AIUsageCostsViewModel? = nil,
          initialKeyResult: Bool? = nil, onDeviceModel: OnDeviceSpeechModelController = .shared) {
         self.viewModel = viewModel
         self.onDeviceModel = onDeviceModel
         self._keyNotice = State(initialValue: initialKeyResult.map { KeyNotice(accepted: $0) })
         self._focusedFeature = focusedFeature
-        self._expandedGroup = State(initialValue: initiallyExpandedGroup)
-        // A link to one feature's settings, or features that disagree
-        // (Mixed), open the per-feature list.
-        self._showAdvanced = State(initialValue: initiallyExpandedGroup != nil
-                                   || viewModel.sharedRows.contains(where: \.isMixed))
         self._section = State(initialValue: initialSection)
         self._usage = StateObject(wrappedValue: usageModel ?? AIUsageCostsViewModel(store: usageStore ?? .shared))
     }
@@ -81,8 +72,13 @@ struct APIAndModelsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text("Models & keys")
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .foregroundStyle(MacSettingsTheme.text).accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
             sectionTabs
-            Rectangle().fill(MacSettingsTheme.sep).frame(height: 0.5)
+                .padding(.bottom, 16)
             ScrollViewReader { scroller in
                 Group {
                     switch section {
@@ -97,7 +93,7 @@ struct APIAndModelsView: View {
                                     modelsBlock
                                 }
                             }
-                            .padding(18)
+                            .padding(.vertical, 5)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     case .costs:
@@ -121,9 +117,8 @@ struct APIAndModelsView: View {
             }
             }
         }
-        .background(MacSettingsTheme.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(MacSettingsTheme.sepStrong, lineWidth: 0.5) }
+        .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .top)
         .overlay(alignment: .bottom) {
             if let keyNotice {
                 ProviderKeySaveNotice(accepted: keyNotice.accepted, failureText: keyNotice.failureText).padding(.bottom, 16)
@@ -160,32 +155,12 @@ struct APIAndModelsView: View {
     }
 
     private var sectionTabs: some View {
-        HStack(spacing: 22) {
-            ForEach(APIAndModelsSection.allCases, id: \.self) { item in
-                Button { selectSection(item) } label: {
-                    Text(item.rawValue)
-                        .font(.system(size: 12.5, weight: section == item ? .medium : .regular))
-                        .foregroundStyle(section == item ? MacSettingsTheme.text : MacSettingsTheme.text2)
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            if section == item { Rectangle().fill(MacSettingsTheme.text).frame(height: 2) }
-                        }
-                }
-                .buttonStyle(.plain)
-                .focused($focusedSection, equals: item)
-                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(focusedSection == item ? MacSettingsTheme.accent : .clear, lineWidth: 1.5) }
-                .accessibilityValue(section == item ? "Selected" : "")
-                .onMoveCommand { direction in
-                    let items = APIAndModelsSection.allCases
-                    guard direction == .left || direction == .right,
-                          let index = items.firstIndex(of: item) else { return }
-                    if direction == .right { selectSection(items[(index + 1) % items.count]) }
-                    if direction == .left { selectSection(items[(index + items.count - 1) % items.count]) }
-                    focusedSection = section
-                }
-            }
-            Spacer(minLength: 0)
-        }.padding(.horizontal, 18)
+        let sections: [APIAndModelsSection] = [.models, .keys, .costs, .hints]
+        return MacSegmented(items: sections.map { .init(value: $0, label: $0.rawValue) },
+                            selection: Binding(get: { section }, set: { selectSection($0) }))
+            .frame(width: 405)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Models and keys section")
     }
 
     private func selectSection(_ next: APIAndModelsSection) {
@@ -236,7 +211,7 @@ struct APIAndModelsView: View {
     private var modelsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                MacGroupTitle(title: "Models")
+                MacGroupTitle(title: "What each feature uses")
                 if let banner = viewModel.unsetBanner {
                     unsetNote(banner)
                 }
@@ -254,11 +229,6 @@ struct APIAndModelsView: View {
                     }
                     .id("shared.\(row.kind.rawValue)")
                 }
-                AgentModelsCard(model: viewModel.agentModel,
-                                  expanded: Binding(get: { expandedGroup == AgentModelsCard.groupID },
-                                                    set: { expandedGroup = $0 ? AgentModelsCard.groupID : nil }),
-                                  focused: $focusedGroup, models: viewModel, onAddKey: showKeySetup)
-                    .id(AgentModelsCard.groupID)
                 ForEach(viewModel.groups.filter { $0.audioTranslate != nil }) { group in
                     MacCard(needsSetup: group.needsSetup) {
                         groupRow(group)
@@ -266,29 +236,34 @@ struct APIAndModelsView: View {
                     .id(group.id)
                 }
             }
-            advancedToggle
-            if showAdvanced {
-                VStack(spacing: 10) {
-                    ForEach(viewModel.groups.filter { $0.audioTranslate == nil }) { group in
-                        MacCard(needsSetup: group.needsSetup) {
-                            groupRow(group)
-                        }
-                        .id(group.id)
+            MacGroupTitle(title: "Advanced · models and settings per feature")
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 18)
+            VStack(spacing: 10) {
+                ForEach(viewModel.advancedGroups) { group in
+                    MacCard(needsSetup: group.needsSetup) {
+                        groupRow(group)
                     }
+                    .id(group.id)
                 }
             }
         }
-        .confirmationDialog(
-            pendingShared.map { Self.replaceQuestion($0) } ?? "",
-            isPresented: Binding(get: { pendingShared != nil }, set: { if !$0 { pendingShared = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingShared
-        ) { pending in
-            Button("Keep custom models") { applyShared(pending, replaceCustom: false) }
-            Button("Replace them too") { applyShared(pending, replaceCustom: true) }
-            Button("Cancel", role: .cancel) { pendingShared = nil }
-        } message: { pending in
-            Text(pending.custom.map(\.title).joined(separator: ", "))
+        .sheet(item: $pendingShared) { pending in
+            ConfirmationDialog(title: Self.replaceQuestion(pending),
+                               message: pending.custom.map(\.title).joined(separator: ", "), symbol: "slider.horizontal.3") {
+                EmptyView()
+            } actions: {
+                ConfirmationActionButton(title: "Keep custom models", stretch: true) {
+                    pendingShared = nil
+                    applyShared(pending, replaceCustom: false)
+                }
+                ConfirmationActionButton(title: "Replace them too", stretch: true) {
+                    pendingShared = nil
+                    applyShared(pending, replaceCustom: true)
+                }
+                ConfirmationActionButton(title: "Cancel", stretch: true) { pendingShared = nil }
+                    .keyboardShortcut(.cancelAction)
+            }.padding(16)
         }
     }
 
@@ -307,7 +282,10 @@ struct APIAndModelsView: View {
     /// live under Advanced; the row counts them and asks before replacing.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     private func sharedRow(_ row: SharedModelRow) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let automaticRouter = row.kind == .llm && row.choice?.account == .openRouter
+            ? viewModel.llmRows.first(where: { viewModel.currentRoute(for: $0.feature) == row.choice })?.feature
+            : nil
+        return VStack(alignment: .leading, spacing: 0) {
             GeometryReader { geometry in
                 let menuWidth = max(120, geometry.size.width - 28 - 116 - 12)
                 HStack(spacing: 12) {
@@ -330,7 +308,16 @@ struct APIAndModelsView: View {
                 .frame(height: geometry.size.height)
             }
             .frame(height: 54)
+            if row.kind == .llm, let route = row.choice {
+                LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
+                            allowsPriority: route.account != .openRouter || automaticRouter != nil)
+                    .disabled(row.isChecking)
+            }
             sharedStatus(row)
+        }
+        // The options themselves may be empty until discovery completes.
+        .task(id: automaticRouter == nil ? nil : row.choice?.model) {
+            if let automaticRouter { await viewModel.loadProviders(for: automaticRouter) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.kind.title)
@@ -379,8 +366,9 @@ struct APIAndModelsView: View {
     }
 
     private func pickShared(_ row: SharedModelRow, account: ProviderAccount, model: String) {
-        let pending = PendingShared(kind: row.kind, account: account, model: model, custom: row.custom)
-        if row.custom.isEmpty {
+        let custom = viewModel.customModels(in: row, replacingWith: FeatureRoute(account: account, model: model))
+        let pending = PendingShared(kind: row.kind, account: account, model: model, custom: custom)
+        if custom.isEmpty {
             applyShared(pending, replaceCustom: false)
         } else {
             pendingShared = pending
@@ -393,45 +381,33 @@ struct APIAndModelsView: View {
                                             kind: pending.kind, replaceCustom: replaceCustom) }
     }
 
-    private var advancedToggle: some View {
-        Button {
-            showAdvanced.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: showAdvanced ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .frame(width: 12)
-                    .accessibilityHidden(true)
-                Text("Advanced")
-                    .font(.system(size: 12, weight: .medium))
-                Text("· a model per feature")
-                    .font(.system(size: 12))
-                    .foregroundStyle(MacSettingsTheme.text3)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(MacSettingsTheme.text2)
-            .padding(.horizontal, 6)
-            .padding(.top, 16)
-            .padding(.bottom, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Advanced, a model per feature")
-        .accessibilityValue(showAdvanced ? "Expanded" : "Collapsed")
-    }
-
     /// A quiet count beside the title; Show lights up the rows it counts.
     private func unsetNote(_ text: String) -> some View {
         HStack(spacing: 4) {
             Text("\(text) ·").foregroundStyle(MacSettingsTheme.text3)
-            Button("Show") { showUnsetTick += 1 }
-                .buttonStyle(.plain)
-                .foregroundStyle(MacSettingsTheme.accent)
+            ModelLink(title: "Show") { showUnsetTick += 1 }
         }
         .font(.system(size: 11, weight: .medium))
         .padding(.horizontal, 6)
         .padding(.bottom, 7)
         .fixedSize()
+    }
+
+    private struct ModelLink: View {
+        let title: String
+        let action: () -> Void
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            Button(action: action) {
+                Text(title)
+                    .foregroundStyle(MacSettingsTheme.accent)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+            }
+            .buttonStyle(APIModelFeedbackStyle(cornerRadius: 4, focused: focused))
+            .focused($focused)
+        }
     }
 
     private func aliasBanner(_ group: AliasGroupAction) -> some View {
@@ -448,93 +424,70 @@ struct APIAndModelsView: View {
         Button(action: action) {
             MacBanner(tone: .warn, systemImage: systemImage, text: text)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(APIModelFeedbackStyle(focused: focusedBanner == text))
+        .focused($focusedBanner, equals: text)
     }
 
-    /// A stable, compact summary opens its settings in place. Transport modes
-    /// stay in routing policy rather than appearing beside every model.
-    // WHY: docs/DESIGN.md — Model disclosure, 2026-10-20.
+    /// Name a single route beside its picker. Paired routes share a heading
+    /// so each speech and text control has both a feature and a role.
+    // WHY: .project-docs/decisions/2026-12-30-visible-settings.md
     private func groupRow(_ group: FeatureGroup) -> some View {
         let paired = group.rows.count > 1
-        let expanded = expandedGroup == group.id
+        let agent = group.covers(.agent)
         return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expandedGroup = expanded ? nil : group.id
-            } label: {
-                HStack(spacing: 12) {
-                    Text(group.title)
-                        .font(.system(size: 13))
-                        .foregroundStyle(MacSettingsTheme.text)
-                        .frame(width: 116, alignment: .leading)
-                    HStack(spacing: 7) {
-                        ForEach(Array(group.summaryParts.enumerated()), id: \.offset) { index, part in
-                            if index > 0 {
-                                Text("·").accessibilityHidden(true)
-                            }
-                            Text(part)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-                    .font(.system(size: 12))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .frame(width: 12)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .contentShape(Rectangle())
+            if paired || agent {
+                Text(group.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .buttonStyle(.plain)
-            .focused($focusedGroup, equals: group.id)
-            .accessibilityLabel(group.title)
-            .accessibilityValue(disclosureValue(group, expanded: expanded))
-            .accessibilityHint(expanded ? "Hide model settings" : "Show model settings")
-            .help(Self.helpText(group))
-            .onKeyPress(.return) {
-                expandedGroup = expanded ? nil : group.id
-                return .handled
+            if agent {
+                AgentModelControls(model: viewModel.agentModel, models: viewModel,
+                                   onAddKey: showKeySetup, inAdvanced: true)
+            } else {
+                modelSettings(group, paired: paired)
             }
-
-            if expanded {
-                MacRowSeparator()
-                expandedSettings(group, paired: paired)
-            }
-
-            ForEach(group.rows) { row in
+            ForEach(group.rows.filter { $0.feature != .agent }) { row in
                 statusLines(for: row, prefix: paired ? row.fieldLabel : nil)
             }
             if let issue = group.audioTranslate?.issue {
                 subtitlesIssueLine(issue)
             }
         }
-        .onKeyPress(.escape) {
-            guard expanded else { return .ignored }
-            expandedGroup = nil
-            focusedGroup = group.id
-            return .handled
-        }
         .background(highlighted.contains(where: group.covers)
                     ? MacSettingsTheme.accent.opacity(0.16) : Color.clear)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: highlighted)
     }
 
-    private static func helpText(_ group: FeatureGroup) -> String {
-        if let slot = group.audioTranslate { return slot.label }
-        return group.rows.map(\.selectionLabel).joined(separator: "\n")
-    }
-
-    private func expandedSettings(_ group: FeatureGroup, paired: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func modelSettings(_ group: FeatureGroup, paired: Bool) -> some View {
+        let hasLLM = group.rows.contains { SharedModelKind.llm.features.contains($0.feature) }
+        return VStack(alignment: .leading, spacing: 8) {
             if let slot = group.audioTranslate {
                 fixedModelRow(slot)
             }
             ForEach(group.rows) { row in
-                pickers(for: row, paired: paired)
+                let isLLM = SharedModelKind.llm.features.contains(row.feature)
+                let shared = viewModel.sharedRow(.llm)
+                let route = viewModel.currentRoute(for: row.feature)
+                let busy = row.isChecking || (isLLM && shared?.isChecking == true)
+                pickers(for: row, paired: paired, hasLLM: hasLLM)
+                    .disabled(busy)
+                if isLLM {
+                    if let route {
+                        LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
+                                    feature: row.feature, usesSharedModel: route.account == shared?.choice?.account
+                                        && route.model == shared?.choice?.model)
+                            .disabled(busy)
+                    }
+                    if let choice = shared?.choice, choice != route {
+                        APIModelAction(title: "Use shared model and settings", style: .ghost, isEnabled: !busy) {
+                            Task { await viewModel.useSharedLLM(for: row.feature) }
+                        }
+                        .help("Use \(choice.model) and its shared settings for \(row.feature.title).")
+                    }
+                }
             }
             if group.title == "Drop Smart" {
                 Text("The text model keeps ready messages unchanged and edits only when corrections or structure are useful.")
@@ -547,11 +500,6 @@ struct APIAndModelsView: View {
         .padding(.vertical, 10)
     }
 
-    private func disclosureValue(_ group: FeatureGroup, expanded: Bool) -> String {
-        let setup = group.needsSetup ? ", Needs setup" : ""
-        return "\(expanded ? "Expanded" : "Collapsed"), \(group.summary)\(setup)"
-    }
-
     private static let providerSlotWidth: CGFloat = 132
 
     /// Subtitles' model row, laid out like every single-model row: the same
@@ -562,15 +510,13 @@ struct APIAndModelsView: View {
     // WHY: .project-docs/decisions/2026-11-28-subtitle-engine-choice.md
     private func fixedModelRow(_ slot: AudioTranslateSlot) -> some View {
         GeometryReader { geometry in
-            let modelWidth = max(90, geometry.size.width - 52 - 20 - Self.providerSlotWidth)
-            HStack(spacing: 10) {
-                Text("Engine")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .frame(width: 52, alignment: .leading)
+            let modelWidth = max(90, geometry.size.width - 116 - 12)
+            HStack(spacing: 12) {
+                Text("Subtitles")
+                    .font(.system(size: 13))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .frame(width: 116, alignment: .leading)
                 SubtitlesModelMenu(viewModel: viewModel, onAddKey: showKeySetup, width: modelWidth)
-                Color.clear.frame(width: Self.providerSlotWidth, height: 1)
-                    .accessibilityHidden(true)
             }
         }
         .frame(height: MacPopupMetrics.height)
@@ -584,9 +530,7 @@ struct APIAndModelsView: View {
     private func subtitlesIssueLine(_ issue: String) -> some View {
         HStack(spacing: 6) {
             Text("\(issue) ·")
-            Button("Open API keys", action: showKeySetup)
-                .buttonStyle(.plain)
-                .foregroundStyle(MacSettingsTheme.accent)
+            ModelLink(title: "Open API keys", action: showKeySetup)
         }
         .font(.system(size: 11.5))
         .foregroundStyle(MacSettingsTheme.orange)
@@ -595,15 +539,19 @@ struct APIAndModelsView: View {
         .padding(.bottom, 9)
     }
 
-    private func pickers(for row: FeatureRow, paired: Bool) -> some View {
+    private func pickers(for row: FeatureRow, paired: Bool, hasLLM: Bool) -> some View {
         GeometryReader { geometry in
+            let roleLabel = paired && hasLLM
+            let labelWidth: CGFloat = 116
+            let spacing: CGFloat = 12
+            let reserveProvider = row.provider != nil
             let providerWidth = Self.providerSlotWidth
-            let modelWidth = max(90, geometry.size.width - 52 - 20 - providerWidth)
-            HStack(spacing: 10) {
-                Text(paired ? row.fieldLabel : "Model")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .frame(width: 52, alignment: .leading)
+            let modelWidth = max(90, geometry.size.width - labelWidth - spacing - (reserveProvider ? providerWidth + spacing : 0))
+            HStack(spacing: spacing) {
+                Text(roleLabel ? row.fieldLabel : row.feature.title)
+                    .font(.system(size: roleLabel ? 12 : 13))
+                    .foregroundStyle(roleLabel ? MacSettingsTheme.text2 : MacSettingsTheme.text)
+                    .frame(width: labelWidth, alignment: .leading)
                 ModelMenu(
                     viewModel: viewModel,
                     feature: row.feature,
@@ -611,14 +559,9 @@ struct APIAndModelsView: View {
                     onAddKey: showKeySetup,
                     width: modelWidth
                 )
-                Group {
-                    if let choice = row.provider {
-                        ProviderMenu(viewModel: viewModel, feature: row.feature, choice: choice,
-                                     width: providerWidth)
-                    } else {
-                        Color.clear.frame(width: providerWidth, height: 1)
-                            .accessibilityHidden(true)
-                    }
+                if let choice = row.provider {
+                    ProviderMenu(viewModel: viewModel, feature: row.feature, choice: choice,
+                                 width: providerWidth, loadOnInteraction: true)
                 }
             }
         }
@@ -640,9 +583,7 @@ struct APIAndModelsView: View {
                         if row.isChecking { ProgressView().controlSize(.mini) }
                         Text(prefix.map { "\($0): \(status.text)" } ?? status.text)
                         if let action = status.action {
-                            Button(action.title, action: action.run)
-                                .buttonStyle(.plain)
-                                .foregroundStyle(MacSettingsTheme.accent)
+                            ModelLink(title: action.title, action: action.run)
                         }
                     }
                 }
@@ -726,14 +667,6 @@ struct APIAndModelsView: View {
         Task { @MainActor in
             await Task.yield()
             focusedFeature = nil
-            // Open the dedicated Agent model controls from a setup link.
-            if feature == .agent {
-                expandedGroup = AgentModelsCard.groupID
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    scroller.scrollTo(AgentModelsCard.groupID, anchor: .center)
-                }
-                return
-            }
             highlight([feature], scrollTo: feature, scroller: scroller, seconds: 1)
         }
     }
@@ -741,9 +674,8 @@ struct APIAndModelsView: View {
     /// Scrolls to `target` and tints the rows of `features` for a moment.
     private func highlight(_ features: Set<AIFeature>, scrollTo target: AIFeature,
                            scroller: ScrollViewProxy, seconds: Double = 2.5) {
-        guard let group = viewModel.groups.first(where: { $0.covers(target) }) else { return }
-        if group.audioTranslate == nil { showAdvanced = true }
-        expandedGroup = group.id
+        let groups = target == .agent ? viewModel.advancedGroups : viewModel.groups
+        guard let group = groups.first(where: { $0.covers(target) }) else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             scroller.scrollTo(group.id, anchor: .center)
         }
@@ -786,7 +718,7 @@ struct ProviderKindIcon: View {
 
     static func systemName(for kind: AIProviderKind) -> String {
         switch kind {
-        case .onDevice: return "laptopcomputer"
+        case .onDevice: return TranscriptionProviderBrand.whytapRingSymbol
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible: return "server.rack"
         }
     }

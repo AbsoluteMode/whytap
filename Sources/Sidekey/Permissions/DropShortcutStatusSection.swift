@@ -6,13 +6,28 @@ import SwiftUI
 struct DropShortcutStatusSection: View {
     @ObservedObject var viewModel: PermissionsSettingsViewModel
 
+    private var needsRestart: Bool {
+        viewModel.dropHotkeyStatus == .accessibilityRequired && viewModel.keyboardNeedsRestart
+    }
+
+    private var message: String {
+        if needsRestart { return "Keyboard control takes effect after you restart Whytap." }
+        if viewModel.settingsOnly && viewModel.dropHotkeyStatus == .inputMonitoringRequired {
+            return "Add Whytap under Input Monitoring in System Settings, then restart Whytap."
+        }
+        if viewModel.settingsOnly && viewModel.dropHotkeyStatus == .accessibilityRequired {
+            return "Follow the Keyboard control steps above to let Drop type in other apps."
+        }
+        return viewModel.dropHotkeyStatus.message
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MacGroupTitle(title: "Drop shortcut")
             MacCard {
                 MacRow(
-                    title: viewModel.dropHotkeyStatus.title,
-                    subtitle: viewModel.dropHotkeyStatus.message,
+                    title: needsRestart ? "Restart required" : viewModel.dropHotkeyStatus.title,
+                    subtitle: message,
                     leading: {
                         Image(systemName: viewModel.dropHotkeyStatus == .ready ? "checkmark.circle.fill" : "keyboard")
                             .foregroundStyle(viewModel.dropHotkeyStatus == .ready ? Color.green : Color.orange)
@@ -21,7 +36,7 @@ struct DropShortcutStatusSection: View {
                     trailing: { EmptyView() }
                 )
             }
-            if viewModel.dropHotkeyStatus != .ready {
+            if viewModel.dropHotkeyStatus != .ready, !needsRestart {
                 HStack(spacing: 10) {
                     MacButton(title: "Retry shortcut", style: .default, action: viewModel.retryDropShortcut)
                     if viewModel.dropHotkeyStatus == .inputMonitoringRequired {

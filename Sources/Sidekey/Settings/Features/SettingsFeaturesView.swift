@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Settings -> Features: what Whytap can do, one row per feature with its
-/// status in words. A row opens the feature's own screen, or, until it has
-/// one, the place its settings are shown today.
-// WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
+/// One live snapshot drives Overview and each function's repair actions.
+// WHY: .project-docs/decisions/2026-12-28-settings-overview.md
 @MainActor
 struct SettingsFeaturesView: View {
     @ObservedObject var selection: SettingsWindowSelection
@@ -47,15 +45,14 @@ struct SettingsFeaturesView: View {
                                context: FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
                                                              permissions: permissions, environment: environment))
             } else {
-                // Features without their own screen yet open their present
-                // place (`SettingsWindowSelection.open`); the list stays here.
-                FeatureListView(snapshot: snapshot) { selection.open($0) }
+                SettingsOverview(snapshot: snapshot, configuration: hotkeys.configuration, open: selection.visit)
             }
         }
+        .id(selection.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
             // Monitor's files are read, not polled: Settings never connects to servers.
-            environment.monitor.reloadFiles()
+            await environment.monitor.reloadFiles()
             await models.onAppear()
             if environment.supportsOnDevice { await onDevice.refresh() }
         }
@@ -82,6 +79,10 @@ struct SettingsFeaturesView: View {
         }
         // WHY: .project-docs/decisions/2026-11-25-settings-features-refresh.md
         .onReceive(environment.snapshotCountChanges) { _ in externalChange += 1 }
+        .onReceive(BrightnessKeys.shared.objectWillChange) { _ in
+            guard selection.shownFeature == .display else { return }
+            DispatchQueue.main.async { externalChange += 1 }
+        }
         .onReceive(environment.layoutSwitch.$isEnabled.dropFirst()) { _ in
             DispatchQueue.main.async { externalChange += 1 }
         }
@@ -101,17 +102,42 @@ struct FeatureScreens: View {
     let feature: AppFeature
     let context: FeatureScreenContext
 
+    private func integrationLink(_ section: IntegrationSection, detail: String) -> some View {
+        MacCard {
+            SettingsLink(title: section.searchTitle, symbol: section.symbol, detail: detail) {
+                context.selection.follow(.integration(section))
+            }
+        }
+    }
+
     var body: some View {
         switch feature {
         case .agent:
-            SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings,
-                                     models: context.models, onAddKey: context.selection.showAPIKeys)
+            ScrollViewReader { reader in
+                SwitchFeatureScreen(feature: .agent, context: context) {
+                    AgentFeatureSettings(settings: context.environment.agentSettings,
+                                         models: context.models, onAddKey: context.selection.showAPIKeys,
+                                         showModel: !context.snapshot.agentOn || context.snapshot.agentModelReady)
+                    if AgentSourcesGate.isEnabled {
+                        integrationLink(.connectors, detail: "Choose which services Ask Whytap can use.")
+                    }
+                }
+                // The setup action can originate on this very screen, above the model picker.
+                .onReceive(context.selection.$focusedFeature) { target in
+                    guard target == .agent else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard context.selection.focusedFeature == .agent,
+                              context.selection.shownFeature == .agent else { return }
+                        reader.scrollTo(AIFeature.agent, anchor: .top)
+                        context.selection.focusedFeature = nil
+                    }
+                }
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {
                 MeetingsFeatureSettings(notifications: context.environment.meetingNotifications,
-                                        openNotes: { context.selection.select(.notes) })
+                                        openNotes: { context.selection.follow(.tab(.notes)) })
             }
         case .googleSearch:
             SwitchFeatureScreen(feature: .googleSearch, context: context) { EmptyView() }
@@ -120,40 +146,41 @@ struct FeatureScreens: View {
                 LayoutSwitchSettings(controller: context.environment.layoutSwitch)
             }
         case .hover:
-            HoverFeatureView(selection: context.selection, environment: context.environment)
+            HoverFeatureView(context: context)
         case .notify:
-            NotifyFeatureView(selection: context.selection, environment: context.environment)
+            NotifyFeatureView(context: context)
         case .monitor:
-            MonitorFeatureView(selection: context.selection, environment: context.environment)
+            MonitorFeatureView(context: context)
         case .translateSubtitles:
-            FeatureScreenView(feature: feature, context: context) {
-                IslandToolActions(rows: [
-                    .init(title: "Translate", subtitle: "Type or paste text and translate it, right in Settings.",
-                          button: "Try Translate") { context.selection.focus(.translate) },
-                    .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
-                          button: "Try Subtitles") { context.selection.focus(.subtitles) },
-                ])
-            }
+            TranslationSettings(context: context)
         case .screenshots:
             FeatureScreenView(feature: feature, context: context) {
-                IslandToolActions(rows: [
-                    .init(title: "Capture an area now", subtitle: "The screen freezes; drag over the area you want.",
-                          button: "Capture") { context.environment.openScreenshot() },
-                ])
+                CapturePractice(context: context)
+                MacCard {
+                    ScreenshotProtectionRow(privacyPreferences: context.environment.capturePrivacy,
+                                            screenshotProtectionChanged: context.environment.applyCapturePrivacy)
+                }
+                SettingsSection(title: "How to hide private details") {
+                    Text("Select the area first. Use Redact to cover private details before copying the screenshot.")
+                        .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
+                        .padding(.horizontal, 6)
+                }
             }
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
         case .history:
             FeatureScreenView(feature: feature, context: context) {
+                HistoryPractice()
                 IslandToolActions(rows: [
-                    .init(title: "Your history", subtitle: "Copies, dictations and the Agent’s answers. Opens in the island.",
+                    .init(title: "Your history", subtitle: "Paste a copied item, dictation or answer into the active app.",
                           button: "Open History") { context.environment.openHoverPanel(.history) },
                 ])
             }
         case .display:
             FeatureScreenView(feature: feature, context: context) {
+                BrightnessPractice()
                 IslandToolActions(rows: [
-                    .init(title: "Brightness slider", subtitle: "Opens Display in the island.",
-                          button: "Open Display") { context.environment.openHoverPanel(.brightness) },
+                    .init(title: "Adjust brightness", subtitle: "Use the slider in Edge.",
+                          button: "Open slider") { context.environment.openHoverPanel(.brightness) },
                 ])
                 VStack(alignment: .leading, spacing: 0) {
                     MacGroupTitle(title: "Settings")
@@ -164,26 +191,42 @@ struct FeatureScreens: View {
             FeatureScreenView(feature: feature, context: context) {
                 IslandToolActions(rows: [
                     .init(title: "Today", subtitle: CalendarAvailability.isOpen
-                              ? "Today’s events. Opens in the island." : CalendarAvailability.message,
+                              ? "See today’s events in Edge." : CalendarAvailability.message,
                           button: "Open Calendar", isEnabled: CalendarAvailability.isOpen) {
                         context.environment.openHoverPanel(.calendar)
                     },
                 ])
-                SettingsCalendarIntegrationsView(connections: context.environment.calendarConnections)
+                integrationLink(.calendars, detail: "Manage calendars shown in Edge.")
             }
         case .todo:
             FeatureScreenView(feature: feature, context: context) {
+                TaskPractice()
                 IslandToolActions(rows: [
-                    .init(title: "Your tasks", subtitle: "Opens To-do in the island.",
-                          button: "Open To-do") { context.environment.openHoverPanel(.tasks) },
+                    .init(title: "Your tasks", subtitle: "Opens To Do in the island.",
+                          button: "Open To Do") { context.environment.openHoverPanel(.tasks) },
                 ])
-                TodoConnectorsSection(model: context.environment.todoConnectors,
-                                      copyText: context.environment.copyText)
+                integrationLink(.todo, detail: "Choose which services to check for new tasks.")
+                MacCard {
+                    SettingsLink(title: "Notifications", symbol: "bell", detail: "Choose a sound for task updates.") {
+                        context.selection.follow(.feature(.notify))
+                    }
+                }
             }
         case .caseVault:
             FeatureScreenView(feature: feature, context: context) {
                 CaseFeatureSettings(protection: context.environment.caseProtect) {
                     context.environment.openHoverPanel(.caseVault)
+                }
+                MacCard {
+                    SettingsLink(title: "Plugins", symbol: IntegrationSection.plugins.symbol,
+                                 detail: "Manage access to Whytap for Claude Code and Codex.") {
+                        context.selection.follow(.integration(.plugins))
+                    }
+                    MacRowSeparator()
+                    SettingsLink(title: "API keys & servers", symbol: "key.horizontal",
+                                 detail: "For dictation, translation and Ask Whytap.") {
+                        context.selection.showAPIKeys()
+                    }
                 }
             }
         case .drop:
@@ -200,16 +243,15 @@ struct CaseFeatureSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Use it")
             MacCard {
-                MacRow(title: "Your keys", subtitle: "Add keys, group them by project and choose whether each command asks you first. Opens in the island.") {
+                MacRow(title: "Your keys", subtitle: "Group keys by project and choose which commands need approval.") {
                     MacButton(title: "Open Case", action: openCase).fixedSize()
                         .accessibilityLabel("Open Case")
                 }
                 MacRowSeparator()
                 MacRow(title: "Case Protect",
                        subtitle: "While Case is unlocked, warn me if a saved key appears in local AI chats. No connection needed.") {
-                    MacSwitch(isOn: $protection.isEnabled, label: "Case Protect")
+                    MacSwitch(isOn: $protection.isEnabled, size: .compact, label: "Case Protect")
                 }
             }
         }
@@ -229,9 +271,17 @@ struct IslandToolActions: View {
 
     let rows: [Row]
 
+    static func translation(open: @escaping (TranslationWindowController.Mode) -> Void) -> Self {
+        Self(rows: [
+            .init(title: "Translate", subtitle: "Type or paste text in the translation window.",
+                  button: "Try Translate") { open(.text) },
+            .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
+                  button: "Try Subtitles") { open(.subtitles) },
+        ])
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Use it")
             MacCard {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 { MacRowSeparator() }
@@ -246,156 +296,8 @@ struct IslandToolActions: View {
     }
 }
 
-/// The list itself, drawn from a snapshot: no stores, so the same view is
-/// what tests and previews render.
-struct FeatureListView: View {
-    let snapshot: FeatureSetupSnapshot
-    let open: (AppFeature) -> Void
-
-    var body: some View {
-        let rows = FeatureCatalog.all.map { ($0, FeatureCatalog.status(for: $0.feature, snapshot: snapshot)) }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Features")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MacSettingsTheme.text)
-                    .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    MacGroupTitle(title: "What Whytap can do",
-                                  trailing: FeatureCatalog.summary(rows.map(\.1)))
-                    MacCard {
-                        ForEach(Array(rows.enumerated()), id: \.element.0.feature) { index, row in
-                            if index > 0 { MacRowSeparator() }
-                            FeatureListRow(info: row.0, status: row.1) { open(row.0.feature) }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity, alignment: .top)
-        }
-    }
-}
-
-/// One feature: name, one phrase, status, and a chevron saying it opens.
-struct FeatureListRow: View {
-    let info: FeatureInfo
-    let status: FeatureStatus
-    let action: () -> Void
-    @FocusState private var focused: Bool
-
-    /// A feature the person does not use reads quieter than one in use.
-    private var isQuiet: Bool {
-        switch status {
-        case .off, .notSetUp: return true
-        case .ready, .needsSetup: return false
-        }
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                FeatureIcon(feature: info.feature, size: .row)
-                    .opacity(isQuiet ? 0.78 : 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(MacSettingsTheme.text)
-                    Text(info.line)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                }
-                .opacity(isQuiet ? 0.78 : 1)
-                Spacer(minLength: 12)
-                FeatureStatusLabel(status: status)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(MacSettingsTheme.text3)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(minHeight: 50)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(MacButtonInteractionStyle(focused: focused))
-        .focused($focused)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(info.name)
-        .accessibilityValue(Self.accessibilityValue(info: info, status: status))
-        .accessibilityHint("Opens \(info.name)")
-    }
-
-    static func accessibilityValue(info: FeatureInfo, status: FeatureStatus) -> String {
-        [status.word, status.reason, info.line].compactMap { $0 }.joined(separator: ". ")
-    }
-}
-
-/// A feature's status as a sign and a word, with the reason under it.
-/// Colour carries nothing here: Needs setup is heavier text, the unused
-/// states are grey.
-// WHY: docs/DESIGN.md — Feature status in words.
-struct FeatureStatusLabel: View {
-    let status: FeatureStatus
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            HStack(spacing: 5) {
-                sign
-                Text(status.word)
-                    .font(.system(size: 12.5, weight: isNeed ? .semibold : .regular))
-                    .foregroundStyle(isUnused ? MacSettingsTheme.text3 : MacSettingsTheme.text)
-            }
-            // An unused tool stays quiet in the list: its reason is on its
-            // own screen and in the accessibility value.
-            if let reason = status.reason, !isUnused {
-                Text(reason)
-                    .font(.system(size: 11))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .lineLimit(1)
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-    }
-
-    private var isNeed: Bool {
-        if case .needsSetup = status { return true }
-        return false
-    }
-
-    private var isUnused: Bool {
-        switch status {
-        case .off, .notSetUp: return true
-        case .ready, .needsSetup: return false
-        }
-    }
-
-    @ViewBuilder private var sign: some View {
-        switch status {
-        case .ready:
-            Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(MacSettingsTheme.text)
-        case .needsSetup:
-            Circle()
-                .strokeBorder(MacSettingsTheme.text, lineWidth: 1.4)
-                .frame(width: 9, height: 9)
-        case .off, .notSetUp:
-            Rectangle()
-                .fill(MacSettingsTheme.text3)
-                .frame(width: 7, height: 1.4)
-        }
-    }
-}
-
-/// A feature's icon: one monochrome symbol, the same weight everywhere, no
-/// coloured plate. The list rows and the feature's own header use it.
-// WHY: .project-docs/decisions/2026-11-25-feature-icons.md
+/// Keep a feature recognizable in the list, its header and its shortcut rows.
+// WHY: docs/decisions/2026-12-29-settings-icons.md
 struct FeatureIcon: View {
     enum Size { case row, header }
 
@@ -403,10 +305,7 @@ struct FeatureIcon: View {
     let size: Size
 
     var body: some View {
-        Image(systemName: feature.symbol)
-            .font(.system(size: size == .row ? 15 : 19, weight: .regular))
+        SettingsIconView(icon: feature.settingsIcon, size: size == .row ? 22 : 26, fallback: feature.symbol)
             .foregroundStyle(MacSettingsTheme.text2)
-            .frame(width: size == .row ? 22 : 26, height: size == .row ? 22 : 26)
-            .accessibilityHidden(true)
     }
 }

@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.2
 import PackageDescription
 
 let package = Package(
@@ -23,7 +23,8 @@ let package = Package(
         .executable(name: "Sidekey", targets: ["SidekeyApp"]),
         // Command-line helper for the Case secrets manager. Depends only on
         // WhytapCaseKit (never on Sidekey) so it stays small.
-        .executable(name: "whytap", targets: ["WhytapCLI"])
+        .executable(name: "whytap", targets: ["WhytapCLI"]),
+        .executable(name: "whytap-shot-ocr", targets: ["WhytapShotOCR"])
     ],
     dependencies: [
         // Sparkle 2 — auto-update framework.
@@ -32,17 +33,10 @@ let package = Package(
         // while still letting Dependabot bring in patch fixes.
         .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMinor(from: "2.9.1")),
 
-        // FluidAudio — Silero VAD (Apache-2.0) running on the Apple Neural
-        // Engine. Used by Stage 2's `SystemAudioVADProbe` to detect speech
-        // in the explicit meeting-recording audio stream. Picked over
-        // Apple's `SpeechDetector` because the latter requires macOS 26
-        // (Tahoe) and Sidekey's deployment floor is macOS 14.
-        // Pin: 0.14.6 (released 2026-05-17, the latest stable tag at the
-        // time Stage 1a landed; verified via GitHub Releases API).
-        // `.upToNextMinor` is intentionally strict — FluidAudio is still
-        // pre-1.0 so we treat minor bumps as breaking and gate them on
-        // an explicit review.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", .upToNextMinor(from: "0.14.6"))
+        // Parakeet Ultra / v3 and Silero VAD only. Exclude speech synthesis,
+        // speaker diarization and the binary NeMo text-normalization engine.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git",
+                 .upToNextMinor(from: "0.18.8"), traits: [])
     ],
     targets: [
         // App library — all application code. Entry lives in
@@ -57,14 +51,23 @@ let package = Package(
             name: "Sidekey",
             dependencies: [
                 "WhytapAudioTap",
+                "WhytapShotText",
                 "WhytapCaseKit",
+                "WhytapWriting",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "FluidAudio", package: "FluidAudio")
             ],
             path: "Sources/Sidekey"
         ),
+        // Pure in-process inference. The optional model is never bundled.
+        .target(
+            name: "WhytapWriting",
+            swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]
+        ),
         // Keep AVFAudio's tap-install exception inside Objective-C.
         .target(name: "WhytapAudioTap"),
+        .target(name: "WhytapShotText"),
+        .executableTarget(name: "WhytapShotOCR", dependencies: ["WhytapShotText"]),
         // The binary users install as Whytap.
         .executableTarget(
             name: "SidekeyApp",
@@ -73,7 +76,7 @@ let package = Package(
         ),
         // The onboarding as a standalone window with fake providers and
         // permissions, for review (scripts/onboarding-preview.sh). Never
-        // packaged: build-dmg.sh builds only the Sidekey and whytap products.
+        // packaged: build-dmg.sh builds only the app and its two helpers.
         // Its fake providers, catalogs and permissions, apart from the app's
         // module so they can never reach a Whytap build; @testable for the
         // app's internal protocols (debug builds only, like the tests).
@@ -110,7 +113,7 @@ let package = Package(
             path: "Tests/SidekeyTests"
         )
     ],
-    // Pin the package to Swift 5 language mode. The swift-tools-version 6.0
+    // Pin the package to Swift 5 language mode. The swift-tools-version 6.2
     // manifest is what enables the `swiftLanguageModes:` parameter below;
     // without it the package would default to Swift 6 and turn the existing
     // codebase's actor-isolation patterns into hard errors. A separate task

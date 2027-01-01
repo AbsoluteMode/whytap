@@ -3,8 +3,7 @@ import SwiftUI
 /// Outer size tier for a keycap. Three discrete steps so a cap's whole
 /// geometry (square envelope, glyph font, corner radius) moves together
 /// instead of callers tweaking each knob independently:
-/// - `.regular` — the canonical 22pt cap used by the Help window rows and
-///   the floating Keybindings hint.
+/// - `.regular` — the canonical 22pt cap used by the floating Keybindings hint.
 /// - `.compact` — the 16pt cap used by the response-panel-internal chips
 ///   and the helper under the orb.
 /// - `.tiny` — the ~half-of-compact 9pt cap used by the Dynamic Island
@@ -25,13 +24,14 @@ enum KeycapSize {
 enum KeycapChrome: Equatable {
     case automatic
     case chip
+    case flat
     case graphite
 }
 
 /// Compact keycap-style label for a single keyboard key. Internal
 /// building block of `HotkeyHintView`, which is the public composition
 /// point for hotkey hints across Pill UI surfaces (response panel
-/// close row), the floating keybindings hint, and the Help window.
+/// close row) and the floating keybindings hint.
 ///
 /// Visual: small rounded rectangle (7pt corner radius), thin border,
 /// monospaced label. Background uses `.regularMaterial` so the cap reads
@@ -258,7 +258,10 @@ struct KeycapView: View {
 
     var body: some View {
         ZStack {
-            if chrome == .graphite {
+            if chrome == .flat {
+                RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
+                    .fill(highlight ?? Color.primary.opacity(0.09))
+            } else if chrome == .graphite {
                 let cap = RoundedRectangle(cornerRadius: min(6.5, activeCorner), style: .continuous)
                 cap.fill(Self.graphite.shadow(.inner(color: .white.opacity(0.10), radius: 0.3, y: 0.8)))
                     .overlay(cap.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.55))

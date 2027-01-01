@@ -12,6 +12,7 @@ struct MacSwitch: View {
         var travel: CGFloat { track.width - thumb.width - 2 * inset }
     }
 
+    @Environment(\.controlSize) private var controlSize
     @Binding var isOn: Bool
     var isEnabled: Bool = true
     var size: Size = .regular
@@ -19,7 +20,7 @@ struct MacSwitch: View {
 
     var body: some View {
         Toggle(label, isOn: $isOn)
-            .toggleStyle(GlassSwitchStyle(size: size))
+            .toggleStyle(GlassSwitchStyle(size: controlSize == .small || controlSize == .mini ? .compact : size))
             .disabled(!isEnabled)
             .fixedSize()
     }

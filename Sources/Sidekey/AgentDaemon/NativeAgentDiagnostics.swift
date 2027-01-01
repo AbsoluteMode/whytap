@@ -6,7 +6,7 @@ import os.log
 enum NativeAgentDiagnostics {
     enum Stage: String, Codable { case request, failed, accepted }
     enum Failure: String, Codable { case cancelled, timeout, network, response }
-    enum Provider: String, Codable { case openRouter, openAI, anthropic }
+    enum Provider: String, Codable { case openRouter, openAI, anthropic, server }
     enum Scope: String, Codable { case agent }
     enum Finish: String, Codable { case stop, tool_calls, length, error, end_turn, tool_use, completed, other }
     enum Envelope: String, Codable { case http, root200, choice200 }
@@ -15,7 +15,49 @@ enum NativeAgentDiagnostics {
     }
     enum Tool: String, Codable {
         case web_search, capture_screen, show_actions, finish_answer, run_command, write_file, read_file, list_directory, search_files, fetch_url, case_list_keys, whytap, unknown
+        case use_computer, left_click, right_click, scroll, fill_field, text_pc, text_user, task_steps, keep_listening
     }
+    // The request shape cannot distinguish two whytap calls or tell
+    // whether a local edit reached the field. Only log closed enums.
+    enum MacAction: String {
+        case click, right_click, scroll, fill_field, text_pc, text_pc_return, set_text, insert, focus, press, enter, increment, decrement, other
+
+        init(_ args: AgentFields) {
+            let action = Self(rawValue: args["action"]?.string ?? "") ?? .other
+            self = action == .text_pc && args["enter"]?.bool == true ? .text_pc_return : action
+        }
+    }
+    enum MacOutcome: String {
+        case performed, unchanged, no_focus, target_unavailable, window_changed, route_stalled, app_changed, protected
+        case unconfirmed, not_sent, unsupported_text, wrong_display, accessibility, post_access, updated_instruction, cancelled, other
+    }
+    /// How text was entered, and what no longer matched the shown window.
+    enum MacTyping: String { case keys, selection, value }
+    /// Local timing boundaries only. Never log a question, reply or recipient.
+    enum MacReview: String { case ready, allowed, denied, interrupted, ignored }
+    enum MacChange: String {
+        case title, document, frame, focus, value, selection, pixels, window, binding, covered
+        case hit_none, hit_window, hit_disabled, hit_protected, hit_replaced
+    }
+    private static let macLog = OSLog(subsystem: "com.rootwise.sidekey", category: "agent.mac")
+
+    static func recordMac(_ action: MacAction, outcome: MacOutcome) {
+        os_log("action=%{public}@ outcome=%{public}@", log: macLog, type: .default,
+               action.rawValue, outcome.rawValue)
+    }
+
+    static func recordTyping(_ method: MacTyping) {
+        os_log("typing=%{public}@", log: macLog, type: .default, method.rawValue)
+    }
+
+    static func recordReview(_ state: MacReview) {
+        os_log("review=%{public}@", log: macLog, type: .default, state.rawValue)
+    }
+
+    static func recordChange(_ part: MacChange) {
+        os_log("changed=%{public}@", log: macLog, type: .default, part.rawValue)
+    }
+
     struct ErrorShape: Codable {
         // Protocol names chosen from a closed set; unknown values never leave memory.
         let category: Category
@@ -245,7 +287,7 @@ enum NativeAgentDiagnostics {
                       output: count(usage["output_tokens"] ?? usage["completion_tokens"]),
                       thinking: count(outputDetails?["thinking_tokens"] ?? outputDetails?["reasoning_tokens"]),
                       cacheRead: count(usage["cache_read_input_tokens"] ?? inputDetails?["cached_tokens"]),
-                      cacheWrite: count(usage["cache_creation_input_tokens"]))
+                      cacheWrite: count(usage["cache_creation_input_tokens"] ?? inputDetails?["cache_write_tokens"]))
         }
     }
     struct Event: Encodable {
@@ -294,7 +336,12 @@ enum NativeAgentDiagnostics {
                   error: ErrorShape? = nil, failure: Failure? = nil, finish: Finish? = nil, usage: Usage? = nil) {
             let elapsed = started.duration(to: .now).components
             let service: Provider
-            switch provider { case .openRouter: service = .openRouter; case .openAI: service = .openAI; case .anthropic: service = .anthropic }
+            switch provider {
+            case .openRouter: service = .openRouter
+            case .openAI: service = .openAI
+            case .anthropic: service = .anthropic
+            case .server: service = .server
+            }
             sink(Event(turn: turn, request: request, provider: service,
                 scope: .agent,
                 pinned: pinned, toolsCount: toolsCount, outputLimit: outputLimit, stage: stage,

@@ -8,13 +8,29 @@ is a verifiable claim rather than a slogan.
 
 **Settings → Features → Drop → Edit** is off by default. When enabled,
 starting another Drop within ten seconds in the same supported field sends
-the new transcript and the last verified Drop to your Smart text model,
-even in Fast. It also receives the normal app name, mode and language hints.
+the new transcript and the last verified Drop to the text model selected in
+**Keys & models → Models → Advanced → Edit**, even in Fast. The model also
+receives the normal app name, mode and language hints. On upgrade, Edit
+keeps the previous Smart model and provider. You can change them independently.
 Each successful revision or addition starts a new ten-second window and
 the next request includes the updated chain of dictated words. Earlier
 text in the field stays out of the request. The Agent is independent.
 Your usual Drop history setting applies. A pending Retry keeps its original
 target and transcript in memory until retried or discarded.
+
+An Edit recording can send several requests while you speak, including
+in Fast. When words stabilize, Whytap can send a partial transcript,
+the verified draft and earlier phrases from the same recording, including
+acknowledgements. This can happen as you start the next sentence. A correction to
+earlier recognized words can send the original draft with the revised
+transcript. When you stop, Whytap settles any pending change and, for
+a valid final transcript and verified field, asks the selected Edit model
+once to check what remains. It sends the full instruction, earlier handled
+speech, the original dictated text and the latest verified draft, even
+when the draft looks complete. If a typed separator limited editing to a
+new dictated fragment, only that fragment's versions are shared. Additional
+requests can increase provider charges. Escape cancels the edit and can
+restore the draft locally. It cannot retract data already sent.
 
 With Edit enabled, the local macOS log records whether a take used Edit,
 the action the model proposed, whether Whytap accepted it and whether the
@@ -28,6 +44,14 @@ insertion. Those characters stay on your Mac. Secure fields are excluded.
 The underline uses local positions and font metrics without screenshots.
 For wrapped paragraphs, Whytap can reuse the last line's measurements in
 the same field for up to 90 seconds. These measurements contain no words.
+
+## Vocab in Smart and Edit
+
+Smart cleanup and Drop Edit (including Edit in Fast) send your Vocab list
+as spelling hints to the text model you chose for that feature. Its provider
+may differ from your speech provider and receives the list even if speech
+recognition runs on your Mac. Whytap omits the list when it is empty.
+Ordinary Fast dictation makes no request to a text model.
 
 ## What stays on the device
 
@@ -46,8 +70,23 @@ The entry includes no keystrokes, text or audio.
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.
-- An audio or video file you drag onto the island to make a meeting is only
-  read. Its sound is decoded on this Mac into the same staged WAV chunks,
+- Adaptive Dictation (Settings → Features → Drop, on by default) compares
+  what Whytap pasted with your edits in that field for up to 2 minutes.
+  It counts a correction only when you press Return or Enter or click a
+  recognized Send button and Whytap sees the same field empty twice.
+  It checks the clicked button's English or Russian accessibility label.
+  If the button takes focus, Whytap checks only the original field's
+  character count. If you delete a one-word dictation, you can start
+  retyping it in the same field within 1.5 seconds. A clear alone never
+  counts as a submission. Switching away or dictating again discards the
+  observation. Adaptive Dictation never saves, logs or
+  sends field text, keystrokes, click locations or button labels. It skips
+  password fields, terminals, password managers and Whytap's own windows.
+  To count repeats, Whytap keeps salted hashes of short phrases with day
+  numbers for 30 days in its settings on this Mac, outside backup and sync.
+  A word is saved to Vocab, Replace or Filler only when you say yes.
+- Whytap only reads the original audio or video file you drop into
+  Transcribe or Note beside Edge. Its sound is decoded on this Mac into the same staged WAV chunks,
   which follow the rules above; that audio then goes to the provider chosen
   for Meetings. A file put in the "Note" box also sends its transcript to
   the Meeting notes model, exactly like a recorded meeting; a file put in
@@ -86,14 +125,17 @@ The entry includes no keystrokes, text or audio.
 - A coding tool with the Whytap plugin (Claude Code, Codex) reads your meeting
   notes and transcripts only after you answer Yes to Whytap's question for
   that tool, once per Mac. What it reads goes to that tool's model provider
-  under its own policy. Turning the tool's switch on in Settings ->
-  Integrations -> Coding tools is the same Yes (it also adds Whytap's MCP
-  server to the tool); off is No. The files themselves are ordinary files in your user account.
+  under its own policy. Turning the tool on in
+  **Settings → Integrations → Plugins → Coding tools** gives the same permission
+  and adds Whytap's MCP server to the tool. Turning it off revokes access to
+  meetings and leaves the server entry in place. The files themselves are
+  ordinary files in your user account.
 - Whycode (only a build signed with its Developer ID) can read the words of a
   Drop take while you dictate into Whycode itself, to show them in its own
   field, after you answer Yes to Whytap's question once. It never gets words
   dictated into other apps, meetings or Case. The words stay on this Mac
-  between the two apps; turn it off in Settings -> Integrations -> Coding tools.
+  between the two apps. Turn it off in **Settings → Integrations → Plugins**
+  under **Coding tools**.
 - API keys you enter in Settings → Keys & models ("Your key") are stored in the
   macOS Keychain under the app's own service name (`com.rootwise.sidekey`).
   Key values are never shown again after saving and are never written to
@@ -107,7 +149,10 @@ The entry includes no keystrokes, text or audio.
   text) stay on the Mac.
 - Smart sends the cleanup model you chose the transcript of your dictation,
   the name of the app you dictate into, Whytap's own instructions and your
-  language settings. Only an opted-in Edit repeat includes a previous Drop.
+  language settings. Switching to Smart while recording sends the entire
+  transcript for processing if Smart is still selected at Stop. The audio
+  stays with the speech provider that started the recording.
+  Only an opted-in Edit repeat includes a previous Drop.
   Whytap checks short additions typed at the end of that Drop locally.
   Spaces and line breaks stay on the Mac. For other additions, Whytap
   keeps a temporary digest in memory to verify the insertion point.
@@ -169,20 +214,31 @@ service to the data you want the Agent to use.
 
 On compatible Telegram connectors, **Ask before sending** lets the Agent
 look up chats, search, read messages and download media without a prompt.
-To preview an outgoing Slack message, Whytap asks Slack for the
-conversation name or user handle before asking you for approval.
-Whytap requires one-time approval for each message, email, file, page
-or issue, even in Bypass mode. After a read the Agent can act only through
-that same connector. Reading several services allows only an answer.
+To resolve a Telegram name, Whytap can look up matching chats
+through that same connector. It keeps this lookup local to the send and
+uses the resolved ID. Chat previews from this lookup stay out of the
+model request.
+For an outgoing Slack message, Whytap asks Slack for the conversation
+name or user handle. By default Whytap asks you to approve each message,
+email, file, page or issue. [Bypass mode](agent.md#bypass-mode) skips
+Agent approval and one-time Google prompts for enabled operations.
+It preserves connector access settings.
 
-Monitor dashboard snapshots and server connection references also stay locally.
-The app runs a fixed read-only Linux metrics collector through SSH; dashboards
-cannot embed commands or executable HTML. UT/Sferyx configuration belongs to
+The Agent can use information from one service in another tool during the
+same request or a follow-up. For example, a project name from a private
+message can become part of a web search or a query to another connector.
+These lookups can run without a prompt, even when sending requires approval.
+
+Dash uses the existing local Monitor folder for snapshots and server references.
+The network table calls the built-in server collector Monitor.
+The app renders board HTML and CSS in a nonpersistent view with page scripts
+and external resources disabled. Custom dashboards read local snapshots. Server status
+uses the existing fixed read-only Linux metrics collector. UT/Sferyx configuration belongs to
 the user’s local files and is absent from the source repository.
 
 The Display tool reads and sets the display backlight through macOS DisplayServices
 while its hover strip is open (each Brightness keys press opens it), and reads the
-level once when hover opens with Display pinned and when Settings -> Toolbox ->
+level once when hover opens with Display pinned and when Settings -> Features ->
 Display appears. While Extra or Hold brightness is on, it also reads the selected
 display's level every half second with the strip closed. External changes keep
 Extra enabled. Optional Hold restores the chosen backlight level, including
@@ -196,29 +252,39 @@ Whytap quits, crashes included. Only the Brightness keys switch is saved. The
 tool requests no macOS permissions; Brightness keys use Accessibility (below).
 
 Notify stores notification history (up to 500 events), including text, links,
-colors and logo names, locally under Application Support. User-configured scripts
+colors and logo names, locally under Application Support.
+
+While Tasks is collapsed, its built-in Notify source saves the task title
+and both status labels in that same local history. Turn it off
+in Settings → Features → Notify to stop new entries and cards. To delete
+existing entries, open Notify → History and click Clear beside Tasks.
+
+User-configured scripts
 can access the external sources required by their integration with the user's
 authorized credentials. They run with ordinary user permissions while the app is
 open and stop on quit; Whytap does not send notification content to a model or an
 Whytap server. Script output is not logged and stderr is discarded. History and
 source controls are in Notify. [Script contract](customization/notifications.md).
 
-## What can leave the device, and only when you choose it
+<a id="what-can-leave-the-device-and-only-when-you-choose-it"></a>
+
+## What can leave the device and when
 
 | Route | Where data goes | When |
 |---|---|---|
 | Meeting detector (FluidAudio Silero VAD) | nowhere; a one-time download from Hugging Face fetches the model | the first time the detector checks for speech |
-| On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
+| On this Mac speech (Parakeet, optional) | Audio stays on the Mac for recognition. Hugging Face receives requests for model files without your audio or transcripts. | On Apple Silicon, choose **On this Mac** during setup or click **Download** in Settings for the first install. If Parakeet v3 is installed, Whytap automatically downloads Ultra (about 630 MB) in the background at launch. If the update fails, Whytap retries at the next launch. |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
-| Agent (off by default) | Whytap Agent sends your request, Agent memory, recent conversation and tool results (including file contents, web pages or a requested screenshot) directly to the OpenAI, Anthropic or OpenRouter account you selected. It uses your provider API key. Whytap normally asks before file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Local calculations and counts make no model request. | When you submit a request |
-| To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
+| Agent (off by default) | Whytap Agent sends your request, Agent memory, recent conversation and tool results (including file contents, web pages or a requested screenshot) directly to your selected provider (OpenAI, Anthropic or OpenRouter) or custom server. A custom server receives only its own key, if configured. Whytap normally asks before file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Calculations and counts without attachments make no model request. | When you submit a request |
+| [Agent attachments](agent.md#attachments) | The selected Agent provider or custom server receives extracted text and prepared images. The file name and path stay local. The same request may need several model calls. The attachment itself stays out of conversation history and diagnostics. The saved answer can quote the attachment. | Only after you submit the Agent request. Removing a preview or closing the field discards the local draft. |
+| To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Integrations → To Do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
 | To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
-| Agent connectors | Each server receives its own query arguments. An approved action sends the displayed destination and content to that connector. The selected model provider can receive connector names, tool descriptions and parameters, and results including excerpts from connected folders. A local server may contact its service. | On setup or recheck for tool classification and test reads, when asking the Agent, and when confirming an action |
+| Agent connectors | A query to a server or search provider can include details from other services. Enabled actions send their destination and content to that connector, without a review in Bypass mode. The selected model provider can receive connector names, tool descriptions and parameters, and results including excerpts from connected folders. A local server may contact its service. | On setup or recheck for tool classification and test reads, when asking the Agent, and when performing an action |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
 | Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now | when you save a key, press Check now, or open Keys & models and the last result is a day old |
 | Model catalogs | the public model lists of OpenRouter and Deepgram (no key), and the model lists of Soniox and Anthropic (your key); a custom server's `/models` list. Only the request itself is sent, no audio or text | when you open Keys & models and the cache is a day old, save a key, or press Refresh models |
 | OpenRouter providers | OpenRouter, with your key: the list of providers serving the model selected for an OpenRouter feature, with their latency and throughput. Only the request itself is sent, no audio or text. A pinned provider then receives that feature's requests alone, with no fallback | when an OpenRouter row is shown in Keys & models (reused for 5 minutes) |
-| Model probes | the provider of the feature you are choosing a model for: 1 second of digital silence for speech models, the prompt "Reply with OK." (plus one fictitious tool for agent models) for text models. Never your audio, transcripts, prompts or notes. Costs a fraction of a cent | only when you pick a model that is not in the built-in list, or press Check now |
+| Model probes | The selected provider receives one second of digital silence for speech models or a short test prompt for text models. For Agent on a custom server, Whytap asks the model to call a test function. No tool runs. The check never includes your audio, transcripts, prompts or notes. Your provider may charge for it. | only when you pick a model that is not in the built-in list, or press Check now |
 | Encrypted backup | your private GitHub repository or the folder/sync service you selected; only authenticated ciphertext leaves Whytap | after you explicitly configure and enable Backup |
 | Calendars connected directly by an earlier build (new connections use the calendars of this Mac) | the Google, Microsoft or Zoom account provider of that connection; token refresh and event queries for the displayed date range | while the calendar view is visible or refreshing; local tasks/events are not uploaded |
 | Agent web search | Whytap Agent uses the selected model provider's search when available. | When a request uses search |
@@ -231,7 +297,7 @@ OpenAI speech uses the same OpenAI key as its language models. A dictation on
 an OpenAI route streams the microphone audio to `wss://api.openai.com/v1/realtime`
 while you record, and a take the live stream could not finish (or Retry) is
 sent once as a WAV file to `https://api.openai.com/v1/audio/transcriptions`.
-Meeting audio, recorded or from an audio or video file dropped on the island, uses its own configured provider. OpenAI speech is available
+Meeting audio, recorded or from an audio or video file dropped into Transcribe or Note, uses its own configured provider. OpenAI speech is available
 for dictation, Agent voice and Voice search. A self-hosted server is never sent to api.openai.com, even when it names
 an OpenAI model. An older saved OpenAI choice from the former Models tab stays
 OpenAI and runs only when that OpenAI key is stored; it is never moved to
@@ -242,37 +308,66 @@ Data-use policies depend on the selected provider and its account settings.
 
 ## Permissions
 
-- Accessibility: Switch, only when it is switched on (reading the keys of the
-  word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
+- Accessibility: Type Helper, only when enabled (reading the keys of the
+  word being typed and correcting it), global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
   document address for Smart formatting, verification of the dictated range
   and its position for Edit and, only
-  when Brightness keys is switched on in Settings → Toolbox → Display, the
+  when Brightness keys is switched on in Settings → Features → Display, the
   Mac's brightness keys.
+  With Accessibility already granted, Whytap also filters duplicate pointer
+  motion sent to the active app while a Whytap window accepts the pointer.
+  This filter uses window numbers. It does not record pointer positions,
+  intercept clicks, drags, scrolls or keys, or request new permissions.
 - Microphone: dictation and meetings.
 - System Audio Recording: the other side of a call, only while a meeting is
   being recorded. The audio tap is created at recording start and torn down
   at stop.
 - Post Event (part of Accessibility on current macOS): the synthetic
   Command-V used to paste.
-- Calendars: only after **Allow access to calendars** in Calendar or Settings ->
-  Features -> Calendar. macOS requires full event access to read the Mac's calendars;
-  Whytap only reads events. Google, Outlook and other accounts come from System
-  Settings -> Internet Accounts; Whytap no longer offers direct provider sign-in.
+- Calendar access starts when you choose **Allow access to calendars** in
+  Calendar or **Settings → Integrations → Calendars**. macOS requires full
+  event access to read the Mac's calendars.
+  Whytap only reads events. Add Google, Outlook and other accounts in
+  **System Settings → Internet Accounts**. The [Google Calendar connector](agent.md#connectors)
+  for Whytap Agent requests access separately.
 
-Switch (Settings → Features → Switch, off by default) needs to know which
-keys you press to notice a word typed in the wrong keyboard layout. While it
-is on, it keeps the keys of the last few words in memory, compares them with
+Type Helper (Settings → Features → Type Helper, off by default) uses the
+keys you press to correct keyboard layouts, common typos and punctuation.
+Choose any combination. All three run on this Mac. Upgrading from Switch
+keeps layout switching as the only selected option until you choose more.
+For English and Russian spelling, Type Helper can consider the current
+word and the two preceding words in the same field. The app includes
+dictionaries, counts for pairs, triples and phrase endings, and two
+small spelling models. **Fix typos** compares possible spellings on
+your Mac. The models never learn from your typing. Type Helper can remove
+a space before punctuation and correct a word before Return.
+
+If you install the optional writing model on an Apple Silicon Mac, it can
+check up to four completed words at a time. It runs inside Whytap and
+clears its temporary word lookups after each prediction. The model files
+are separate from the app. Whytap never downloads them or sends your
+typing to a service.
+
+For a correction in another app, Type Helper uses Accessibility to check
+the selection and request just the expected text immediately before the
+caret. It skips the correction if the text has changed. When the field
+does not support this check, it skips changes to earlier words and all
+corrections on Return. It can still correct a single word at a space or
+remove the space you just typed. It never copies the field to the clipboard.
+
+While Type Helper is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
 change app. A word you took back with Backspace is remembered, in memory only,
 until then too, so it is not changed again. Nothing you type is written to a
 file or a log or sent anywhere; only the words you add to "Always replace" and
-"Never replace" are saved, in Whytap's settings. The setting that turns Switch
-on stays on this Mac and is not part of settings sync.
-Switch stays out of password fields, terminals, code editors and password
+"Never replace" are saved, in Whytap's settings. The Type Helper switch and
+all three correction choices stay on this Mac and are excluded from settings sync.
+They are included in a settings backup.
+Type Helper stays out of password fields, terminals, code editors and password
 managers.
 Inside Whytap only specific ordinary editors such as Agent Text, Google,
-Translate and To-do participate. Switch checks the text immediately before
+Translate and Tasks participate. Type Helper checks the text immediately before
 the caret against the word it is about to replace. It skips Case, provider
 keys, shortcut recording and its own word lists.
 
@@ -295,6 +390,15 @@ logs. Masking is best effort: an AI that deliberately transforms a value can
 still read it, so register only assistants you trust. Case **Accept** mode asks before use unless a
 temporary grant is active for this app and project. Case **Bypass** skips
 that prompt. Both are separate from Agent Bypass mode.
+
+**Case → Allow** lets you pick keys from several projects and give
+connected agents Bypass for those keys. Agents can request access through
+the plugin. Whytap shows the requesting agent and lets you add others.
+**Allow Bypass** lets each selected agent use all listed keys in future
+commands without asking. A key granted separately does not expose its
+siblings. The encrypted vault and its backups include these permissions.
+To remove one, open the agent in Case and choose **Allowed keys → Remove →
+Save**. Project-wide Bypass may still apply.
 
 A connected client with access to all projects can create an empty project.
 To add a key, the client can open a form with its public name and description.
@@ -333,9 +437,9 @@ during this period and lines appended to previously observed files.
 Earlier undated lines in an existing file are skipped. A newly copied
 transcript can appear new. Other records without readable dates are skipped.
 
-A five-second banner below the island shows the source logo, project and
+A five-second banner beside Edge shows the source logo, project and
 key name. With Screenshot Protection off, screenshots can include those
-details. The banner follows the island's capture setting immediately, and
+details. The banner follows Whytap's capture setting immediately, and
 Shot excludes the protected banner.
 
 A match only establishes that the value appeared in local history.
@@ -400,6 +504,119 @@ recording/meeting note. Forty recent lines stay in memory, with no automatic
 history saved. Copy writes translations only after a click. Window close,
 Cancel and sleep stop capture and cancel requests. See [translation](translation.md).
 
+## Live conversations and editable results
+
+Hold the built-in Agent voice shortcut to speak. A pause can trigger
+a request and an action while the microphone is still open. Releasing
+the shortcut closes the microphone and finishes the last phrase.
+Tapping the text shortcut opens the field without starting the microphone.
+Whytap detects speech on the Mac. The selected speech route processes the
+detected segments, including a short lead-in. With your key the speech
+provider receives that audio. Local recognition runs on the Mac.
+The Agent receives final requests and replies in text. Whytap saves no
+continuous Live recording.
+
+Dictating with Drop closes the Agent microphone. The dictated words go to the
+Drop speech route, not to the Agent. During Computer Use the Agent sends no new
+screen while you dictate. Text you insert on the shared display can appear in
+its next view.
+
+A confirmed phrase can reach the Agent model even if the Agent decides to
+stay quiet. Whytap skips common hesitation sounds before this request.
+It keeps an unfinished thought in memory within the same hold and context.
+Silent decisions create no Agent history entry. Completed answers use the
+existing local history, including after a card closes.
+
+Whytap keeps up to two result cards in memory. Spoken requests can include
+their temporary IDs, order, type, distance from the latest reply, whether
+each card is on screen and whether you clicked, scrolled within it or used
+a result shortcut. Whytap checks its own panel. It sends no pointer position
+for this purpose and cannot tell whether you read the answer. No camera,
+eye tracking or additional screen capture is involved.
+
+**Computer Use** is off on a new installation. If enabled with Agent actions,
+a spoken or typed task can start screen sharing and immediate control.
+Whytap shows no separate sign while the Agent has control. While the voice
+input is open, sharing stays on between requests in the same app, and each
+phrase you say to the Agent includes the current view of the display. After
+you release the key, sharing continues only until the current task is done.
+It ends earlier when you say “stop”, switch to another app, open the
+text field or say nothing for 60 seconds. Lock, sleep and password fields
+end it at once. A single screenshot does not keep it on.
+
+ScreenCaptureKit captures one display locally at up to 10 frames per
+second during control. Manual sharing includes your pointer. Computer
+Use hides it from the capture and marks the Agent's last click on the
+next picture it sends to the model. The mark stays out of Shot and
+the original frames. The filter excludes this Whytap process.
+Other apps, notifications and private content can appear. The
+stream includes no camera or audio. The model gets the current view at
+each step. A requested Shot or other tool can supply an additional image.
+There are no model requests just to watch an idle screen.
+
+The built-in Agent can handle a simple Live request to open an app
+locally without sending an Agent model request. The selected speech
+recognizer still processes spoken input. The command and reply can appear
+in history and in model context on later turns.
+
+**Computer Use** grants direct control of the front window on that display for
+this share. Ordinary clicks and typing can run immediately. Recognized
+send, publish, payment and delete actions require confirmation. Unlabeled
+controls rely on the Agent identifying their purpose. Voice decisions use the configured
+speech provider. Whytap checks the final phrase locally. The Agent
+provider can receive the window title,
+visible control labels, requested values and the results of actions.
+If a field lacks focus or a click cannot reach the window, the Agent can
+receive fresh control labels from that window to find the target. The
+readback after typing reports whether the field matches, without
+copying its value into the action receipt.
+
+When Computer Use is allowed, each Live request names the app that was in
+front when you spoke. Before the Agent opens another app, it reads the visible
+text of the window it leaves, without field contents, and sends it to the
+same Agent provider with the next step. The text is kept in memory for later
+phrases of this share. It is not saved. If an app name is not found, the Agent
+gets the names of your open apps. Password managers are left out of all three.
+
+The local action log records the type of action and its outcome. It omits
+labels, coordinates and text. A request to read a page can include nearby fields. Whytap keeps full
+values for exact transfers in memory during this share. This does not
+require the general clipboard. Page content and speech recognition can
+mislead a model. Use this mode only while you can watch the result.
+Separate permissions for service connectors continue to apply.
+
+Whytap does not send the screen to a model known to lack image input. The
+Agent never reads password managers during Computer Use. Without Bypass mode,
+clicking or typing in a terminal or script editor asks first. The names of a
+task's steps come from the Agent model and are not saved in history.
+
+Turning off Computer Use in Agent settings stops automatic control.
+A display or model change ends the share.
+Screen contents already sent cannot be recalled. Stream frames are held in
+memory and omitted from the saved conversation and logs. A requested Shot
+becomes an editable working copy. Descriptions of what the Agent saw may
+remain in replies and history. Provider retention and charges apply.
+
+For prompt caching Whytap can send a random conversation ID to OpenAI or
+OpenRouter and mark reusable instructions for compatible routes. The ID
+contains no key, file path or prompt. A cache can still contain provider
+input under that provider's terms. Automatic caching, duration and charges
+depend on the model and service. Whytap does not request extended retention.
+Local diagnostics can record provider-reported cache counts.
+
+Outside Live, screen capture is on demand. A screenshot request can send
+recognized text, selected image previews or both to the model.
+Vision runs on the Mac. Reading clipboard or History items, a meeting,
+a window's labels or a field can put that content into the model request.
+Check the requested source on the approval card. Bypass can skip prompts
+for reads. Outside **Computer Use**, an Accessibility action gets a review card.
+Protect private content before requesting a capture, including before
+asking for redaction. A later edit cannot retract an earlier model request.
+
+Editable working copies live in app memory, scoped to the conversation,
+route and workspace. Lock, sleep and inactivity clear them. Replies, copied
+items, exports, saved notes and existing histories have their own lifetimes.
+
 ## Screenshots
 
 Screenshot capture is explicit. Screen Recording access can be requested from
@@ -407,11 +624,17 @@ the Screenshot tool or its Allow button in Settings → Permissions; refreshing
 the displayed status never requests access. Screenshot capture requests permission
 on invocation. Shot keeps the capture and edit history in memory. Copy & exit
 puts the edited selection on the clipboard, Copy text copies the recognized
-text, and Download saves a PNG in Downloads. Text-and-number
-blur and Copy text use on-device Vision; no provider receives the screenshot.
+text, and Download saves a PNG in Downloads. Entire area covers the selected rectangle with opaque black.
+Automatic text redaction and Copy text use on-device Vision. Scroll collects
+overlapping stills of the selected area as you scroll. The assembled image
+stays in memory until you choose an export action. No provider receives a Shot.
+With Screenshot protection off, Shot adds visible Edit decoration locally.
+Both Shot and Agent screen capture exclude protected Case banners. Agent
+capture always excludes the Edit decoration. This leaves the underlying text
+in the original application visible. Crop out secrets before sharing a Shot.
 Exports contain flattened edited pixels. Clipboard copies may enter ordinary
-clipboard history. OCR and blur do not guarantee irreversible anonymization;
-check the visible result. See [screenshots](screenshots.md).
+clipboard history. Automatic detection can miss sensitive details.
+Inspect the image and cover missed text using Entire area. See [screenshots](screenshots.md).
 
 When a Right Command request needs screen context, Whytap Agent can
 capture a single frame of one display. Whytap uses its Screen Recording
@@ -424,6 +647,8 @@ background To-do checks and the shared MCP server for external clients.
 The dedicated `Application Support/whytap/agent` folder keeps `AGENTS.md`
 memory and session IDs. Whytap Agent stores bounded conversation text and card
 references in `native-conversation.json`. The Agent can resume a conversation within 15 minutes.
-If the Agent received connector content, the next question starts fresh.
+Recent replies can include details from connected services. After a successful
+send, Whytap keeps a short confirmation with your request. Raw tool responses
+and answers based on Slack real-time search stay out of this file.
 The file stays on this Mac until replaced. Your provider sets its own retention policy.
 Older local conversation files may still contain previous requests and images.

@@ -197,6 +197,53 @@ final class AIRoutingStoreTests: XCTestCase {
         }
     }
 
+    func testEditKeepsTheOriginalPinnedModelThroughUpgradeAndSyncOnlyOnce() throws {
+        for version in 1...4 {
+            let defaults = makeDefaults()
+            let smart = FeatureRoute(account: .openRouter, model: "existing", provider: "first/pin")
+            let old = AIRoutingState(routes: ["dropSmartCleanup": smart], migratedRoutes: [:],
+                                     servers: [], migrationVersion: version)
+            let store = AIRoutingStore(defaults: defaults)
+            defaults.set(try JSONEncoder().encode(old), forKey: key)
+            store.reloadFromDefaults()
+            XCTAssertEqual(store.route(for: .dropEdit), smart)
+            XCTAssertEqual(store.state.migrationVersion, 5)
+            store.setRoute(.init(account: .openAI, model: "new"), for: .dropSmartCleanup)
+            XCTAssertEqual(store.route(for: .dropEdit), smart)
+            store.setProvider("edit/pin", for: .dropEdit)
+            XCTAssertEqual(store.route(for: .dropEdit)?.provider, "edit/pin")
+            XCTAssertNil(store.route(for: .dropSmartCleanup)?.provider)
+            XCTAssertEqual(store.clearRoutes(using: .openRouter), [.dropEdit])
+            let reloaded = AIRoutingStore(defaults: defaults)
+            reloaded.separateDropEditIfNeeded()
+            XCTAssertNil(reloaded.route(for: .dropEdit))
+            XCTAssertEqual(reloaded.route(for: .dropSmartCleanup)?.model, "new")
+        }
+    }
+
+    func testEditNeverReplacesAnExistingOrUnreadableChoiceWithSmart() throws {
+        let defaults = makeDefaults()
+        for account in ["anthropic", "unknown-account"] {
+            let data = Data(#"""
+            {"migrationVersion":4,"servers":[],"migratedRoutes":{},
+             "routes":{"dropSmartCleanup":{"account":"openRouter","model":"smart"},
+                       "dropEdit":{"account":"\#(account)","model":"edit"}}}
+            """#.utf8)
+            defaults.set(data, forKey: key)
+            let store = AIRoutingStore(defaults: defaults)
+            store.separateDropEditIfNeeded()
+            if account == "anthropic" {
+                XCTAssertEqual(store.route(for: .dropEdit), .init(account: .anthropic, model: "edit"))
+            } else {
+                XCTAssertNil(store.route(for: .dropEdit))
+                XCTAssertEqual(defaults.data(forKey: key), data)
+                store.setRoute(nil, for: .dropSmartCleanup)
+                XCTAssertEqual(defaults.data(forKey: AIRoutingStore.backupKey), data)
+                XCTAssertNil(AIRoutingStore(defaults: defaults).route(for: .dropEdit))
+            }
+        }
+    }
+
     // MARK: - Servers
 
     func test_new_server_gets_its_own_keychain_account() {

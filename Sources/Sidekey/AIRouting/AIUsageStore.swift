@@ -7,11 +7,31 @@ enum AIUsageBasis: String, Codable, Sendable { case reported, estimated, unavail
 /// Metadata only. Never retain credentials, URLs, prompts, audio or responses.
 struct AIUsageContext: Equatable, Sendable {
     let feature: AIFeature
-    let account: ProviderAccount
+    let account: ProviderAccount?
     let model: String
 
     init(feature: AIFeature, account: ProviderAccount, model: String) {
         self.feature = feature; self.account = account; self.model = model
+    }
+
+    // A prior build wrote these costs. Keep them readable without making
+    // Google a routable account or accepting arbitrary provider IDs.
+    // WHY: docs/decisions/2026-12-25-historical-costs.md
+    init?(feature: AIFeature, storedAccountID: String, model: String) {
+        let account = ProviderAccount(storageID: storedAccountID)
+        guard account != nil || (storedAccountID == "google" && feature == .translation
+                                 && model == "gemini-4-live-translate") else { return nil }
+        self.feature = feature
+        self.account = account
+        self.model = model
+    }
+
+    var storedAccountID: String { account?.storageID ?? "google" }
+    var providerName: String { account?.kind.displayName ?? "Google" }
+
+    func replacingModel(_ model: String) -> Self {
+        guard let account else { return self }
+        return Self(feature: feature, account: account, model: model)
     }
 
     init(_ route: ResolvedRoute) {
@@ -22,6 +42,10 @@ struct AIUsageContext: Equatable, Sendable {
 }
 
 struct AIUsageEvent: Equatable, Sendable {
+    static let maximumIDBytes = 1024
+    static let maximumModelBytes = 2048
+    static let maximumModelCharacters = 512
+
     var id: String = UUID().uuidString
     var createdAt = Date()
     let context: AIUsageContext
@@ -177,6 +201,9 @@ actor AIUsageStore {
 
     func record(_ event: AIUsageEvent) async {
         do { try insert(event) }
+        // A malformed event can never pass validation on retry. Keeping it
+        // here would block every later Costs query and backup in this process.
+        catch AIUsageStoreError.invalidEvent { return }
         catch { if !pending.contains(where: { $0.id == event.id }) { pending.append(event) } }
         await MainActor.run { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
@@ -188,7 +215,9 @@ actor AIUsageStore {
               event.amount.map({ $0.isFinite && $0 >= 0 }) ?? (event.basis == .unavailable),
               (event.amount == nil) == (event.basis == .unavailable),
               event.currency == event.context.currency,
-              !event.context.model.isEmpty, event.context.model.count <= 512 else {
+              !event.id.isEmpty, event.id.utf8.count <= AIUsageEvent.maximumIDBytes, !event.id.contains("\0"),
+              !event.context.model.isEmpty, event.context.model.utf8.count <= AIUsageEvent.maximumModelBytes,
+              event.context.model.count <= AIUsageEvent.maximumModelCharacters, !event.context.model.contains("\0") else {
             throw AIUsageStoreError.invalidEvent
         }
         let db = try open()
@@ -200,7 +229,7 @@ actor AIUsageStore {
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         func text(_ value: String, _ index: Int32) { sqlite3_bind_text(statement, index, value, -1, transient) }
         text(event.id, 1); sqlite3_bind_double(statement, 2, event.createdAt.timeIntervalSince1970)
-        text(event.context.feature.rawValue, 3); text(event.context.account.storageID, 4)
+        text(event.context.feature.rawValue, 3); text(event.context.storedAccountID, 4)
         text(event.context.model, 5); text(event.currency.rawValue, 6)
         if let amount = event.amount { sqlite3_bind_double(statement, 7, amount) }
         else { sqlite3_bind_null(statement, 7) }
@@ -231,11 +260,11 @@ actor AIUsageStore {
             if code == SQLITE_DONE { return result }
             guard code == SQLITE_ROW,
                   let feature = AIFeature(rawValue: text(2)),
-                  let account = ProviderAccount(storageID: text(3)),
-                  let currency = AIUsageCurrency(rawValue: text(5)),
+                  let context = AIUsageContext(feature: feature, storedAccountID: text(3), model: text(4)),
+                  let currency = AIUsageCurrency(rawValue: text(5)), currency == context.currency,
                   let basis = AIUsageBasis(rawValue: text(7)) else { throw AIUsageStoreError.unavailable }
             result.append(AIUsageEvent(id: text(0), createdAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
-                context: .init(feature: feature, account: account, model: text(4)), currency: currency,
+                context: context, currency: currency,
                 amount: sqlite3_column_type(statement, 6) == SQLITE_NULL ? nil : sqlite3_column_double(statement, 6),
                 basis: basis, audioSeconds: sqlite3_column_double(statement, 8)))
         }

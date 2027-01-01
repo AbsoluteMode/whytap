@@ -45,23 +45,26 @@ enum CodingAgent: String, CaseIterable, Identifiable {
 /// prompt cannot point somewhere the app does not read.
 // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
 enum CodingAgentPrompt {
-    /// Settings → Features → To-do → Add your own: a service for To-do's
+    /// Settings → Integrations → To Do → Add your own: a service for To-do's
     /// check, or a script that adds tasks by itself.
     // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
-    static func todoConnector() -> String {
-        """
-        I use Whytap, a macOS app that lives in the notch. I want its To-do to pick up tasks from one more service.
+    static func todoConnector(harness: CLIProviderID = .claude) -> String {
+        let client = harness == .codex ? "Codex" : "Claude Code"
+        let register = harness == .codex ? "codex mcp add" : "claude mcp add --scope user"
+        let verify = harness == .codex ? "codex mcp list" : "claude mcp list"
+        return """
+        I use Whytap, a macOS app that sits at the edge of my screen. I want To Do to collect items from one more service.
 
         The service: <say which service and what should become a task, for example "Linear: issues assigned to me that changed">
 
         There are two ways. Choose the one that fits and tell me why.
 
-        A. A service for To-do's own check. Whytap asks my Claude Code every few minutes to read the services I switched on and add what needs me. A service is an MCP server that Claude Code has.
+        A. A service for the built-in To Do check. My selected coding tool is \(client). Whytap checks only the services I enable for that tool.
         1. Check first whether an official or well-maintained MCP server for this service exists. If it does, propose installing it instead of writing one, and say who maintains it.
         2. Otherwise write a small local MCP server (stdio) in `~/whytap-integrations/<name>/` with a README that lists its tools.
         3. The check may call only tools the server marks as read-only. Give every reading tool the MCP annotation `readOnlyHint: true`, and never give it to a tool that sends, posts, creates, changes or deletes. Make the reading tools take a "since" time and a small limit, and return a stable id and an https link for each item.
-        4. Register it for Claude Code at user level with `claude mcp add --scope user <name> -- <command> [args]` and check it with `claude mcp list`.
-        5. Tell me the server's name. In Whytap, Settings → Features → To-do → Connectors → Refresh shows it; I switch it on there and write its rule.
+        4. Check for an existing entry first. If needed, register it for \(client) with `\(register) <name> -- <command> [args]` and check it with `\(verify)`.
+        5. Tell me the server's name. In Whytap Settings → Integrations → To Do, I turn on Check my services, verify Harness is set to \(client), then click Refresh. I enable the service and write its rule.
 
         B. A script that adds tasks by itself, with no model. Good when the rule is exact (for example "every issue assigned to me").
         1. Write the script in `~/whytap-integrations/<name>/` and schedule it with a LaunchAgent at the interval I name.
@@ -78,7 +81,7 @@ enum CodingAgentPrompt {
         let sources = root.appendingPathComponent("sources", isDirectory: true).path
         let logos = root.appendingPathComponent("logos", isDirectory: true).path
         return """
-        I use Whytap, a macOS app that lives in the notch. Help me add my own notification source to its Notify tool.
+        I use Whytap, a macOS app that sits at the edge of my screen. Help me add my own notification source to its Notify tool.
 
         Read the setup guide Whytap keeps on this Mac before you start. It has the full contract, the limits and how to verify delivery:
         \(root.appendingPathComponent("README.md").path)
@@ -103,21 +106,24 @@ enum CodingAgentPrompt {
     static func monitor(root: URL) -> String {
         let dashboards = root.appendingPathComponent("dashboards", isDirectory: true).path
         return """
-        I use Whytap, a macOS app that lives in the notch. Help me build a dashboard for its Monitor tool.
+        Create a Dash in Whytap for the metrics I want to track.
 
-        How Monitor works
-        - A dashboard is a passive JSON snapshot that a collector you write keeps replacing. Whytap rereads it and only displays it: a snapshot cannot run commands or grant access, and nothing has to be rebuilt.
+        How Dash works
+        - Save a passive JSON snapshot with id, title and html. Whytap rereads it automatically.
+        - For html, design one self-contained responsive page using inline CSS and SVG. Lead with the most useful metric. Choose the typography, spacing, colors and layout for the data. Use details/summary for optional detail. Support keyboard focus, hover and reduced motion. No scripts, navigation or external resources.
+        - Set preferredWidth for the composition (160–10000 points). Height follows the content. Check narrow and wide views. For a native board use widgets in place of html.
         - Snapshots go to \(dashboards)/<id>.json. The id has letters, digits, dot, underscore or hyphen and starts with a letter or digit; "server-status" is reserved.
         - Root fields: id, title, and optional subtitle, systemImage (an SF Symbol), accentHex, updatedAt (ISO 8601 with seconds and time zone), staleAfterSeconds (5–86400, default 60) and widgets.
+        - Optional root field "presentation": "valueOnly" shows only the value of a single metric below the navigation bar. Include any unit in the value. Freshness stays in Settings.
         - A widget has id, kind (metric, progress, status, text or chart) and title, and optional value (a string), unit, detail, progress (0–1), trendPercent, status, accentHex and points ([{"label": "...", "value": 0}], up to 512 finite numbers).
         - Limits: 2 MB and 128 widgets per file, widget ids unique within it.
         - Server status (CPU, RAM, load and GPU of Linux servers) is built in and set up in \(root.appendingPathComponent("servers.json").path) with existing SSH aliases. Create that file only if I ask to watch servers, and never put passwords in it.
 
         What I want from you
-        1. Ask me what I want to watch and where the numbers come from.
-        2. Write a collector that fetches them with a timeout, writes the snapshot to a temporary file in the same folder with private permissions, then renames it, so Whytap never reads half a file. Set updatedAt to when the numbers were measured.
+        1. Use the sources I specify. Ask for missing information if needed.
+        2. Write the snapshot privately to a temporary file in the same folder, then rename it atomically. Only live boards need a separate collector. Set updatedAt to the measurement time.
         3. Show missing or failed values as unavailable, never as zero, and never present old numbers as fresh.
-        4. Tell me how the collector keeps running and how to stop it. Then tell me how to check: hover the notch → Monitor → pick the dashboard.
+        4. Tell me what you verified and how to stop any collector. To check the result, hover over the edge light, open Dash and select the board.
 
         Use my existing SSH and credential configuration. Do not restart services or change anything on my servers, and keep keys and passwords out of the snapshot, the collector's arguments and any repository.
         """

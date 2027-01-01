@@ -1,15 +1,12 @@
 import AppKit
+import Combine
 import Carbon.HIToolbox
 import CoreGraphics
 import os
 
-/// Fixed physical answer keys for a Case Approve prompt; shared by the tap, card and Help.
+/// Logical answers. Only app connections use the unmodified Y/N keys.
 enum CaseApprovalKey: Equatable {
     case yes, no, timed, escape
-
-    var contents: [KeycapContent] {
-        self == .escape ? [.text(keycap)] : [.text(HotkeyGlyph.option), .text(keycap)]
-    }
 
     var keycap: String {
         switch self {
@@ -24,15 +21,25 @@ enum CaseApprovalKey: Equatable {
 enum CaseApprovalKeyMode: Equatable {
     case connection
     case keys(timed: Bool)
+    case confirmation   // Permanent allowlist and project deletion.
 
-    func accepts(_ key: CaseApprovalKey, flags: CGEventFlags) -> Bool {
-        switch self {
-        case .connection:
-            return key != .timed && flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
-        case .keys(let timed):
-            guard key != .timed || timed else { return false }
-            let modifiers = flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn])
-            return modifiers == (key == .escape ? [] : .maskAlternate)
+    var permitsEscape: Bool { self == .connection || self == .confirmation }
+
+    func answer(keyCode: Int64, flags: CGEventFlags, shortcuts: ConfirmationShortcuts) -> CaseApprovalKey? {
+        if self == .connection {
+            guard flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty,
+                  let key = CaseApprovalKeyFilter.key(forKeyCode: keyCode), key != .timed else { return nil }
+            return key
+        }
+        if keyCode == Int64(kVK_Escape) {
+            return permitsEscape && flags.intersection(.confirmationModifiers).isEmpty ? .escape : nil
+        }
+        guard let code = UInt32(exactly: keyCode) else { return nil }
+        switch shortcuts.action(keyCode: code, flags: flags) {
+        case .accept: return .yes
+        case .decline: return .no
+        case .timed: return self == .keys(timed: true) ? .timed : nil
+        case nil: return nil
         }
     }
 }
@@ -56,7 +63,7 @@ protocol CaseApprovalKeyIntercepting: AnyObject {
 }
 
 /// Pure per-event decision of the approval tap: which events are swallowed and
-/// which press answers the prompt. Only Y, N, A and Escape are ever swallowed.
+/// which press answers the prompt. Only the current prompt’s enabled answers are swallowed.
 struct CaseApprovalKeyFilter {
     struct Decision: Equatable {
         var swallow: Bool
@@ -68,6 +75,7 @@ struct CaseApprovalKeyFilter {
     /// Keys whose press we swallowed; their repeats and key-up go with them, so the
     /// app underneath never sees half a keystroke.
     private var held: Set<Int64> = []
+    var shortcuts = ConfirmationShortcuts.defaults
 
     static func key(forKeyCode keyCode: Int64) -> CaseApprovalKey? {
         // WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md
@@ -87,11 +95,10 @@ struct CaseApprovalKeyFilter {
         case .keyUp:
             return held.remove(keyCode) != nil ? Decision(swallow: true, key: nil) : Self.pass
         case .keyDown:
-            guard let key = Self.key(forKeyCode: keyCode) else { return Self.pass }
             if held.contains(keyCode) { return Decision(swallow: true, key: nil) }
             // A repeat of a key held down before the prompt (or before arming) stays with the app.
             guard !isRepeat, armed else { return Self.pass }
-            guard mode.accepts(key, flags: flags) else { return Self.pass }
+            guard let key = mode.answer(keyCode: keyCode, flags: flags, shortcuts: shortcuts) else { return Self.pass }
             held.insert(keyCode)
             return Decision(swallow: true, key: key)
         default:
@@ -109,15 +116,23 @@ final class CaseApprovalKeyTap: CaseApprovalKeyIntercepting {
     static let maxConsecutiveReenables = 3
 
     private var session: CaseApprovalKeyTapSession?
+    private var observation: AnyCancellable?
 
     func start(onKey: @escaping @MainActor (CaseApprovalKey) -> Void,
                onUnarmedKeyDown: @escaping @MainActor () -> Void) throws {
         stop()
         let session = CaseApprovalKeyTapSession(onKey: onKey, onUnarmedKeyDown: onUnarmedKeyDown)
         session.owner = self
+        observation = HotkeyPreferences.shared.$confirmations.removeDuplicates().sink { [weak session] shortcuts in
+            session?.input.withLock {
+                $0.filter.shortcuts = shortcuts
+                $0.revision &+= 1
+            }
+        }
         activeCaseApprovalKeyTapSession.withLock { $0 = session }
         guard session.thread.installTap(callback: caseApprovalKeyTapCallback) != nil else {
             activeCaseApprovalKeyTapSession.withLock { if $0 === session { $0 = nil } }
+            observation = nil
             throw CaseApprovalKeyTapError.unavailable
         }
         self.session = session
@@ -125,6 +140,7 @@ final class CaseApprovalKeyTap: CaseApprovalKeyIntercepting {
 
     func stop() {
         guard let session else { return }
+        observation = nil
         self.session = nil
         activeCaseApprovalKeyTapSession.withLock { if $0 === session { $0 = nil } }
         session.thread.enableTap(false)
@@ -198,6 +214,7 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     let tag = event.getIntegerValueField(.eventSourceUserData)
     guard tag != SpaceHoldMonitor.syntheticEventTag else { return unchanged }
+    if type == .keyDown && HotkeyRecordingCapture.isActive { return unchanged }
     if pinnedCaseConsumesEscape(type, event) { return nil }
     session.reenables.withLock { $0 = 0 }
     let (decision, armed, revision) = session.input.withLock { state in
@@ -207,6 +224,7 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
             armed: state.armed, mode: state.mode, sourceTag: tag)
         return (decision, state.armed, state.revision)
     }
+    if decision.key != nil { HotkeyFlags.noteConsumedChord() }
     if decision.key != nil || (type == .keyDown && !armed) {
         DispatchQueue.main.async {
             // A click, editor transition or queue advance may have won the race.

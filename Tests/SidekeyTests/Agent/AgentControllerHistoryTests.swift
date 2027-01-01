@@ -55,6 +55,33 @@ final class AgentControllerHistoryTests: XCTestCase {
         XCTAssertEqual(raw.first?.queryText, "foo")
     }
 
+    func testNativePanelBypassesCopyAndExcludesSelectionFromTheTurn() async throws {
+        for selection in [nil, "Open Case"] as [String?] {
+            let (chat, _, _) = try makeChatStore()
+            let snapshot = makeSnapshot().withSelectionText(selection)
+            let provider = ManualCLIProviderHistory()
+            provider.id = .native
+            let controller = AgentController(
+                gestureMonitor: MockRightCmdGestureMonitorHistory(), snapshotProvider: { snapshot },
+                resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "fixture") },
+                chatStackStore: chat,
+                selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+                agentEnabled: { true }
+            )
+            controller.submitTextQuery("Open History", snapshot: snapshot)
+            XCTAssertEqual(provider.calls.count, 1)
+            XCTAssertEqual(provider.calls.first?.prompt, "")
+            XCTAssertNil(provider.calls.first?.resumeSessionID)
+            XCTAssertEqual(provider.lastPanel?.destination, .history)
+            provider.continuations.first?.yield(.actionCompleted)
+            provider.continuations.first?.yield(.done(sources: []))
+            provider.continuations.first?.finish()
+            await waitUntil { chat.rows.first?.status == .done }
+            XCTAssertEqual(chat.rows.first?.queryText, "Open History")
+            XCTAssertEqual(chat.rows.first?.responseMarkdown, "✓")
+        }
+    }
+
     func testRetiredCommandsStayLocalInTextAndVoiceHistoryEvenWithBypass() async throws {
         for bypass in [false, true] {
             for voice in [false, true] {
@@ -216,6 +243,7 @@ final class AgentControllerHistoryTests: XCTestCase {
         XCTAssertEqual(chat.rows.first?.responseMarkdown, "✓")
         XCTAssertTrue(response.streamingText.isEmpty)
         XCTAssertEqual(flow.wing, .actionCompleted)
+        XCTAssertTrue(flow.showsPassiveResult)
         XCTAssertFalse(flow.answerPanelVisible)
     }
 
@@ -520,7 +548,8 @@ private final class MockAgentVoiceSessionHistory: AgentVoiceSessioning {
 }
 
 private final class ManualCLIProviderHistory: CLIProvider {
-    let id: CLIProviderID = .claude
+    var id: CLIProviderID = .claude
+    private(set) var lastPanel: AgentPanelRequest?
     let displayName = "Manual Claude"
     let installURL = URL(string: "https://example.com")!
     let lastSessionID: String? = nil
@@ -532,6 +561,7 @@ private final class ManualCLIProviderHistory: CLIProvider {
     func respondToPermission(requestId: String, decision: PermissionDecision) {}
 
     func run(prompt: String, resumeSessionID: String?, options: AgentRunOptions) -> AsyncStream<AgentSSEEvent> {
+        lastPanel = options.panelRequest
         calls.append((prompt, resumeSessionID))
         return AsyncStream { [weak self] continuation in
             self?.continuations.append(continuation)

@@ -49,6 +49,85 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         }
     }
 
+    func testRedactKeepsSavedArrowAndDefaultsToCoveringTheWholeArea() throws {
+        let (canvas, toolbar, _, _) = try fixture()
+        let saved = ScreenshotArrowBindings(saved: ["left": "blur"])
+        XCTAssertEqual(saved[.left].title, "Redact")
+        XCTAssertEqual(saved.saved["left"], "blur")
+        let arrow = try XCTUnwrap(toolbar.arrowCluster.buttons[.up])
+        XCTAssertNotNil(arrow.menu?.item(withTitle: "Redact"))
+        XCTAssertNil(arrow.menu?.item(withTitle: "Blur"))
+        XCTAssertNotNil(arrow.image)
+        XCTAssertEqual(canvas.blurMode, .entireArea)
+        canvas.selectTool(.blur)
+        toolbar.refresh()
+        let menu = try XCTUnwrap(toolbar.toolSettings.focusableControls.first as? NSPopUpButton)
+        XCTAssertEqual(menu.accessibilityLabel(), "What to redact")
+        XCTAssertEqual(menu.titleOfSelectedItem, "Entire area")
+        menu.selectItem(withTitle: "Text and numbers")
+        XCTAssertTrue(menu.sendAction(menu.action, to: menu.target))
+        XCTAssertEqual(canvas.blurMode, .textAndNumbers)
+        XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — Redact" && $0.contents == [.text("B")] })
+    }
+
+    func testScrollRequiresAnUneditedSelectionAndReturnsAfterUndo() throws {
+        let (canvas, toolbar, _, _) = try fixture()
+        let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
+        XCTAssertEqual(scroll.title, "Scroll")
+        XCTAssertNotNil(scroll.image)
+        XCTAssertEqual(scroll.accessibilityLabel(), "Scroll")
+        var requests: [ScreenshotCommand] = []
+        toolbar.onCommand = { requests.append($0) }
+        scroll.performClick(nil)
+        XCTAssertEqual(requests, [.scroll])
+
+        canvas.busy = true
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+        XCTAssertFalse(toolbar.focusableControls.contains(scroll))
+        canvas.busy = false
+        canvas.selection = .zero
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+
+        canvas.selection = canvas.bounds
+        canvas.commit(ScreenshotAnnotation(tool: .pen, points: [.zero, CGPoint(x: 40, y: 40)]))
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+        XCTAssertTrue(scroll.accessibilityHelp()?.contains("before editing") == true)
+        scroll.performClick(nil)
+        XCTAssertEqual(requests, [.scroll])
+        canvas.undo()
+        toolbar.refresh()
+        XCTAssertTrue(scroll.isEnabled)
+        XCTAssertTrue(scroll.accessibilityHelp()?.contains("Done") == true)
+        XCTAssertTrue(toolbar.focusableControls.contains(scroll))
+    }
+
+    func testScrollIconAndTitleStayCenteredOnOneLineWhenToolbarWraps() throws {
+        for width: CGFloat in [320, 390, 768, 1440] {
+            let (canvas, toolbar, _, _) = try fixture()
+            let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
+            toolbar.configure(availableWidth: width)
+            toolbar.setFrameSize(toolbar.fittingSize)
+            toolbar.layoutSubtreeIfNeeded()
+            let frames = try XCTUnwrap(scroll.leadingLabelFrames)
+            let size = (scroll.title as NSString).size(withAttributes: [.font: scroll.font ?? NSFont.systemFont(ofSize: 13)])
+            XCTAssertEqual(frames.label.size, size)
+            XCTAssertEqual(frames.icon.midY, frames.label.midY, accuracy: 0.5)
+            XCTAssertLessThan(frames.icon.maxX, frames.label.minX)
+            let group = frames.icon.union(frames.label)
+            XCTAssertTrue(scroll.bounds.insetBy(dx: 6, dy: 1).contains(group))
+            XCTAssertEqual(group.midX, scroll.bounds.midX, accuracy: 0.5)
+            XCTAssertTrue(toolbar.bounds.contains(scroll.convert(scroll.bounds, to: toolbar)))
+            canvas.busy = true
+            toolbar.refresh()
+            toolbar.layoutSubtreeIfNeeded()
+            XCTAssertEqual(scroll.leadingLabelFrames?.icon, frames.icon)
+            XCTAssertEqual(scroll.leadingLabelFrames?.label, frames.label)
+        }
+    }
+
     func testOnlyOldStockDefaultsMigrateAndCustomOrLaterAssignmentsSurvive() throws {
         let (_, _, _, defaults) = try fixture()
         let oldStock = ["up": "pen", "down": "blur", "left": "undo", "right": "copy"]
@@ -237,6 +316,11 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
                     button.mouseExited(with: event)
                     XCTAssertEqual(try render("-disabled-exit"), disabled, "Disabled shortcut pairs suppress hover")
                 }
+                canvas.busy = false
+                canvas.undo()
+                toolbar.refresh()
+                toolbar.layoutSubtreeIfNeeded()
+                _ = try render("-scroll")
                 XCTAssertFalse(window.isVisible)
             }
         }

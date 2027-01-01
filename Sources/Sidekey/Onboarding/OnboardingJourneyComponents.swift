@@ -215,8 +215,11 @@ struct OnboardingBadge: View {
 struct OnboardingModelProgressStrip: View {
     @ObservedObject var onDevice: OnDeviceSpeechModelController
 
+    var dropAccessMissing = false
+
     /// The strip's line for a state; nil hides the strip.
-    static func line(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft?) -> String? {
+    static func line(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft?,
+                     dropAccessMissing: Bool = false) -> String? {
         let left = OnDeviceSpeechProgressText.timeLeft(timeLeft ?? .estimating)
         switch status {
         case .downloading(let fraction):
@@ -224,14 +227,14 @@ struct OnboardingModelProgressStrip: View {
                 ? "Speech model · starting the download"
                 : "Speech model · \(OnDeviceSpeechCard.Presentation.percent(fraction))% · \(left)"
         case .preparing: return "Speech model · preparing · \(left)"
-        case .ready: return "Speech model ready · Drop works now"
+        case .ready: return dropAccessMissing ? "Speech model ready" : "Speech model ready · Drop works now"
         case .loadFailed: return "Speech model didn't load · try again in Settings"
         case .notDownloaded, .failed: return nil
         }
     }
 
     var body: some View {
-        if let line = Self.line(onDevice.status, timeLeft: onDevice.timeLeft) {
+        if let line = Self.line(onDevice.status, timeLeft: onDevice.timeLeft, dropAccessMissing: dropAccessMissing) {
             HStack(spacing: 7) {
                 // The slot stays when hidden, so Ready does not move the text.
                 Image(systemName: "checkmark.circle.fill")

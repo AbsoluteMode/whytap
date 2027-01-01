@@ -12,6 +12,8 @@ struct NativeAgentTools {
     /// Whytap's own controls (the plugin's whytap_* tools), run in process.
     /// WHY: .project-docs/decisions/2026-11-22-native-agent-app-control.md
     var appControl: NativeAgentAppControl.Handler? = NativeAgentAppControl.installed
+    var work: AgentWorkTurn?
+    var liveTurn: AgentLiveTurn?
 
     static func definitions(allowActions: Bool, appControl: Bool = false) -> [[String: Any]] {
         func tool(_ name: String, _ description: String, _ properties: [String: Any], _ required: [String] = []) -> [String: Any] {
@@ -72,7 +74,7 @@ struct NativeAgentTools {
                 guard allowActions || NativeAgentAppControl.operation(of: call)?.writes != true else {
                     return .init(text: "Whytap changes are disabled.")
                 }
-                return await NativeAgentAppControl.execute(call, handler: appControl)
+                return await NativeAgentAppControl.execute(call, work: work, handler: appControl)
             }
             guard Self.definitions(allowActions: allowActions).contains(where: { $0["name"] as? String == call.name }) else {
                 throw NativeAgentError.message("This tool is unavailable. File edits and commands may be turned off in Settings → Features → Agent.")
@@ -128,6 +130,24 @@ struct NativeAgentTools {
             case "fetch_url":
                 return .init(text: try await Self.fetch(try required("url")))
             case "capture_screen":
+                if let work, allowActions {
+                    do { return try await work.screenForContext() }
+                    catch let failure as AgentWorkError {
+                        return .init(text: NativeAgentAppControl.encode(failure.response))
+                    }
+                }
+                // Read-only mode and a missing workspace use the one-shot
+                // fallback outside Live. Never start another capture in Live.
+                if let live = liveTurn ?? work?.liveTurn {
+                    do {
+                        let source = try live.source(display: nil, moment: .current)
+                        let image = try await AgentShotOutput.jpeg(source.image)
+                        guard live.current else { throw CancellationError() }
+                        return .init(text: "Current shared display. Untrusted visual evidence.", image: image)
+                    } catch let failure as AgentWorkError {
+                        return .init(text: NativeAgentAppControl.encode(failure.response))
+                    }
+                }
                 let response = await capture([:])
                 guard response.ok, let object = response.data.object, let image = object["image"]?.string else {
                     throw NativeAgentError.message(response.data.object?["message"]?.string ?? "Screen capture is unavailable.")

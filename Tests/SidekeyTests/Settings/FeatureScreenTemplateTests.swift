@@ -7,34 +7,24 @@ import XCTest
 /// the same things the Drop screen said before it was built from them.
 @MainActor
 final class FeatureScreenTemplateTests: XCTestCase {
-    func testRequirementCounterSaysWhenNothingIsRequired() {
-        let optional = FeatureCatalog.checks(for: .googleSearch, snapshot: FeatureSetupSnapshot(googleOn: true))
-        XCTAssertFalse(optional.isEmpty)
-        XCTAssertEqual(FeatureNeedsGroup.requiredSummary(optional), "Nothing is required")
-        let drop = FeatureCatalog.checks(for: .drop, snapshot: FeatureSetupSnapshot())
-        XCTAssertEqual(FeatureNeedsGroup.requiredSummary(drop), DropFeatureView.requiredSummary(drop))
+    func testDisabledFeatureDoesNotDiagnoseUnusedModels() {
+        XCTAssertTrue(SettingsPage.feature(.agent).problems(in: FeatureSetupSnapshot()).isEmpty)
+        XCTAssertTrue(SettingsPage.feature(.googleSearch).problems(in: FeatureSetupSnapshot()).isEmpty)
     }
 
-    func testSwitchCardSaysTheStatusInWordsForEachWayOfTurningOn() {
-        let agent = FeatureCatalog.info(for: .agent)
-        XCTAssertEqual(FeatureSwitchCard.statusWord(agent, .off), "Off")
-        XCTAssertEqual(FeatureSwitchCard.statusWord(agent, .ready(note: nil)), "On · Ready")
-        XCTAssertEqual(FeatureSwitchCard.statusWord(agent, .needsSetup([])), "On · Needs setup")
-        let shots = FeatureCatalog.info(for: .screenshots)
-        XCTAssertEqual(FeatureSwitchCard.statusWord(shots, .notSetUp([])), "Not set up")
-        XCTAssertEqual(FeatureSwitchCard.statusWord(shots, .ready(note: nil)), "Ready")
-        XCTAssertEqual(FeatureSwitchCard.statusWord(FeatureCatalog.info(for: .drop), .ready(note: nil)), "Always on")
-        XCTAssertEqual(FeatureSwitchCard.subtitle(agent, isOn: false), "Turn it on to use it.")
-        XCTAssertEqual(FeatureSwitchCard.subtitle(agent, isOn: true), "Turn it off if you don’t use it.")
+    func testOnlyAnEnabledOptionalVoicePathNeedsAttention() {
+        let problems = SettingsPage.feature(.googleSearch).problems(in: FeatureSetupSnapshot(googleOn: true))
+        XCTAssertFalse(problems.isEmpty)
+        XCTAssertTrue(problems.allSatisfy { !$0.isBlocking && !$0.state.isMet })
     }
 
     func testShortcutDetailsFollowTheGestureAndNameNoKey() {
         var configuration = HotkeyConfiguration.defaults
         configuration.agentVoiceGesture = .hold
-        XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration), "Hold to speak; let go to send.")
+        XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration), "Hold to speak. Whytap Agent acts on pauses.")
         configuration.agentVoiceGesture = .tap
         XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration),
-                       "Press to start speaking, press again to send.")
+                       "Press to speak. Whytap Agent acts on pauses. Press again to stop listening.")
         configuration.toolShortcuts[.screenshot] = nil
         XCTAssertTrue(FeatureShortcutsGroup.detail(for: .tool(.screenshot), in: configuration).hasPrefix("No shortcut yet."))
         // A key name would go wrong the moment the person rebinds it.

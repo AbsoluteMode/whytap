@@ -104,8 +104,8 @@ Whytap before `brew install` or `brew upgrade` replaces the app.
 `brew uninstall --cask whytap` removes the app only, like moving it to Trash
 (see [removal](#troubleshooting-and-removal)). `brew uninstall --cask --zap whytap`
 also deletes Whytap's data in your user Library folder, including meeting notes, history
-and the Case vault. Make a backup first (**Settings → Backup**). Keychain items are
-never touched.
+and the Case vault. [Back up your data](backup.md) first in **Settings → General →
+Backup & sync**. Keychain items are never touched.
 
 ## Moving from Exodia or an older Whytap
 
@@ -123,13 +123,29 @@ changing this GitHub repository does not migrate those feeds.
 
 ## First launch
 
-The first launch on a Mac shows the island and opens setup. Whytap skips
-steps you have already completed. You can set up permissions and keys later
-in Settings.
+The tour shows four things you can do on your Mac. Use **Continue** to
+move on or go back with the arrow. The examples need no keys or permissions.
+Open `whytap://show/onboarding` to revisit the tour.
+
+1. **Type with your voice.** Watch Drop type a sample. If you already use
+   Drop, try your own shortcut in the field. **Set up Drop** connects it.
+2. **Meeting Notes.** Whytap detects meetings and offers to record.
+   Choose **Take notes** to start. When you leave, recording stops
+   automatically. A language model (LLM) turns the transcript into notes
+   with decisions and next steps. You can also keep just the transcript.
+3. **Whytap Agent.** Connect an LLM that can use tools. With access to Jira
+   and Git, the agent can answer project questions during a call, such as
+   “Did we merge the fix for APP-142?” You choose which tools it can access.
+4. **Your tools live in Edge.** Hover over the indicated light. To save a
+   task in your own To Do list, enter a title and click **Add**. **Overview**
+   opens [whytap.ai](https://whytap.ai/). Click **Finish** to close the tour.
+
+### Optional Drop setup
 
 1. **Language and speech.** Choose the language you speak or use automatic
-   detection. On Apple Silicon, **On this Mac** downloads a speech model
-   (about 470 MB) that works offline after setup. It supports 25 European
+   detection. On Apple Silicon, choosing **On this Mac** starts the download
+   of Parakeet Ultra (about 630 MB) for offline speech recognition.
+   Ultra supports 25 European
    languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
    Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
    Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
@@ -137,15 +153,10 @@ in Settings.
    ElevenLabs, OpenAI or your own server. Choose a provider or server on
    Intel or for a language outside the local model's list. Whytap stores
    provider keys in macOS Keychain.
-2. **Language model.** You can set up a model for Drop Smart cleanup,
-   Meeting Notes and Translate, or skip this step.
-3. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
-   Whytap if macOS asks you to after changing a permission. Screen Recording
-   is optional. Meeting recording also asks for System Audio Recording.
-4. **Try Drop and finish.** Focus the sample field, hold **Space**, speak,
-   then release. The Toolbox step shows the tools available when you hover
-   over the island. The last step offers help at whytap.ai and a **Finish**
-   button.
+2. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
+   Whytap if macOS asks you to after changing a permission.
+3. **Try Drop.** Back in the tour, hold **Space** in the field, speak and
+   release. Use your own shortcut if you changed it.
 
 Later you can change everything in **Settings → Keys & models** (keys, the On
 this Mac model, a model per feature) and **Settings → Permissions**. A feature
@@ -153,16 +164,58 @@ without a model opens Keys & models on its row when you use it; Whytap never
 picks another provider for you. If you used **Local** before October 2026,
 choose a speech model again: the old local models were removed.
 
+### Automatic update from Parakeet v3 to Ultra
+
+If Parakeet v3 is installed on your Apple Silicon Mac, Whytap downloads
+Ultra from Hugging Face in the background when it starts (about 630 MB).
+You can keep dictating with v3 until Ultra loads successfully on your Mac.
+If you're offline or the update fails, Whytap keeps v3 available and tries
+again the next time it starts. Existing dictations finish on v3. The next
+one uses Ultra once it is ready. Your provider choices stay the same.
+Whytap keeps the old v3 files for rollback, so the two versions together
+take about 1.1 GB.
+
+To remove both versions, click **Remove** under **Settings → Keys & models →
+API keys → On this Mac**. This clears the model choice for features that
+used local speech. To reinstall Ultra, click **Download** in the same card.
+
+Moondream trained [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+from NVIDIA’s [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+FluidInference [converted Ultra to Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml)
+and quantized the encoder to 8 bits. The model weights are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ### Set up the optional Agent
 
-1. Add your OpenAI, Anthropic or OpenRouter key in **Settings → Keys & models → API keys**.
+1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
+   OpenRouter key or an **LLM** under **Custom server**. Skip this step if
+   you already set up your model.
 2. In **Settings → Features → Agent**, choose a model that supports tools and
-   turn on **Agent**. You can also pick the model in **Keys & models → Models → Agent**.
+   turn on **Agent**.
 3. Tap **Right Command** to type a question. To ask by voice, set up speech
    and hold **Right Command**.
 
-Your provider bills model requests. See the [Agent guide](agent.md#connect)
+Your provider may charge for model requests. See the [Agent guide](agent.md#connect)
 for setup after an update, action approvals and voice settings.
+
+### Choose a text model and its settings
+
+Open **Settings → Keys & models → Models → LLM**. Choose a provider and
+model in the same menu. Below it, set the options your model supports.
+
+- **Reasoning** sets how much the model reasons. **Auto** keeps each feature's usual behavior.
+- **Priority** requests faster processing and can cost more. OpenRouter requires
+  **Provider → Auto** and a working Priority endpoint.
+
+Open **Advanced** and expand a feature to override its provider, model or
+individual options. For example, set Priority to Off for Drop Smart while
+keeping the shared setting for meeting notes. Choose **Shared** in either
+menu to follow the common value again. For a different model, use
+**Use shared model and settings** to restore both together.
+
+This Mac remembers your choices for each provider and model. **Advanced →
+Agent LLM** and **Features → Agent** edit the same dedicated model for
+Whytap Agent. **Agent voice** selects speech recognition for spoken questions.
 
 ## What it costs
 
@@ -190,13 +243,13 @@ It is built for people and teams who already have one of these:
 | --- | --- | --- |
 | Drop Fast | On this Mac | a speech provider or server on Intel |
 | Drop Smart | speech only | a language model for the cleanup |
-| Agent (text) | no | an OpenAI, Anthropic or OpenRouter API key and a model with tool support |
+| Agent (text) | if your server accepts requests without a key | a model with tool support on OpenAI, Anthropic, OpenRouter or your own OpenAI-compatible server |
 | Agent (voice) | On this Mac for speech | the same Agent setup, plus a speech provider or server on Intel |
 | Voice search | On this Mac | a speech provider or server on Intel |
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |
 | Translate | no | a language model |
 | Subtitles | no | an OpenAI key, about $3 per hour of audio (from the version after 2.2.26; 2.2.26 uses a speech model plus a language model) |
-| Shot (OCR, blur), History, To-do, Case, Notify, Display | yes | nothing |
+| Shot (OCR, blur), History, Tasks, Case, Notify, Display | yes | nothing |
 | Switch (beta, off until you turn it on) | yes | nothing: an English layout and one of the thirteen supported ones, and Keyboard control |
 
 The free tiers listed under Keys & models → API hints and in the README are

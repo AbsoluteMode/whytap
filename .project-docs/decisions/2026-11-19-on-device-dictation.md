@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Streaming/OnDevice/OnDeviceDictationTests.swift
     confirmed_at: 2026-11-19
-related: [2026-10-18-remove-local-models.md, 2026-10-19-api-and-models.md, 2026-10-18-legacy-model-cleanup.md, 2026-10-18-provider-batch-transcription.md, 2026-11-21-on-device-everywhere.md, 2026-11-21-first-launch-onboarding.md, 2026-11-27-compact-key-tiles.md, 2026-11-28-on-device-model-preparation.md]
+related: [2026-10-18-remove-local-models.md, 2026-10-19-api-and-models.md, 2026-10-18-legacy-model-cleanup.md, 2026-10-18-provider-batch-transcription.md, 2026-11-21-on-device-everywhere.md, 2026-11-21-first-launch-onboarding.md, 2026-11-27-compact-key-tiles.md, 2026-11-28-on-device-model-preparation.md, 2026-12-24-parakeet-ultra.md]
 ---
 
 ## Context
@@ -91,8 +91,10 @@ through Core ML with no further dependency.
 
 - An independent review of the first commit found eight defects, fixed in
   the second: a take past the engine's 20 MB turn buffer (about 11 minutes)
-  was pasted cut short, so the session keeps its own copy of the stream; live
-  text counted a scrolled window as new text, which held Drop auto-stop
+  was pasted cut short, so the session originally kept a separate copy
+  of the entire stream. The current [capture path](../../docs/architecture.md)
+  shares the contiguous prefix with recovery and retains the full stream
+  independently once the engine rejects a packet. Live text counted a scrolled window as new text, which held Drop auto-stop
   through a pause, so only a changed ending counts; idle eviction or Remove
   could unload the model under a decode, so decodes hold the model
   (`acquire`/`release`); a download finishing replaced another provider's

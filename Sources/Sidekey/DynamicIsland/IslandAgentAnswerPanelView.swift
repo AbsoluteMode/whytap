@@ -8,6 +8,7 @@ import SwiftUI
 /// placeholder are rendered THERE, not duplicated here.
 @MainActor
 struct IslandAgentAnswerPanelView: View {
+    @Environment(\.islandEdgeStyle) private var edge
     private static let verticalPadding: CGFloat = 12
     static let approvalGap = IslandFrameLayout.agentWingGap + verticalPadding + AgentAnswerBodyView.topPadding
 
@@ -17,6 +18,8 @@ struct IslandAgentAnswerPanelView: View {
     /// the same centred dorozhka as the hover panel (pill width, centred under
     /// the notch) rather than the old fixed 336pt trailing card.
     var panelWidth: CGFloat = IslandFrameLayout.agentAnswerPanelWidth
+    /// The side away from the light, where nothing else of Whytap stands.
+    var closeEdge: HorizontalEdge = .trailing
 
     /// Resolves which `UsefulLinksBlock` the panel should attach the
     /// selection chip to: the LAST one in the rendered block list. A turn
@@ -58,15 +61,16 @@ struct IslandAgentAnswerPanelView: View {
         // No detached-panel background: the answer's components (query pill,
         // text, blocks) read as separate elements floating on the wallpaper
         // rather than inside one dark frosted card.
-        AgentAnswerBodyView(
+        LiveAnswerStack(
             store: responseStore,
             usefulLinksSelectionState: linksSelection,
             contentMaxWidth: panelWidth,
-            contentMaxHeight: IslandFrameLayout.agentAnswerZoneHeight - 2 * Self.verticalPadding
+            contentMaxHeight: IslandFrameLayout.agentAnswerZoneHeight - 2 * Self.verticalPadding,
+            closeEdge: closeEdge
         )
         // Vertical padding only: horizontal inset is dropped so the pills reach
         // the island's edges (they were ~24pt narrower than the Dynamic Island).
-        .padding(.vertical, Self.verticalPadding)
+        .padding(.vertical, edge ? 0 : Self.verticalPadding)
         .frame(width: panelWidth, alignment: .topLeading)
     }
 }

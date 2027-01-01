@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-/// Settings → Other → "Show island on": which display anchors the Dynamic
+/// Settings → General → "Show edge light on": which display anchors the Dynamic
 /// Island (and every overlay panel that follows it).
 ///
 /// "Automatic" (nil) delegates to `IslandScreenResolver.selectDescriptor`'s

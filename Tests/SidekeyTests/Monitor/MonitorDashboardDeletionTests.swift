@@ -27,9 +27,9 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         try Data(json.utf8).write(to: dashboards.appendingPathComponent(file ?? "\(id).json"))
     }
 
-    private func makeStore() -> MonitorStore {
+    private func makeStore() async -> MonitorStore {
         let store = MonitorStore(root: root, collector: { _ in throw CancellationError() })
-        store.reloadFiles()
+        await store.reloadFiles()
         return store
     }
 
@@ -58,7 +58,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         try Data("print(1)\n".utf8).write(to: collector.appendingPathComponent("collect.py"))
         try Data(#"{"servers":[]}"#.utf8).write(to: root.appendingPathComponent("servers.json"))
 
-        let store = makeStore()
+        let store = await makeStore()
         let board = try XCTUnwrap(store.dashboards.first { $0.id == "openai-usage" })
         var askedTitle: String?
         let outcome = await MonitorDashboardDeletion(
@@ -78,7 +78,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     func testCancelKeepsEverything() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic")
         try writeDashboard("openai-usage", title: "OpenAI")
-        let store = makeStore()
+        let store = await makeStore()
         let board = try XCTUnwrap(store.dashboards.first)
 
         let outcome = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: false)).delete(board)
@@ -94,18 +94,18 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     func testDeletedBoardStaysGoneAfterRelaunchAndCollectorRewrite() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic")
         try writeDashboard("openai-usage", title: "OpenAI")
-        let store = makeStore()
+        let store = await makeStore()
         let board = try XCTUnwrap(store.dashboards.first { $0.id == "anthropic-budget" })
         _ = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true)).delete(board)
 
         // Relaunch: a new store over the same Monitor folder.
-        let relaunched = makeStore()
+        let relaunched = await makeStore()
         XCTAssertEqual(relaunched.dashboards.map(\.id), ["openai-usage"])
 
         // The collector runs again and rewrites its snapshot (any file name).
         try writeDashboard("anthropic-budget", title: "Anthropic", file: "anthropic-budget.json")
-        relaunched.reloadFiles()
-        store.reloadFiles()
+        await relaunched.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(relaunched.dashboards.map(\.id), ["openai-usage"])
         XCTAssertEqual(store.dashboards.map(\.id), ["openai-usage"])
         XCTAssertNil(relaunched.dashboardError, "a hidden board is not reported as a broken file")
@@ -126,8 +126,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     func testOpenBoardDeletedFromAnotherSurfaceIsAlreadyGone() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic")
-        let island = makeStore()
-        let toolbox = makeStore()
+        let island = await makeStore()
+        let toolbox = await makeStore()
         let board = try XCTUnwrap(toolbox.dashboards.first)
 
         let first = await MonitorDashboardDeletion(store: island, prompts: prompts(answer: true)).delete(board)
@@ -140,7 +140,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     func testDuplicateCopiesOfTheBoardAreAllRemoved() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic", file: "a.json")
         try writeDashboard("anthropic-budget", title: "Anthropic", file: "b.json")
-        let store = makeStore()
+        let store = await makeStore()
         let board = try XCTUnwrap(store.dashboards.first)
 
         let outcome = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true)).delete(board)
@@ -153,7 +153,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     func testUnreadableRemovedListFailsWithoutDeletingAndShowsEveryBoard() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic")
         try Data("not json".utf8).write(to: MonitorRemovedDashboards.url(root: root))
-        let store = makeStore()
+        let store = await makeStore()
         XCTAssertEqual(store.dashboards.map(\.id), ["anthropic-budget"])
         XCTAssertNotNil(store.dashboardError)
         let board = try XCTUnwrap(store.dashboards.first)
@@ -168,10 +168,14 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: MonitorRemovedDashboards.url(root: root), encoding: .utf8), "not json")
     }
 
-    func testInvalidIDsCannotBeDeleted() {
-        let store = makeStore()
-        XCTAssertThrowsError(try store.deleteDashboard(id: "../servers"))
-        XCTAssertThrowsError(try store.deleteDashboard(id: ""))
+    func testInvalidIDsCannotBeDeleted() async {
+        let store = await makeStore()
+        for id in ["../servers", ""] {
+            do {
+                _ = try await store.deleteDashboard(id: id)
+                XCTFail("Invalid ID accepted")
+            } catch { XCTAssertEqual(error as? MonitorValidationError, .invalidDashboard) }
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: MonitorRemovedDashboards.url(root: root).path))
     }
 
@@ -186,12 +190,12 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         return data
     }
 
-    private func serverStore(_ calls: SSHCalls) -> MonitorStore {
+    private func serverStore(_ calls: SSHCalls) async -> MonitorStore {
         let store = MonitorStore(root: root, collector: { server in
             await MainActor.run { calls.servers.append(server.id) }
             throw CancellationError()
         })
-        store.reloadFiles()
+        await store.reloadFiles()
         return store
     }
 
@@ -199,7 +203,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let servers = try writeServers()
         try writeDashboard("openai-usage", title: "OpenAI")
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         await store.refreshServers()
         XCTAssertEqual(calls.servers, ["sferyx"], "listed Server status polls its servers")
         XCTAssertFalse(store.serverStatusRemoved)
@@ -219,7 +223,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         XCTAssertEqual(try MonitorRemovedDashboards.load(root: root).ids, ["server-status"])
 
         // Relaunch: still deleted, still no SSH.
-        let relaunched = serverStore(calls)
+        let relaunched = await serverStore(calls)
         XCTAssertTrue(relaunched.serverStatusRemoved)
         await relaunched.refreshServers()
         XCTAssertEqual(calls.servers, ["sferyx"])
@@ -232,7 +236,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     func testCancelKeepsServerStatus() async throws {
         _ = try writeServers()
-        let store = serverStore(SSHCalls())
+        let store = await serverStore(SSHCalls())
         let outcome = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: false))
             .delete(id: MonitorStore.serverStatusID, title: "Server status")
         XCTAssertEqual(outcome, .cancelled)
@@ -244,13 +248,13 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         _ = try writeServers()
         try MonitorRemovedDashboards(ids: ["server-status", "openai-usage"]).save(root: root)
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         await store.refreshServers()
         XCTAssertEqual(calls.servers, [])
 
         // customize.py restore-dashboard server-status takes the ID off the list.
         try MonitorRemovedDashboards(ids: ["openai-usage"]).save(root: root)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertFalse(store.serverStatusRemoved)
         await store.refreshServers()
         XCTAssertEqual(calls.servers, ["sferyx"])
@@ -262,7 +266,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     /// nothing and shows its empty text instead of a Server status row.
     func testFreshMonitorHasNoServerStatusBoard() async throws {
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         XCTAssertFalse(store.serverStatusListed)
         XCTAssertFalse(store.serverStatusRemoved)
         XCTAssertNil(store.serverError)
@@ -280,7 +284,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         try Data(#"{"refreshSeconds":15,"servers":[]}"#.utf8).write(to: root.appendingPathComponent("servers.json"))
         try writeDashboard("openai-usage", title: "OpenAI")
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         XCTAssertFalse(store.serverStatusListed)
         XCTAssertNil(store.serverError)
         await store.refreshServers()
@@ -293,18 +297,18 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     /// next reload, and goes away again when the servers are taken out.
     func testServerStatusAppearsOnceServersAreSetUpAndLeavesWithThem() async throws {
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         XCTAssertFalse(store.serverStatusListed)
 
         _ = try writeServers()
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertTrue(store.serverStatusListed)
         XCTAssertEqual(store.readings.map(\.server.id), ["sferyx"])
         await store.refreshServers()
         XCTAssertEqual(calls.servers, ["sferyx"])
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("servers.json"))
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertFalse(store.serverStatusListed)
         XCTAssertTrue(store.readings.isEmpty)
         await store.refreshServers()
@@ -313,9 +317,9 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     /// A servers.json that cannot be read is a setup attempt: the board is
     /// listed and says what is wrong, instead of silently disappearing.
-    func testBrokenServersFileKeepsTheBoardWithItsError() throws {
+    func testBrokenServersFileKeepsTheBoardWithItsError() async throws {
         try Data("{ not json".utf8).write(to: root.appendingPathComponent("servers.json"))
-        let store = makeStore()
+        let store = await makeStore()
         XCTAssertTrue(store.serverStatusListed)
         XCTAssertNotNil(store.serverError)
         XCTAssertTrue(store.readings.isEmpty)
@@ -323,25 +327,26 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     func testDeletedServerStatusStaysUnlistedWithServersSetUp() async throws {
         _ = try writeServers()
-        let store = serverStore(SSHCalls())
+        let store = await serverStore(SSHCalls())
         XCTAssertTrue(store.serverStatusListed)
         _ = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true))
             .delete(id: MonitorStore.serverStatusID, title: "Server status")
         XCTAssertFalse(store.serverStatusListed)
-        XCTAssertFalse(serverStore(SSHCalls()).serverStatusListed, "still unlisted after relaunch")
+        let relaunched = await serverStore(SSHCalls())
+        XCTAssertFalse(relaunched.serverStatusListed, "still unlisted after relaunch")
     }
 
     /// An unreadable deleted list pauses a set-up Server status with a
     /// notice, but does not invent the board for a user without servers.
-    func testUnreadableListDoesNotListServerStatusWithoutServers() throws {
+    func testUnreadableListDoesNotListServerStatusWithoutServers() async throws {
         try Data("invalid".utf8).write(to: MonitorRemovedDashboards.url(root: root), options: .atomic)
-        let store = makeStore()
+        let store = await makeStore()
         XCTAssertNotNil(store.dashboardError)
         XCTAssertFalse(store.serverStatusListed)
         XCTAssertNil(store.serverError)
 
         _ = try writeServers()
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertTrue(store.serverStatusListed)
         XCTAssertNotNil(store.serverError, "set-up Server status says it is paused")
         XCTAssertTrue(store.readings.isEmpty)
@@ -351,9 +356,13 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let monitor = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/Sidekey/Monitor")
-        for name in ["MonitorHoverPanel.swift", "MonitorWindowController.swift"] {
+        // The window renders just the selected board. Only the hover panel lists boards.
+        for (name, condition) in [
+            ("MonitorHoverPanel.swift", "if store.serverStatusListed {"),
+            ("MonitorWindowController.swift", "if id == MonitorStore.serverStatusID && store.serverStatusListed {")
+        ] {
             let source = try String(contentsOf: monitor.appendingPathComponent(name), encoding: .utf8)
-            XCTAssertTrue(source.contains("if store.serverStatusListed {"), name)
+            XCTAssertTrue(source.contains(condition), name)
             XCTAssertFalse(source.contains("!store.serverStatusRemoved"), name)
             XCTAssertFalse(source.contains("Open Server status"), name)
         }
@@ -368,13 +377,15 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     /// The empty text must not give the panel a minimum height: a first
     /// version (fixedSize) grew a 290 pt host to 1265 pt and moved every
     /// click target with it.
-    func testEmptyMonitorKeepsItsHostSize() throws {
+    func testEmptyMonitorKeepsItsHostSize() async throws {
         _ = NSApplication.shared
-        let store = makeStore()
+        let store = await makeStore()
         XCTAssertTrue(MonitorHoverPanel.pickerIsEmpty(serverStatusListed: store.serverStatusListed,
                                                       dashboardCount: store.dashboards.count))
-        for size in [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)] {
-            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {}))
+        let sizes = [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)]
+        for (size, edge) in sizes.flatMap({ [($0, false), ($0, true)] }) {
+            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {})
+                .environment(\.islandEdgeStyle, edge))
             let window = NSPanel(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
@@ -382,7 +393,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
             view.frame = NSRect(origin: .zero, size: size)
             for _ in 0..<3 {
                 view.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                try await Task.sleep(for: .milliseconds(10))
             }
             XCTAssertEqual(view.frame.size, size)
             store.stop()
@@ -413,7 +424,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
             await MainActor.run { contacted.value += 1 }
             throw CancellationError()
         }
-        store.reloadFiles()
+        await store.reloadFiles()
         let poll = Task { await store.refreshServers() }
         await fulfillment(of: [began], timeout: 2)
 
@@ -457,12 +468,12 @@ final class MonitorDashboardDeletionTests: XCTestCase {
                 await MainActor.run { contacted.servers.append(server.id) }
                 throw CancellationError()
             }
-            store.reloadFiles()
+            await store.reloadFiles()
             let poll = Task { await store.refreshServers() }
             await fulfillment(of: [began], timeout: 2)
 
             try step.change()
-            store.reloadFiles()
+            await store.reloadFiles()
             release.continuation.yield(())
             release.continuation.finish()
             let finished = await poll.value
@@ -493,11 +504,11 @@ final class MonitorDashboardDeletionTests: XCTestCase {
             await MainActor.run { contacted.servers.append(server.id) }
             throw CancellationError()
         }
-        store.reloadFiles()
+        await store.reloadFiles()
         let poll = Task { await store.refreshServers() }
         await fulfillment(of: [began], timeout: 2)
-        store.reloadFiles()
-        store.reloadFiles()
+        await store.reloadFiles()
+        await store.reloadFiles()
         release.continuation.yield(())
         release.continuation.finish()
         let finished = await poll.value
@@ -527,7 +538,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         await fulfillment(of: [began], timeout: 2)
         try Data(#"{"servers":[{"id":"other","name":"Other","group":"Team","sshTarget":"other"}]}"#.utf8)
             .write(to: root.appendingPathComponent("servers.json"))
-        store.reloadFiles()
+        await store.reloadFiles()
         release.continuation.yield(())
         release.continuation.finish()
         // Well under refreshSeconds (15 s): the next 2 s loop turn polls it.
@@ -542,7 +553,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let began = XCTestExpectation(description: "second surface reached authentication")
         let release = AsyncStream<Void>.makeStream()
         let contacted = Counter()
-        let island = serverStore(SSHCalls())
+        let island = await serverStore(SSHCalls())
         let toolbox = MonitorStore(root: root) { _ in
             began.fulfill()
             for await _ in release.stream { break }
@@ -572,8 +583,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         try Data(contentsOf: root.appendingPathComponent("servers.json"))
             .write(to: otherRoot.appendingPathComponent("servers.json"))
         let other = MonitorStore(root: otherRoot, collector: { _ in throw CancellationError() })
-        other.reloadFiles()
-        let store = serverStore(SSHCalls())
+        await other.reloadFiles()
+        let store = await serverStore(SSHCalls())
 
         _ = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true))
             .delete(id: MonitorStore.serverStatusID, title: "Server status")
@@ -588,18 +599,18 @@ final class MonitorDashboardDeletionTests: XCTestCase {
     func testUnreadableListPausesServerPollingUntilItCanBeRead() async throws {
         _ = try writeServers()
         let calls = SSHCalls()
-        let store = serverStore(calls)
+        let store = await serverStore(calls)
         _ = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true))
             .delete(id: MonitorStore.serverStatusID, title: "Server status")
         try Data("invalid".utf8).write(to: MonitorRemovedDashboards.url(root: root), options: .atomic)
 
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertNotNil(store.dashboardError)
         XCTAssertNotNil(store.serverError, "Server status says it is paused")
         await store.refreshServers()
         XCTAssertEqual(calls.servers, [])
 
-        let relaunched = serverStore(calls)
+        let relaunched = await serverStore(calls)
         XCTAssertNotNil(relaunched.dashboardError)
         XCTAssertNotNil(relaunched.serverError)
         await relaunched.refreshServers()
@@ -607,7 +618,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
         // Fixed list without server-status: polling resumes.
         try MonitorRemovedDashboards().save(root: root)
-        relaunched.reloadFiles()
+        await relaunched.reloadFiles()
         XCTAssertNil(relaunched.serverError)
         await relaunched.refreshServers()
         XCTAssertEqual(calls.servers, ["sferyx"])
@@ -631,7 +642,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     func testDeleteWaitsForTheInstallerLockAndFailsCleanlyWhenItIsHeld() async throws {
         try writeDashboard("anthropic-budget", title: "Anthropic")
-        let store = makeStore()
+        let store = await makeStore()
         store.removedListLockTimeout = 0.1
         let board = try XCTUnwrap(store.dashboards.first)
 
@@ -658,7 +669,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         try writeDashboard("openai-usage", title: "OpenAI")
         // Saved by another Monitor surface or the installer before this delete.
         try MonitorRemovedDashboards(ids: ["anthropic-budget"]).save(root: root)
-        let store = makeStore()
+        let store = await makeStore()
         let board = try XCTUnwrap(store.dashboards.first)
 
         _ = await MonitorDashboardDeletion(store: store, prompts: prompts(answer: true)).delete(board)
@@ -693,8 +704,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(hover.symbol, idle.symbol)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
-        XCTAssertEqual(idle.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
+        XCTAssertGreaterThan(focus.symbol, idle.symbol)
 
         // A delete in progress disables the ×; the pointer may still be on it.
         let disabled = Look.deleteCross(hovered: false, pressed: false, focused: false, enabled: false)
@@ -714,7 +725,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let focus = Look.row(hovered: false, pressed: false, focused: true, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.row(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.row(hovered: false, pressed: false, focused: false, enabled: false))
     }
@@ -818,7 +829,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
     func testPanelPromptsDeleteThroughTheStoreAndReportFailure() async throws {
         try writeDashboard("openai-usage", title: "OpenAI")
-        let store = makeStore()
+        let store = await makeStore()
         let confirmation = MonitorDeletionConfirmation()
         let deletion = Task { await MonitorDashboardDeletion(store: store, prompts: confirmation.prompts)
             .delete(id: "openai-usage", title: "OpenAI") }
@@ -830,7 +841,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
 
         // A busy list fails: the panel shows its failure card instead of an alert.
         try writeDashboard("try-usage", title: "Try")
-        store.reloadFiles()
+        await store.reloadFiles()
         store.removedListLockTimeout = 0.05
         let lock = open(root.appendingPathComponent(MonitorRemovedDashboards.lockFileName).path, O_RDWR | O_CREAT, 0o600)
         XCTAssertEqual(flock(lock, LOCK_EX | LOCK_NB), 0)
@@ -853,7 +864,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let press = Look.confirmButton(hovered: true, pressed: true, focused: false, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true).focusRing, 0)
+        let focus = Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.confirmButton(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.confirmButton(hovered: false, pressed: false, focused: false, enabled: false))
     }

@@ -63,7 +63,9 @@ struct LiveTextStabilizer {
     /// The provider's text is now `text`, and `visible` is the part of the
     /// line that is on screen. Returns the line's new text.
     mutating func arrived(_ text: String, visible: String, now: TimeInterval) -> String {
-        guard confirmSeconds > 0 else {
+        // An append keeps every visible character. As in merge, it also
+        // cancels a pending correction. No need to count the whole line.
+        guard confirmSeconds > 0, !visible.isEmpty, !text.isEmpty, !text.hasPrefix(visible) else {
             reset(text)
             return text
         }

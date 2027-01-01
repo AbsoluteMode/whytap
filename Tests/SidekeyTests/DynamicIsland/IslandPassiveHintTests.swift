@@ -3,19 +3,6 @@ import XCTest
 
 final class IslandPassiveHintTests: XCTestCase {
 
-    /// When a priority right-band state takes over (agent wing's "listening…",
-    /// meeting slots, update pill), the passive hint must vanish IN THE SAME
-    /// FRAME — `nil` animation. The agent recording face inserts with
-    /// `.transition(.identity)` (instant), so an animated hint fade overlaps
-    /// it: both components read as on-screen at once, and the fade advances on
-    /// the main thread, which dictation start keeps busy — the half-faded hint
-    /// can linger for hundreds of ms. The reveal back to hints stays animated.
-    @MainActor
-    func test_priorityStateHidesHintInstantlyButRevealsAnimated() {
-        XCTAssertNil(IslandView.passiveHintGateAnimation(hasPriorityRightState: true))
-        XCTAssertNotNil(IslandView.passiveHintGateAnimation(hasPriorityRightState: false))
-    }
-
     /// Pins the full hint rotation: Agent Voice, Drop, Agent Text.
     func test_hintsMatchPassiveDynamicIslandSequence() {
         let hints = IslandPassiveHints.hints

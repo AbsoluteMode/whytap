@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -119,6 +120,23 @@ final class IslandIdleControllerTests: XCTestCase {
         XCTAssertEqual(controller.visibility, .hiddenIdle)
     }
 
+    func testNearbyMotionKeepsOneTimerAndTracksTheLastMovement() {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        clock.advance(15)
+        for _ in 0..<1_000 { controller.registerActivity() }
+        XCTAssertEqual(scheduler.scheduleCount, 1)
+        clock.advance(5)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .active)
+        XCTAssertEqual(scheduler.lastDelay, 15)
+        clock.advance(15)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+        XCTAssertFalse(scheduler.hasPending)
+    }
+
     // MARK: - Busy forces .active
 
     /// A blocker rising while the timeout has already elapsed forces `.active`
@@ -194,6 +212,110 @@ final class IslandIdleControllerTests: XCTestCase {
 
         controller.registerActivity()
         XCTAssertEqual(controller.visibility, .active)
+    }
+
+    func testReplacementFlowWakesIslandImmediatelyAndRearmsIdleAfterFailureDisappears() async {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        func makeFlow() -> IslandAgentFlowStore {
+            IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                 dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        }
+        let first = makeFlow()
+        var observation = IslandPanel.observeAgentFlow(first) { controller.updateBusy(first.isActive) }
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+
+        let live = makeFlow()
+        live.sttFailed(message: "fixture", autoDismissDelay: .milliseconds(80))
+        observation = IslandPanel.observeAgentFlow(live) { controller.updateBusy(live.isActive) }
+        defer { observation.cancel() }
+        XCTAssertEqual(controller.visibility, .active)
+        XCTAssertFalse(scheduler.hasPending)
+        await assertEventually("failure disappeared and the replacement flow rearmed idle") {
+            !live.isActive && scheduler.hasPending
+        }
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+
+        live.agentPhaseChanged(.voiceRecording)
+        await assertEventually("a later flow-only change wakes the hidden island") {
+            controller.visibility == .active
+        }
+    }
+
+    func testHistoryRemainsVisibleAfterTheHotkeyLatchClearsUntilDismissal() async throws {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        let state = AppState()
+        let bridge = IslandHoverHitBridge()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        var bindings = Set<AnyCancellable>()
+        controller.$visibility.sink { state.setIdleVisibility($0) }.store(in: &bindings)
+        // No other busy activity or cursor over this drawer.
+        state.$programmaticHoverExpansion.sink { controller.updateBusy($0) }.store(in: &bindings)
+        var actions = IslandActions.noOp
+        actions.historyCards = { _ in
+            [.clipboard(.init(id: 1, createdAt: .distantPast, payload: .text("Test item")))]
+        }
+        actions.pasteHistoryCards = { _ in XCTFail("Reading never pastes") }
+        var keyboard = false
+        let host = NSHostingView(rootView: IslandView(
+            appState: state, onHoverChange: { controller.setDrawerExpanded($0) },
+            onKeyboardFocusRequest: { keyboard = $0 }, hoverHitBridge: bridge,
+            actions: actions, agentFlow: flow
+        ))
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 940, height: 690),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { bindings.removeAll(); window.contentView = nil; window.close() }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(160))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = .init(panel: .history, token: 1)
+        try await settle()
+        XCTAssertFalse(state.programmaticHoverExpansion)
+        clock.advance(90)
+        scheduler.fire()
+        XCTAssertEqual(state.idleVisibility, .active)
+        XCTAssertTrue(bridge.dispatchEnabled && keyboard)
+        XCTAssertFalse(scheduler.hasPending)
+
+        bridge.dismissals.send()
+        try await settle()
+        XCTAssertFalse(bridge.dispatchEnabled || keyboard)
+        XCTAssertEqual(scheduler.lastDelay, timeout)
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(state.idleVisibility, .hiddenIdle)
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
+    func testDrawerAndPointerKeepIndependentHoldsWhenActivityEnds() {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        controller.setDrawerExpanded(true)
+        controller.setHovered(true)
+        controller.setHovered(false)
+        controller.updateBusy(true)
+        controller.updateBusy(false)
+        XCTAssertFalse(scheduler.hasPending)
+        controller.setHovered(true)
+        controller.setDrawerExpanded(false)
+        XCTAssertFalse(scheduler.hasPending)
+        controller.setHovered(false)
+        XCTAssertTrue(scheduler.hasPending)
     }
 
     // MARK: - Hover blocker (B10)

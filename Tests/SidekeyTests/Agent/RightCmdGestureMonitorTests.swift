@@ -135,6 +135,43 @@ final class RightCmdGestureMonitorTests: XCTestCase {
         XCTAssertEqual(harness.machine.state, .idle)
     }
 
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    func testClicksAndShortcutsDuringAConversationDoNotEndTheHold() {
+        let harness = GestureHarness()
+        var talking = true
+        harness.machine.keepsHold = { talking }
+        func hold() {
+            _ = harness.machine.handle(.flagsChanged(rawFlags: Self.rightCmdFlags))
+            _ = harness.machine.handle(.thresholdElapsed)
+            XCTAssertEqual(harness.machine.state, .holding)
+        }
+        hold()
+        _ = harness.machine.handle(.mouseDown)
+        _ = harness.machine.handle(.keyDown(keyCode: 8, rawFlags: Self.rightCmdFlags))
+        _ = harness.machine.handle(.flagsChanged(rawFlags: Self.rightCmdFlags | 0x020000))
+        _ = harness.machine.handle(.flagsChanged(rawFlags: Self.rightCmdFlags))
+        HotkeyFlags.noteConsumedChord()
+        _ = harness.machine.handle(.mouseDown)
+        XCTAssertEqual(harness.machine.state, .holding)
+        XCTAssertEqual(harness.cancels, 0)
+        XCTAssertEqual(harness.holdEnds, 0)
+        _ = harness.machine.handle(.flagsChanged(rawFlags: 0))
+        XCTAssertEqual(harness.holdEnds, 1, "Only key-up ends it")
+        XCTAssertEqual(harness.machine.state, .idle)
+
+        hold()
+        _ = harness.machine.handle(.keyDown(keyCode: RightCmdGestureStateMachine.escapeKeyCode, rawFlags: Self.rightCmdFlags))
+        XCTAssertEqual(harness.cancels, 1, "Escape still cancels")
+        _ = harness.machine.handle(.flagsChanged(rawFlags: 0))
+
+        talking = false
+        hold()
+        _ = harness.machine.handle(.keyDown(keyCode: 8, rawFlags: Self.rightCmdFlags))
+        XCTAssertEqual(harness.cancels, 2, "A slow Command-C before any words is not a conversation")
+        _ = harness.machine.handle(.flagsChanged(rawFlags: 0))
+        XCTAssertEqual(harness.holdEnds, 1)
+    }
+
     func testRightCommandRequiresDeviceSpecificRightCommandBit() {
         let leftCommandOnly = UInt64(0x08 | 0x100000 | 0x100)
 

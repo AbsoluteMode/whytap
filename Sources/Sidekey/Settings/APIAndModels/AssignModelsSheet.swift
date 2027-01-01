@@ -36,14 +36,20 @@ struct AssignModelsSheet: View {
                                 }
                             ), label: item.feature.title)
                         },
-                        trailing: { ProviderKindIcon(kind: item.account.kind) }
+                        trailing: {
+                            if let brand = TranscriptionProviderBrand.localModel(
+                                FeatureRoute(account: item.account, model: item.model), for: item.feature) {
+                                ProviderBrandIcon(brand: brand, size: 16)
+                            } else {
+                                ProviderKindIcon(kind: item.account.kind)
+                            }
+                        }
                     )
                 }
             }
             HStack(spacing: 8) {
-                Spacer()
-                MacButton(title: "Not now", style: .default, action: onNotNow)
-                MacButton(title: "Use", style: .primary, isEnabled: !selected.isEmpty) { onUse(selected) }
+                ConfirmationActionButton(title: "Not now", stretch: true, action: onNotNow)
+                ConfirmationActionButton(title: "Use", isEnabled: !selected.isEmpty, stretch: true) { onUse(selected) }
             }
         }
         .padding(20)

@@ -359,19 +359,14 @@ final class IslandHoverUnpinTests: XCTestCase {
         XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: 9))
         XCTAssertEqual(IslandHoverMoreToolsLayout.listHeight(toolCount: 0), IslandHoverMoreToolsLayout.emptyHeight,
                        "After the last tool was added the section says every tool is in Hover")
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: 6, moreTools: 3),
-                       IslandDropModeControl.controlsHoverPanelHeight(toolCount: 6, moreTools: 3), accuracy: 0.001)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, musicActive: false, toolCount: 6, moreTools: 3),
-                       collapsed, accuracy: 0.001, "Other panels never include the section")
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .controls), 0)
     }
-
-    // MARK: - Shortcuts and search
 
     func testARemovedToolKeepsItsShortcutAndSearchStillFindsIt() async throws {
         let fixture = try await FeaturesFixture(.usual)
         addTeardownBlock { await MainActor.run { fixture.cleanUp() } }
-        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x2D, modifiers: CarbonHotkeyMonitor.optionModifier,
-                                                           keyTitle: "N"))
+        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x26, modifiers: CarbonHotkeyMonitor.optionModifier,
+                                                           keyTitle: "J"))
         XCTAssertEqual(fixture.hotkeys.assignToolShortcut(shortcut, to: .notes), .saved)
         let bridge = IslandHoverHitBridge()
         bridge.layoutStore = fixture.hoverStore

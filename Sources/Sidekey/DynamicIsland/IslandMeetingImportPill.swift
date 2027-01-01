@@ -59,21 +59,27 @@ struct IslandMeetingImportPill: View {
         }
     }
 
+    private var markColor: Color {
+        if case .ready = status { return .mint }
+        return .orange
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(markColor)
             Text(label)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(0.80)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .contentShape(Capsule())
-        .onTapGesture { onOpen(meetingToOpen) }
+        .modifier(EdgeResultAction { onOpen(meetingToOpen) })
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen(meetingToOpen) }
     }
 }

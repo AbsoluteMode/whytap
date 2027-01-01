@@ -94,10 +94,10 @@ final class SourcesController: ObservableObject {
         proposals.removeAll { $0.id == id }
     }
 
-    func acceptProposal(_ id: String) async -> String? {
+    func acceptProposal(_ id: String, onFailure: (String) -> Void = { _ in }) async -> String? {
         guard isEnabled, let proposal = proposals.first(where: { $0.id == id }) else { return nil }
         dismissProposal(id)
-        let added = await add(proposal.draft)
+        let added = await add(proposal.draft, onFailure: onFailure)
         if added == nil { enqueueProposal(proposal) }
         return added
     }
@@ -312,10 +312,16 @@ final class SourcesController: ObservableObject {
     /// that breaks the credential policy is refused here too.
     @discardableResult
     func add(_ draft: SourceDraft) async -> String? {
+        await add(draft) { self.error = $0 }
+    }
+
+    // Manual additions close their sheet immediately. Review stays open and
+    // needs only the failure of its own attempt, even if the list has an error.
+    private func add(_ draft: SourceDraft, onFailure: (String) -> Void) async -> String? {
         guard isEnabled else { return nil }
         loadIfNeeded()
-        guard hasLoadedManifest else { return nil }
-        if let problem = draft.credentialProblem { error = problem; return nil }
+        guard hasLoadedManifest else { onFailure(error ?? "Couldn’t read your connectors."); return nil }
+        if let problem = draft.credentialProblem { onFailure(problem); return nil }
         let id = Self.newID(name: draft.name, existing: Set(sources.map(\.id)))
         var record = SourceRecord(id: id, name: Self.uniqueName(draft.name, existing: sources.map(\.name)),
                                   kind: draft.kind, importedFrom: draft.importedFrom, transport: draft.transport,
@@ -323,7 +329,7 @@ final class SourcesController: ObservableObject {
         record.proof = draft.proof
         if case .folder(let path) = draft.transport {
             // The folder as selected: its real path and identity, checked at every open.
-            guard let identity = FolderSource.identify(path) else { error = "That folder can’t be read."; return nil }
+            guard let identity = FolderSource.identify(path) else { onFailure("That folder can’t be read."); return nil }
             record.transport = .folder(path: identity.path)
             record.folder = identity
             record.tools = FolderSource.tools
@@ -337,13 +343,14 @@ final class SourcesController: ObservableObject {
             }
         } catch {
             for account in savedAccounts { try? keys?.delete(account: account) }
-            self.error = "Couldn’t save a value in Keychain."
+            onFailure("Couldn’t save a value in Keychain.")
             return nil
         }
         sources.append(record)
         guard save() else {
             sources.removeAll { $0.id == id }
             for account in savedAccounts { try? keys?.delete(account: account) }
+            onFailure(error ?? "Couldn’t save this connector.")
             return nil
         }
         await check(id)

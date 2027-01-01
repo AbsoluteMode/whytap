@@ -38,6 +38,59 @@ final class AgentControllerStreamingTests: XCTestCase {
 
     // MARK: - Streaming path: hold-start enters voiceRecording state
 
+    func testMissingNativeAgentModelDoesNotStartIndependentlyConfiguredSpeech() async throws {
+        let f = try RouteCredentialTests.Fixture()
+        defer { f.cleanup() }
+        f.routing.setRoute(nil, for: .agent)
+        XCTAssertEqual(f.provider.activeProvider, .native)
+        XCTAssertNoThrow(try FeatureRouteResolver(routing: f.routing, keys: f.keys).resolve(.agentVoice))
+        let monitor = MockGestureMonitorForStreaming()
+        var needsSetup = false
+        var sessions = 0
+        let controller = AgentController(
+            gestureMonitor: monitor,
+            resolveProvider: {
+                f.provider.activeProvider == .native && f.settings.canRunNativeAgent(keys: f.keys)
+                    ? ManualCLIProviderForStreaming() : nil
+            },
+            agentEnabled: { true }, onAgentSetupRequired: { needsSetup = true },
+            streamingVoiceEnabled: true, agentVoiceStreamFactory: { sessions += 1; return nil }
+        )
+        controller.start()
+        monitor.onHoldStart?()
+        await waitUntil { needsSetup || sessions > 0 }
+        XCTAssertTrue(needsSetup)
+        XCTAssertEqual(sessions, 0)
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testAgentAndGoogleRetainTheirOwnVoiceSetupErrors() async {
+        let monitor = MockGestureMonitorForStreaming()
+        let snapshot = makeSnapshot()
+        var errors: [FeatureRouteError] = []
+        let controller = AgentController(
+            gestureMonitor: monitor, snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
+            agentEnabled: { true }, streamingVoiceEnabled: true,
+            agentVoiceStreamFactory: { throw StreamingSessionSetupError.byokMisconfigured(.missingKey(.agentVoice)) },
+            onVoiceSetupRequired: { errors.append($0) }
+        )
+        controller.start()
+        monitor.onSnapshot?(snapshot)
+        monitor.onHoldStart?()
+        await waitUntil { !errors.isEmpty }
+        XCTAssertEqual(controller.state, .idle)
+        let google = GoogleSearchController(openURL: { _ in XCTFail("No query") }, voiceSessionFactory: {
+            await AppDelegate.googleVoiceSession {
+                throw StreamingSessionSetupError.byokMisconfigured(.notSet(.voiceSearch))
+            } onSetupRequired: { errors.append($0) }
+        })
+        google.handleHoldStart()
+        await waitUntil { errors.count == 2 }
+        await google.handleHoldEnd()
+        XCTAssertEqual(errors, [.missingKey(.agentVoice), .notSet(.voiceSearch)])
+    }
+
     func testHoldStartStartsStreamingSessionWhenEnabled() async {
         let snapshot = makeSnapshot()
         let monitor = MockGestureMonitorForStreaming()
@@ -897,11 +950,68 @@ final class AgentControllerStreamingTests: XCTestCase {
         XCTAssertEqual(escape.startCalls, 6)
         XCTAssertTrue(interactions.canCloseAnswerWithEscape)
 
+        interactions.edgeSearchActive = true
+        XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+        XCTAssertEqual(escape.stopCalls, 6)
+        XCTAssertTrue(flow.answerPanelVisible)
+        interactions.edgeSearchActive = false
+        XCTAssertTrue(interactions.canCloseAnswerWithEscape)
+        XCTAssertEqual(escape.startCalls, 7)
+
         escape.fire()
         await waitUntil { !flow.answerPanelVisible }
         interactions.phase = .recording
         interactions.phase = .idle
-        XCTAssertEqual(escape.startCalls, 6, "A dismissed answer must never rearm after Drop")
+        XCTAssertEqual(escape.startCalls, 7, "A dismissed answer must never rearm after Drop")
+    }
+
+    func testAnswerRegainsEscapeAfterEditEvenWhenCancelPressIsStillDown() async throws {
+        for cancel in [false, true] {
+            let snapshot = makeSnapshot()
+            let provider = ManualCLIProviderForStreaming()
+            let store = AskResponseStore()
+            let flow = IslandAgentFlowStore(responseStore: store)
+            let tap = FakeEscapeCloseTap()
+            let escape = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { true })
+            let interactions = AppState()
+            let controller = AgentController(
+                gestureMonitor: MockGestureMonitorForStreaming(),
+                snapshotProvider: { snapshot }, resolveProvider: { provider },
+                responseStore: store, agentEnabled: { true }, islandAgentFlow: flow,
+                escapeCloseHotkeyFactory: { escape }, escapeInteractionState: interactions
+            )
+            controller.start()
+            defer { controller.stop(); escape.stop() }
+            controller.submitTextQuery("question", snapshot: snapshot)
+            await waitUntil { provider.calls.count == 1 }
+            provider.continuations.first?.yield(.summaryDelta(text: "answer"))
+            await waitUntil { flow.answerPanelVisible && tap.installs == 1 }
+
+            // Early release can claim Escape during setup before .recording.
+            interactions.phase = cancel ? .transcribing : .recording
+            var cancelled = 0
+            try escape.startEdit(in: interactions) {
+                cancelled += 1
+                escape.stopEdit(in: interactions)
+            }
+            interactions.phase = .transcribing
+            XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+            if cancel {
+                XCTAssertTrue(tap.send(.keyDown))
+                await waitUntil { cancelled == 1 }
+                XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+                XCTAssertTrue(tap.send(.keyUp))
+            } else {
+                escape.stopEdit(in: interactions)
+            }
+            interactions.phase = .idle
+            XCTAssertTrue(interactions.canCloseAnswerWithEscape)
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertTrue(tap.send(.keyDown))
+            XCTAssertTrue(tap.send(.keyUp))
+            await waitUntil { !flow.answerPanelVisible }
+            XCTAssertEqual(cancelled, cancel ? 1 : 0)
+        }
     }
 
     func testAnswerArrivingDuringDropDoesNotArmEscape() async {

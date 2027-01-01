@@ -1,29 +1,45 @@
 import Foundation
 
-/// The OpenCode provider an app-owned run goes to: the provider of the
-/// `Agent` route. There is no fallback from one to the other.
-enum OpenCodeModelProvider: String, Equatable, Sendable {
-    case openRouter = "openrouter"
-    case openAI = "openai"
+/// The Agent route. Custom servers are used only by the native runtime.
+/// Capture the selected endpoint with the turn, without its credential.
+enum OpenCodeModelProvider: Equatable, Sendable {
+    case openRouter
+    case openAI
     case anthropic
+    case server(ServerEndpoint)
 
-    /// OpenCode's provider id, the prefix of `--model <id>/<model>`.
-    var openCodeID: String { rawValue }
+    var rawValue: String {
+        switch self {
+        case .openRouter: return "openrouter"
+        case .openAI: return "openai"
+        case .anthropic: return "anthropic"
+        case .server: return "server"
+        }
+    }
+
+    var usesChatCompletions: Bool {
+        switch self {
+        case .openRouter, .server: return true
+        case .openAI, .anthropic: return false
+        }
+    }
 
     var displayName: String {
         switch self {
         case .openRouter: return "OpenRouter"
         case .openAI: return "OpenAI"
         case .anthropic: return "Anthropic"
+        case .server(let endpoint): return endpoint.displayName
         }
     }
 
     /// The variable OpenCode reads the key from (`{env:…}` in its config).
-    var keyEnvironmentName: String {
+    var keyEnvironmentName: String? {
         switch self {
         case .openRouter: return "OPENROUTER_API_KEY"
         case .openAI: return "OPENAI_API_KEY"
         case .anthropic: return "ANTHROPIC_API_KEY"
+        case .server: return nil
         }
     }
 
@@ -32,16 +48,20 @@ enum OpenCodeModelProvider: String, Equatable, Sendable {
         case .openRouter: return .openRouter
         case .openAI: return .openAI
         case .anthropic: return .anthropic
+        case .server(let endpoint): return .server(endpoint.id)
         }
     }
 
-    /// The provider of an Agent route, or `nil` for one OpenCode cannot run.
-    init?(account: ProviderAccount) {
+    @MainActor
+    init?(account: ProviderAccount, routing: AIRoutingStore) {
         switch account {
         case .openRouter: self = .openRouter
         case .openAI: self = .openAI
         case .anthropic: self = .anthropic
-        case .soniox, .deepgram, .elevenLabs, .server, .thisMac: return nil
+        case .server(let id):
+            guard let endpoint = routing.server(id) else { return nil }
+            self = .server(endpoint)
+        case .soniox, .deepgram, .elevenLabs, .thisMac: return nil
         }
     }
 }
@@ -69,6 +89,14 @@ struct CodexReadOnlyRun: Equatable {
 /// its model registry; absent capabilities leave controls to Codex.
 /// Provider neutral: Claude ignores `serviceTier`.
 struct AgentRunOptions: Equatable {
+    /// Set only by the interactive Live session. Neither field is persisted.
+    var liveTurn: AgentLiveTurn?
+    var interruptedUtterance: String?
+    /// Interactive navigation only. Never populated from a provider response.
+    var panelRequest: AgentPanelRequest?
+    /// Only explicit composer input, never persisted or inferred from history.
+    var attachments: [AgentAttachment] = []
+    var describeAttachmentsOnly = false
     var model: String?
     var effort: String?
     var serviceTier: String?
@@ -78,9 +106,11 @@ struct AgentRunOptions: Equatable {
     var allowActions: Bool
     /// "Bypass mode": actions run without a card in the island.
     var bypassMode: Bool
-    /// Whether this turn stops and asks before an action.
-    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-    var asksBeforeActions: Bool { allowActions && !bypassMode && onlyTools == nil && codexReadOnly == nil }
+    /// Bypass changes review only. It never enables an action or an unattended tool.
+    // WHY: .project-docs/decisions/2026-12-29-agent-bypass-review.md
+    var allowsInteractiveActions: Bool { allowActions && onlyTools == nil && codexReadOnly == nil }
+    var bypassesActionReview: Bool { allowsInteractiveActions && bypassMode }
+    var asksBeforeActions: Bool { allowsInteractiveActions && !bypassMode }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
     /// turn so app controls work without the Coding tools switch.
     /// `nil` outside a packaged app.
@@ -124,6 +154,9 @@ struct AgentRunOptions: Equatable {
     /// The catalog's output token limit for the Agent model, read even when
     /// the catalog gives no context length; `nil` when it does not say.
     var outputTokenLimit: Int?
+    /// Whether the Agent model accepts images (`ModelVision`); `nil` when
+    /// nobody says. `false` keeps the display away from it.
+    var imageSupport: Bool?
 
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
          workingDirectory: URL? = nil, allowActions: Bool = true, bypassMode: Bool = false,
@@ -138,7 +171,8 @@ struct AgentRunOptions: Equatable {
          webSearchSupport: Bool? = nil,
          lowEffortSupport: Bool? = nil,
          openRouterReasoning: OpenRouterReasoningCapabilities? = nil,
-         outputTokenLimit: Int? = nil) {
+         outputTokenLimit: Int? = nil,
+         imageSupport: Bool? = nil) {
         self.model = model
         self.effort = effort
         self.serviceTier = serviceTier
@@ -157,5 +191,36 @@ struct AgentRunOptions: Equatable {
         self.lowEffortSupport = lowEffortSupport
         self.openRouterReasoning = openRouterReasoning
         self.outputTokenLimit = outputTokenLimit
+        self.imageSupport = imageSupport
+    }
+}
+
+extension AgentRunOptions {
+    /// Resolve credentials just before use. A server may have no key, but it
+    /// must still be the selected server, with the same address and model.
+    @MainActor
+    func nativeAPIKey(keys: ProviderKeyStore, routing: AIRoutingStore? = nil) throws -> String? {
+        let routes = routing ?? .shared
+        let account = openCodeProvider.account
+        if case .server(let endpoint) = openCodeProvider {
+            guard let route = routes.route(for: .agent), route.account == account, route.model == model,
+                  let current = routes.server(endpoint.id), current.baseURL == endpoint.baseURL,
+                  current.keyAccount == endpoint.keyAccount, current.hasModel(route.model, kind: .llm),
+                  current.apiURL("chat/completions") != nil else { throw FeatureRouteError.notSet(.agent) }
+            return try FeatureRouteResolver(routing: routes, keys: keys).resolve(route, for: .agent).apiKey
+        }
+        guard let name = account.keychainAccount(in: routes), let key = keys.read(account: name) else {
+            throw FeatureRouteError.missingKey(.agent)
+        }
+        return key
+    }
+
+    /// Editing the address also starts a fresh conversation. Keep the URL out of the history file.
+    func conversationRoute(model: String) -> String {
+        if case .server(let endpoint) = openCodeProvider {
+            let digest = ModelCatalogStore.source(of: endpoint)
+            return "\(openCodeProvider.account.storageID)/\(digest)/\(model)"
+        }
+        return "\(openCodeProvider.rawValue)/\(model)/\(openRouterProvider ?? "")"
     }
 }

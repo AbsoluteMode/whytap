@@ -1,16 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The agent wing CONTENT: the inner faces drawn INSIDE the island's
-/// single black surface (no background of its own). Faces: an inline text
-/// field while composing, a live transcript ticker while recording, a
-/// collapsed activity slot while the agent works, and a transient failure
-/// notice. The black capsule + its rounded corners are owned by
-/// `IslandCameraSurface`, which stretches rightward to host these faces;
-/// this view only lays out the content so the island reads as one
-/// continuous surface, not a separate bordered component. The composing face is
-/// passive: the key-capable text view lives in `IslandAgentComposerPanel`,
-/// positioned over this slot by `IslandPanel`.
+/// Agent and Drop content inside the Edge accessory row. The parent
+/// owns the background and aligns the controls with AppKit's hit zones.
+/// A separate nonactivating composer owns keyboard input.
 struct IslandAgentWingView: View {
     let wing: IslandAgentFlowStore.Wing
     /// Width the active face is laid out at. The flow store supplies the
@@ -21,6 +14,7 @@ struct IslandAgentWingView: View {
     let height: CGFloat
     let onComposingFocusChange: (Bool) -> Void
     var feedback: ApprovalFeedback? = nil
+    var resultOnly = false
     var showsEscape = true
     var onCloseAnswer: () -> Void = {}
 
@@ -46,6 +40,7 @@ struct IslandAgentWingView: View {
     var deliveryHitBridge: IslandHoverHitBridge? = nil
     var onRetryDelivery: () -> Void = {}
     var onDismissDeliveryFailure: () -> Void = {}
+    var recordingViewportWidth: CGFloat = IslandFrameLayout.agentWingRecordingWidth
     var onRecordingTextWidthChange: (CGFloat, String) -> Void = { _, _ in }
 
     /// Shown until the first non-empty live partial.
@@ -100,13 +95,14 @@ struct IslandAgentWingView: View {
             : contentHorizontalPadding
     }
 
-    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool) -> CGFloat {
+    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool,
+                                   maximum: CGFloat = IslandFrameLayout.agentWingRecordingWidth) -> CGFloat {
         let measured = recordingLeadingWidth(providerMarkVisible: providerMarkVisible) + max(
             recordingPlaceholderWidth + contentHorizontalPadding,
             textWidth + recordingTrailingPadding
         )
         return min(
-            IslandFrameLayout.agentWingRecordingWidth,
+            maximum,
             max(IslandFrameLayout.agentWingInCapsuleWidth, measured)
         )
     }
@@ -169,11 +165,7 @@ struct IslandAgentWingView: View {
                     .frame(width: faceWidth, height: height)
                     .transition(.identity)
             case .recording(let transcript):
-                // Live transcript ticker only — no waveform. The orb (left of
-                // the notch) already pulses on the voice; a second voice-reactive
-                // waveform in the wing read as a duplicate. Leading-aligned so the
-                // text sits flush after the notch — exactly where the waveform
-                // used to begin — leaving no gap on the left.
+                // The boundary ring already shows voice activity.
                 HStack(spacing: recordingProviderBrand == nil ? 0 : Self.recordingMarkSpacing) {
                     if let recordingProviderBrand {
                         IslandProviderBreathingIcon(brand: recordingProviderBrand)
@@ -228,7 +220,7 @@ struct IslandAgentWingView: View {
                 .padding(.trailing, Self.recordingTrailingPadding)
                 // The outer clip moves with the revealed text. The fixed
                 // viewport starts scrolling only at the maximum width.
-                .frame(width: IslandFrameLayout.agentWingRecordingWidth, height: height)
+                .frame(width: recordingViewportWidth, height: height)
                 .transition(.identity)
             case .acting:
                 HStack(spacing: recordingProviderBrand == nil ? 6 : Self.recordingMarkSpacing) {
@@ -250,7 +242,7 @@ struct IslandAgentWingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .id(activityLabel)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .transition(reduceMotion ? .identity : .opacity)
                 }
                 .padding(
                     .leading,
@@ -259,17 +251,11 @@ struct IslandAgentWingView: View {
                         : Self.recordingMarkLeadingPadding
                 )
                 .padding(.trailing, 10)
-                // Leading-aligned so the dot begins flush at the camera's right
-                // edge (band left), not centred — centring left a wide gap
-                // between the camera and the "thinking…" ticker.
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
             case .actionCompleted:
-                Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.green)
+                ActionResultMark(.completed)
                     .frame(width: faceWidth, height: height)
-                    .accessibilityLabel("Action completed")
                     .allowsHitTesting(false)
                     .transition(.identity)
             case .failed(let message):
@@ -301,28 +287,21 @@ struct IslandAgentWingView: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
                     let frame = feedback?.frame()
                     ZStack {
-                        // The live hint stays beside the centered decision mark.
-                        if showsEscape {
-                            let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
-                            Text("Esc")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.65))
-                                .offset(x: -10 - 14 * mark)
-                        }
-                        if (frame?.controls ?? 1) > 0 {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .offset(x: showsEscape ? 12 : 0)
+                        if !resultOnly && (frame?.controls ?? 1) > 0 {
+                            EdgeCloseButton(width: faceWidth, height: height, showsEscape: showsEscape,
+                                            label: "Close", action: onCloseAnswer)
                                 .opacity(frame?.controls ?? 1)
-                                .accessibilityElement()
-                                .accessibilityLabel("Close")
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAction { onCloseAnswer() }
+                                .allowsHitTesting(frame == nil)
                                 .accessibilityHidden(frame != nil)
                         }
+                        if !resultOnly && showsEscape, let frame {
+                            EdgeCloseLabel.escape
+                                .offset(x: -21)
+                                .opacity(1 - frame.controls)
+                                .allowsHitTesting(false)
+                        }
                         if let frame {
-                            ApprovalMark(frame: frame)
+                            ActionResultMark(.decision(frame))
                                 .accessibilityAction(.escape) { onCloseAnswer() }
                                 .accessibilityAction(named: "Close") { onCloseAnswer() }
                                 .allowsHitTesting(false)
@@ -349,11 +328,18 @@ struct IslandAgentWingView: View {
 
 /// Soft opacity pulse for the acting indicator dot.
 private struct IslandAgentPulse: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
+
     func body(content: Content) -> some View {
-        content
-            .opacity(dim ? 0.35 : 1)
-            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: dim)
-            .onAppear { dim = true }
+        if reduceMotion {
+            content
+        } else {
+            content
+                .opacity(dim ? 0.35 : 1)
+                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: dim)
+                .onAppear { dim = true }
+                .onDisappear { dim = false }
+        }
     }
 }

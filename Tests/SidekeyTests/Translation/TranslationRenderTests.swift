@@ -23,6 +23,7 @@ final class TranslationRenderTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = TranslationWindowController(textModel: text, subtitleModel: subtitles, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         defer { controller.window.close() }
         // Include the real panel's frame view, so an empty native title bar cannot
         // hide outside the SwiftUI-only fixture as it did in the previous review.
@@ -242,7 +243,7 @@ final class SubtitlePairRenderTests: XCTestCase {
         stopped.model.stop()
         for _ in 0..<400 where stopped.model.phase != .idle { try await Task.sleep(for: .milliseconds(5)) }
         try renderOverlay(stopped, name: "subtitles-pairs-stopped-min.png", width: minimum.width, height: minimum.height)
-        // Scrolled back: older pairs, a bottom fade and Latest.
+        // Scrolled back: older pairs, a bottom fade and the return arrow.
         let scroll = SubtitleCaptionScroll()
         try renderOverlay(stopped, name: "subtitles-pairs-following.png", scroll: scroll)
         scroll.scroll(by: 90)

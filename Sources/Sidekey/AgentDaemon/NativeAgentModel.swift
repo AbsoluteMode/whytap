@@ -3,7 +3,14 @@ import Foundation
 struct NativeAgentToolCall {
     let id: String
     let name: String
+    // Live review metadata is never part of the text sent to another app.
+    var macQuestion: String? = nil
+    var macField: (x: Int, y: Int)? = nil
+    var macIntent: LiveMacIntent? = nil
+    var finishAfterFill = false
     let arguments: [String: Any]
+    /// A later finish_answer in the same response can still be valid.
+    var finalArgumentError: NativeAgentError? = nil
 }
 
 struct NativeAgentToolResult {
@@ -16,6 +23,10 @@ struct NativeAgentToolResult {
     /// Set from a write, UI handoff or process status, independently of output text.
     var actionSucceeded = false
     var createdFile: Bool?
+    /// True for a successful read too. A read alone never earns an action receipt.
+    var workspaceSucceeded: Bool?
+    /// The step was stopped before any effect. A later success can complete it.
+    var skipped = false
 }
 
 extension NativeAgentToolResult {
@@ -28,9 +39,12 @@ extension NativeAgentToolResult {
 /// OpenAI reasoning items and Anthropic thinking signatures.
 struct NativeAgentModel {
     let options: AgentRunOptions
-    let key: String
+    let key: String?
     var system: String
     var messages: [[String: Any]]
+    private var promptIndex: Int
+    private let initialPromptIndex: Int
+    static let maximumTextBudget = 180_000
     /// Adds the route provider's server-side web search to tool requests.
     /// WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var builtInSearch = false
@@ -73,22 +87,49 @@ struct NativeAgentModel {
     /// The tools and system prompt of this turn's last accepted request:
     /// a later request with the same ones marks them for the prompt cache.
     private var cachedPrefix: String?
+    var promptCacheSession = UUID()
+    var objectReferences = ""
 
-    init(options: AgentRunOptions, key: String, system: String, history: [NativeAgentConversation.Pair], prompt: String,
+    init(options: AgentRunOptions, key: String?, system: String, history: [NativeAgentConversation.Pair], prompt: String,
          http: NativeAgentHTTP = NativeAgentHTTP(), usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
          diagnosticsSink: @escaping (NativeAgentDiagnostics.Event) -> Void = NativeAgentDiagnostics.record) {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
         self.diagnosticsSink = diagnosticsSink
         messages = history.flatMap { [["role": "user", "content": $0.user], ["role": "assistant", "content": $0.assistant]] }
+        initialPromptIndex = messages.count
+        promptIndex = messages.count
         messages.append(["role": "user", "content": prompt])
     }
 
+    private var voiceKeyLine = ""
+
+    mutating func appendDirection(_ words: String) {
+        promptIndex = messages.count
+        voiceKeyLine = ""
+        messages.append(["role": "user", "content": "User continued while you were working:\n" + words])
+        providerTurnBase = searchesUsed
+    }
+
+    /// Key-up updates the latest spoken message on the next ordinary model
+    /// step. Preserve the prompt index used for screen evidence, the tool
+    /// results and the user's actual words, even if they end in a key label.
+    mutating func updateVoiceKey(_ line: String) {
+        guard !line.isEmpty, line != voiceKeyLine,
+              let text = messages[promptIndex]["content"] as? String else { return }
+        messages[promptIndex]["content"] = String(text.dropLast(voiceKeyLine.count)) + line
+        voiceKeyLine = line
+    }
+
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {
-        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid() }
-        guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose an Agent model in Settings → Keys & models.") }
+        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid("No tools were provided for finish_answer.") }
+        guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         // Bound accumulated text before a provider request; image data has its own cap.
-        let textBudget = min(180_000, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
-        var textSize = system.count
+        let textBudget = min(Self.maximumTextBudget, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
+        try AgentAttachment.validate(options.attachments)
+        var textSize = system.count + objectReferences.count
+        for attachment in options.attachments {
+            textSize += (attachment.text?.count ?? 0) + 2 * attachment.visualTokens
+        }
         func count(_ value: Any) {
             if let string = value as? String { if !string.hasPrefix("data:image/") { textSize += string.count } }
             // Opaque search state is replayed verbatim but is not model text.
@@ -103,7 +144,7 @@ struct NativeAgentModel {
         // and a request may wait up to the turn's own time limit, as a
         // non-streamed answer sends nothing until it is complete.
         // WHY: .project-docs/decisions/2026-11-23-agent-low-effort.md
-        let direct = options.openCodeProvider != .openRouter
+        let direct = !options.openCodeProvider.usesChatCompletions
         let outputCap = direct ? Self.directOutputCap : 8192
         // The catalog's own output limit wins even when it gives no context
         // length (no spec); the spec's limit defaults to 16,384 when unknown.
@@ -147,7 +188,15 @@ struct NativeAgentModel {
         // What a cache breakpoint after the system block would cover.
         let prefix = String(decoding: (try? JSONSerialization.data(withJSONObject: ["system": system, "tools": tools, "search": search ? searchTool : [:]],
                                                                     options: [.sortedKeys])) ?? Data(), as: UTF8.self)
+        var requestMessages = try await LiveScreenRequest.make(messages: messages, promptIndex: promptIndex,
+                                                               options: options, continuation: awaitingContinuation)
+        try AgentAttachmentRequest.append(to: &requestMessages, index: initialPromptIndex, options: options)
+        let visual = await options.liveTurn?.share != nil || options.attachments.contains { !$0.images.isEmpty }
+        let cache = NativeAgentPromptCache(provider: options.openCodeProvider, model: model, session: promptCacheSession,
+                                           reuse: options.liveTurn != nil || cachedPrefix == prefix, visual: visual,
+                                           instructions: system, references: objectReferences)
         func makeRequest(_ effort: [String: Any]?) throws -> URLRequest {
+            let messages = requestMessages
             var request: URLRequest
             switch options.openCodeProvider {
             case .openAI:
@@ -168,19 +217,11 @@ struct NativeAgentModel {
                 request = try NativeAgentHTTP.request(url: URL(string: "https://api.openai.com/v1/responses")!, key: key, body: body,
                                                       timeout: Self.directTimeout)
             case .anthropic:
-                // After an accepted request of this turn with the same tools
-                // and system prompt (about 15k tokens with Anthropic's search
-                // tool), they are repeated input: a cache breakpoint after them
-                // lets the next steps read them. The turn's first accepted
-                // request gets none (also when an earlier attempt was refused
-                // and changed them): a single question would pay the cache
-                // write (1.25x) and the 5-minute cache rarely meets the next
-                // question.
+                // Live is interactive from the first request. For standalone
+                // requests retain the accepted-prefix rule, including retries.
                 // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
-                var systemBlock: [String: Any] = ["type": "text", "text": system]
-                if cachedPrefix == prefix { systemBlock["cache_control"] = ["type": "ephemeral"] }
                 var body: [String: Any] = [
-                    "model": model, "system": [systemBlock],
+                    "model": model,
                     "messages": messages, "max_tokens": outputLimit,
                     "tools": tools.map { tool -> [String: Any] in
                         var result: [String: Any] = ["name": tool["name"]!, "description": tool["description"]!, "input_schema": tool["parameters"]!]
@@ -194,10 +235,21 @@ struct NativeAgentModel {
                 request.setValue(nil, forHTTPHeaderField: "Authorization")
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
                 request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-            case .openRouter:
+            case .openRouter, .server:
+                var functions = tools
+                if case .server = options.openCodeProvider {
+                    functions = tools.map(NativeAgentFinalAnswer.enforcingDoneForServer)
+                }
                 var body: [String: Any] = ["model": model, "messages": [["role": "system", "content": system]] + messages,
                                           "max_tokens": outputLimit,
-                                          "tools": tools.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                                          "tools": functions.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                if case .server(let endpoint) = options.openCodeProvider {
+                    guard let url = endpoint.apiURL("chat/completions") else {
+                        throw NativeAgentError.message("Check your server address in Settings → Keys & models.")
+                    }
+                    request = try NativeAgentHTTP.request(url: url, key: key, body: body, timeout: Self.directTimeout)
+                    break
+                }
                 if let provider = options.openRouterProvider {
                     body["provider"] = ["only": [provider], "allow_fallbacks": false]
                 } else if options.serviceTier == "priority" {
@@ -207,8 +259,7 @@ struct NativeAgentModel {
                 request = try NativeAgentHTTP.request(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, key: key, body: body)
                 request.setValue("Whytap", forHTTPHeaderField: "X-Title")
             }
-            if (tools.isEmpty || structuredCompletion), let data = request.httpBody,
-               var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let data = request.httpBody, var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 if tools.isEmpty { body.removeValue(forKey: "tools") }
                 if structuredCompletion {
                     // Current Claude models reject forced any/tool choice, even
@@ -225,7 +276,8 @@ struct NativeAgentModel {
                         body["provider"] = provider
                     }
                 }
-                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+                cache.apply(to: &body)
+                request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
             }
             return request
         }
@@ -271,7 +323,7 @@ struct NativeAgentModel {
             pinned: options.openCodeProvider == .openRouter && options.openRouterProvider != nil,
             toolsCount: toolsCount, outputLimit: outputLimit, effort: reasoning?.effort, thinking: reasoning?.thinking,
             effortRetry: effortRetry ? true : nil, sink: diagnosticsSink)
-        let wireMessages = options.openCodeProvider == .openRouter ? [["role": "system", "content": system]] + messages : messages
+        let wireMessages = options.openCodeProvider.usesChatCompletions ? [["role": "system", "content": system]] + messages : messages
         trace.emit(.request, bytes: request.httpBody?.count, shape: .init(messages: wireMessages))
         var responseStatus: Int?, responseBytes: Int?
         // Counts of a response that is then rejected (an HTTP-200 error, a
@@ -280,6 +332,11 @@ struct NativeAgentModel {
         do {
             let response: [String: Any]
             do {
+                if let turn = options.liveTurn {
+                    try await turn.checkDelivery(route: .init(options))
+                    try Task.checkCancellation()
+                }
+                try Task.checkCancellation()
                 let result = try await http.response(request)
                 response = result.object; responseStatus = result.status; responseBytes = result.bytes
             } catch {
@@ -298,11 +355,11 @@ struct NativeAgentModel {
             switch options.openCodeProvider {
             case .openRouter: cost = AIUsageNumber.nonnegative(usage?["cost"]); basis = .reported
             case .anthropic: cost = AnthropicUsagePrices.cost(model: model, usage: usage); basis = .estimated
-            case .openAI: cost = nil; basis = .unavailable
+            case .openAI, .server: cost = nil; basis = .unavailable
             }
             usageSink(.init(context: .init(feature: .agent, account: options.openCodeProvider.account, model: model),
                                         currency: .usd, amount: cost, basis: cost == nil ? .unavailable : basis))
-            if options.openCodeProvider == .openRouter,
+            if options.openCodeProvider.usesChatCompletions,
                let error = NativeAgentHTTP.openRouterError(in: response) { throw error }
             let result = try accept(response)
             let finish = (response["choices"] as? [[String: Any]])?.first?["finish_reason"] as? String
@@ -441,7 +498,7 @@ struct NativeAgentModel {
             }
             plainTextReply = onlyText && calls.isEmpty
             pendingSearch = !requested.subtracting(answered).isEmpty
-        case .openRouter:
+        case .openRouter, .server:
             guard let choice = (response["choices"] as? [[String: Any]])?.first,
                   ["stop", "tool_calls"].contains(choice["finish_reason"] as? String ?? ""),
                   let message = choice["message"] as? [String: Any] else {
@@ -480,7 +537,11 @@ struct NativeAgentModel {
                         "arguments": arguments]]
                 }
             }
-            if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
+            if case .server = options.openCodeProvider {
+                // Some compatible servers require their own reasoning field on tool continuations.
+                if let reasoning = message["reasoning_content"] as? String { replay["reasoning_content"] = reasoning }
+                else if let reasoning = message["reasoning"] as? String { replay["reasoning"] = reasoning }
+            } else if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
                 replay["reasoning_details"] = details
             } else if let reasoning = message["reasoning"] as? String ?? message["reasoning_content"] as? String {
                 replay["reasoning"] = reasoning
@@ -510,22 +571,40 @@ struct NativeAgentModel {
         guard let id = id as? String, !id.isEmpty, let name = name as? String, !name.isEmpty else {
             throw NativeAgentError.message("The model returned an invalid tool call.")
         }
-        let object: [String: Any]?
-        if let string = arguments as? String, string.utf8.count <= 128_000 {
-            object = (try? JSONSerialization.jsonObject(with: Data(string.utf8))) as? [String: Any]
-        } else { object = arguments as? [String: Any] }
-        guard let object else {
-            // A malformed finish_answer is an invalid answer, not a broken
-            // batch: a valid sibling finish_answer can still be the answer
-            // (NativeAgentProvider). Any other malformed call fails the turn.
-            // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
-            if name == NativeAgentFinalAnswer.toolName { return NativeAgentToolCall(id: id, name: name, arguments: [:]) }
-            throw NativeAgentError.message("The model returned invalid tool arguments.")
+        // A malformed finish_answer must not hide a valid sibling. Keep the
+        // reason until the terminal batch is validated, without model text.
+        // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
+        func malformed(_ error: NativeAgentError) throws -> NativeAgentToolCall {
+            guard name == NativeAgentFinalAnswer.toolName else {
+                throw NativeAgentError.message("The model returned invalid tool arguments.")
+            }
+            return NativeAgentToolCall(id: id, name: name, arguments: [:], finalArgumentError: error)
+        }
+        let decoded: Any?
+        if let string = arguments as? String {
+            guard string.utf8.count <= 128_000 else {
+                return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments exceed 128,000 bytes."))
+            }
+            do { decoded = try JSONSerialization.jsonObject(with: Data(string.utf8), options: .fragmentsAllowed) }
+            catch { return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments contain invalid JSON.")) }
+        } else {
+            decoded = arguments
+        }
+        guard let object = decoded as? [String: Any] else {
+            return try malformed(NativeAgentFinalAnswer.expected("an object", at: "finish_answer arguments", received: decoded))
         }
         return NativeAgentToolCall(id: id, name: name, arguments: object)
     }
 
     mutating func append(results: [(NativeAgentToolCall, NativeAgentToolResult)]) {
+        // A text-only model rejects the whole request over one picture.
+        let results = options.imageSupport != false ? results : results.map { call, result in
+            guard result.image != nil else { return (call, result) }
+            var plain = result
+            plain.image = nil
+            plain.text += "\n[The picture is not attached: this model can’t see images. " + ModelVision.unavailable + "]"
+            return (call, plain)
+        }
         func modelText(_ result: NativeAgentToolResult) -> String {
             if result.text.isEmpty { return "[Empty tool result]" }
             if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

@@ -122,7 +122,7 @@ final class CalendarHoverTests: XCTestCase {
         XCTAssertEqual(WhytapLink.destination(for: .calendar), .hoverPanel(.calendar))
         XCTAssertTrue(IslandHoverPanelMode.calendar.needsKeyboardFocus)
         XCTAssertTrue(IslandView.menuStaysOpen(.calendar, glance: false))
-        let height = IslandView.hoverPanelHeight(for: .calendar, musicActive: false)
+        let height = IslandView.hoverPanelHeight(for: .calendar)
         XCTAssertEqual(height, CalendarHoverView.contentHeight + IslandDropModeControl.detachedPanelGap)
         for width: CGFloat in [310, 360, 500] {
             let pill = CGRect(x: 500, y: 600, width: width, height: 38)

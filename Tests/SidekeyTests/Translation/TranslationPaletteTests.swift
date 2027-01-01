@@ -40,13 +40,13 @@ final class TranslationPaletteTests: XCTestCase {
         })
         controller = TranslationWindowController(textModel: model, defaults: defaults, pasteboard: board,
                                                   openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         model.restore(languages: ["en", "ru"], chosen: "en")
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         controller.displays = { [.init(id: "test", frame: screen)] }
         controller.islandScreen = { screen }
         controller.resize(for: .text)
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
+        controller.prepareTextInput()
         await settle()
         XCTAssertTrue(window.firstResponder === editor)
     }
@@ -101,9 +101,48 @@ final class TranslationPaletteTests: XCTestCase {
         if !window.performKeyEquivalent(with: key) { window.sendEvent(key) }
     }
 
+    func testEdgeFollowsRingWhileEditingAndKeepsTheChosenWidthOnSideChanges() async throws {
+        let nativeEditor = editor
+        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.resize(for: .text)
+        await settle()
+        let initial = window.frame
+        XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
+        XCTAssertEqual(initial.height, 84)
+        XCTAssertFalse(window.hasShadow)
+        let ring = anchor.inputLayout(in: controller.islandScreen()).ring
+        XCTAssertEqual(initial.midY, ring.midY, accuracy: 1)
+        XCTAssertEqual(initial.maxX + EdgeInputLayout.gap, ring.minX, accuracy: 1)
+        await replace(paragraph)
+        XCTAssertGreaterThan(window.frame.height, initial.height)
+        XCTAssertEqual(window.frame.midY, initial.midY, accuracy: 1)
+        let draftHeight = window.frame.height
+        try sendReturn()
+        await settle()
+        XCTAssertEqual(controller.text.result, translation)
+        XCTAssertGreaterThan(window.frame.height, draftHeight)
+        XCTAssertTrue(nativeEditor === editor)
+        XCTAssertTrue(controller.islandScreen().contains(window.frame))
+        await replace("")
+        XCTAssertEqual(window.frame, initial)
+        window.setContentSize(NSSize(width: 415, height: initial.height))
+        await settle()
+        for side in [IslandPosition.left, .top, .bottom, .right] {
+            controller.edgePanels.anchorOverride = { EdgeAnchor(side: side, fraction: 0.5) }
+            controller.resize(for: .text)
+            await settle()
+            XCTAssertEqual(controller.presentation.edge.side, side)
+            XCTAssertEqual(window.frame.width, 415)
+            XCTAssertEqual(window.frame.height, initial.height)
+            XCTAssertFalse(window.hasShadow)
+            XCTAssertTrue(nativeEditor === editor)
+        }
+    }
+
     func testCompactWrappedAndPastedText() async throws {
         let initial = window.frame
-        XCTAssertEqual(initial.size, NSSize(width: 560, height: 140))
+        XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
         try snapshot("empty")
         await replace("До встречи в субботу!")
         XCTAssertEqual(window.frame, initial)
@@ -120,7 +159,7 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertEqual(controller.text.input, itinerary)
         XCTAssertEqual(editor.selectedRange(), NSRange(location: itinerary.utf16.count, length: 0))
         let inputFrame = window.frame
-        XCTAssertEqual(inputFrame.width, 560)
+        XCTAssertEqual(inputFrame.width, EdgeTranslationLayout.editorSize.width)
         try snapshot("long")
         XCTAssertGreaterThan(viewport.contentSize.height, 200)
         XCTAssertLessThanOrEqual(viewport.contentSize.height, 270)
@@ -156,15 +195,22 @@ final class TranslationPaletteTests: XCTestCase {
         let other = NSRect(x: -1280, y: 120, width: 1280, height: 800)
         controller.displays = { [.init(id: "main", frame: main), .init(id: "other", frame: other)] }
         let lines = (1...15).map { "Строка \($0) из 15" }.joined(separator: "\n")
+        func attachedCenter(in screen: NSRect) -> NSPoint {
+            let anchor = controller.edgePanels.anchor
+            let ring = anchor.inputLayout(in: screen).ring
+            return NSPoint(x: ring.minX - EdgeInputLayout.gap - window.frame.width / 2, y: ring.midY)
+        }
         let positions: [(String, NSRect, NSPoint)] = [
-            ("screen", main, NSPoint(x: main.midX, y: main.midY)),
+            ("screen", main, attachedCenter(in: main)),
             ("drag", main, NSPoint(x: 880, y: 510)),
             ("edge", main, NSPoint(x: 440, y: 100)),
             ("top", main, NSPoint(x: 440, y: 800)),
             ("second", other, NSPoint(x: -750, y: 570)),
-            ("selected", other, NSPoint(x: other.midX, y: other.midY)),
+            ("selected", other, attachedCenter(in: other)),
         ]
 
+        controller.edgePanels.willShow(controller.textPanel, mode: .text, opening: true)
+        defer { controller.edgePanels.hidden(controller.textPanel, mode: .text) }
         for (name, screen, point) in positions {
             if name == "selected" {
                 controller.islandScreen = { other }
@@ -174,6 +220,7 @@ final class TranslationPaletteTests: XCTestCase {
                 // AppKit frame after dragging the compact palette by its background.
                 window.setFrameOrigin(NSPoint(x: point.x - window.frame.width / 2,
                                                y: point.y - window.frame.height / 2))
+                controller.edgePanels.moved(controller.textPanel, mode: .text, manual: true)
             }
             func check(_ step: String) throws {
                 let frame = window.frame
@@ -209,9 +256,16 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertGreaterThan(editor.frame.height, viewport.contentSize.height)
         XCTAssertEqual(editor.frame.width, viewport.contentSize.width)
         let capped = window.frame
+        let inputSize = viewport.contentSize
+        let line = try XCTUnwrap(editor.layoutManager).defaultLineHeight(for: XCTUnwrap(editor.font))
+        XCTAssertEqual(inputSize.height, ceil(line * CGFloat(TranslationPaletteLayout.maximumLines)))
         try snapshot("url")
         await replace(String(repeating: paragraph + " ", count: 120))
-        XCTAssertEqual(window.frame, capped)
+        // The warning replaces the 28 pt language chips with a full result row.
+        // Only that row grows. The editor remains capped at ten visible lines.
+        let extra = EdgeInputLayout.diameter - EdgeTranslationLayout.targetHeight
+        XCTAssertEqual(window.frame, capped.insetBy(dx: 0, dy: -extra / 2))
+        XCTAssertEqual(viewport.contentSize, inputSize)
         XCTAssertGreaterThanOrEqual(editor.visibleRect.maxY, editor.bounds.maxY - 1)
         XCTAssertFalse(controller.text.canTranslate)
         try sendReturn()
@@ -301,17 +355,18 @@ final class TranslationPaletteTests: XCTestCase {
 
     func testExplicitLineBreaksAndShrinkWhenEditing() async throws {
         await replace("Привет!\n\nЗавтра?\n")
-        XCTAssertGreaterThanOrEqual(viewport.contentSize.height, 4 * 26)
+        let line = try XCTUnwrap(editor.layoutManager).defaultLineHeight(for: try XCTUnwrap(editor.font))
+        XCTAssertGreaterThanOrEqual(viewport.contentSize.height, 4 * line)
         try snapshot("breaks")
         editor.deleteBackward(nil)
         await settle()
         XCTAssertEqual(controller.text.input, "Привет!\n\nЗавтра?")
-        XCTAssertEqual(viewport.contentSize.height, 3 * 26)
+        XCTAssertEqual(viewport.contentSize.height, 3 * line)
         editor.selectAll(nil)
         editor.deleteBackward(nil)
         await settle()
         XCTAssertEqual(controller.text.input, "")
-        XCTAssertEqual(window.frame.height, 140)
+        XCTAssertEqual(window.frame.height, EdgeTranslationLayout.editorSize.height)
         XCTAssertTrue(requests.isEmpty)
     }
 
@@ -321,7 +376,7 @@ final class TranslationPaletteTests: XCTestCase {
         }
         await settle()
         XCTAssertEqual(controller.text.input, paragraph + " ")
-        XCTAssertGreaterThan(window.frame.height, 140)
+        XCTAssertGreaterThan(window.frame.height, EdgeTranslationLayout.editorSize.height)
         editor.setSelectedRange(NSRange(location: 0, length: 1))
         editor.insertText("И в", replacementRange: NSRange(location: NSNotFound, length: 0))
         await settle()
@@ -331,19 +386,18 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertTrue(requests.isEmpty)
     }
 
-    func testSwitchingToSubtitlesWhileTextLayoutIsPending() async throws {
+    func testLayingOutSubtitlesWhileTextLayoutIsPendingPreservesBothFramesAndFocus() async throws {
         editor.insertText(itinerary, replacementRange: NSRange(location: NSNotFound, length: 0))
-        controller.presentation.mode = .subtitles
-        let expected = controller.subtitleFrame()
+        let expected = EdgeTranslationLayout.frame(for: .subtitles,
+            proposed: CGRect(origin: .zero, size: EdgeTranslationLayout.captionSize(setup: true)),
+            in: controller.islandScreen(), anchor: controller.edgePanels.anchor, other: nil)
+        controller.resize(for: .subtitles)
         await settle()
-        XCTAssertEqual(window.frame, expected)
+        XCTAssertEqual(controller.subtitleWindow.frame, expected)
         XCTAssertTrue(controller.frameTracker.isEnabled)
-        controller.presentation.mode = .text
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
-        await settle()
-        XCTAssertEqual(window.frame.width, 560)
-        XCTAssertGreaterThan(window.frame.height, 300)
+        XCTAssertTrue(controller.presentation.isTextPresented)
+        XCTAssertEqual(window.frame.width, EdgeTranslationLayout.editorSize.width)
+        XCTAssertGreaterThan(window.frame.height, EdgeTranslationLayout.editorSize.height + 180)
         XCTAssertEqual(editor.string, itinerary)
         XCTAssertTrue(window.firstResponder === editor)
         XCTAssertTrue(requests.isEmpty)

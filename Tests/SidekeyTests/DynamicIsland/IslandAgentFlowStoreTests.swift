@@ -42,7 +42,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         }
     }
 
-    func testActionCompletionOnlyUsesCompactWingUntilTimeoutOrInterruption() async throws {
+    func testManualCompletionMarkUsesCompactWingUntilTimeoutOrInterruption() async throws {
         let (flow, response) = makeStore()
         flow.agentPhaseChanged(.executing)
         let (stream, events) = AsyncStream<AgentSSEEvent>.makeStream()
@@ -59,13 +59,17 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         observation.cancel()
         XCTAssertTrue(previews.isEmpty)
         flow.agentPhaseChanged(.idle)
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(flow.wing, .hidden, "An action receipt alone must stay silent")
         flow.showActionCompletion(autoDismissDelay: .milliseconds(50))
         flow.refreshFromResponseStore()
         XCTAssertEqual(flow.wing, .actionCompleted)
         XCTAssertEqual(flow.wingFaceWidth, IslandFrameLayout.agentWingInCapsuleWidth)
+        XCTAssertTrue(flow.showsPassiveResult)
         XCTAssertFalse(flow.answerPanelVisible)
         try await Task.sleep(for: .milliseconds(120))
         XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertFalse(flow.showsPassiveResult)
         flow.showActionCompletion()
         flow.dropPhaseChanged(.recording)
         XCTAssertEqual(flow.wing, .recording(transcript: ""))
@@ -78,6 +82,27 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(flow.wing, .hidden)
         response.reset()
         XCTAssertFalse(response.actionCompleted)
+    }
+
+    func testAnActionFinishingDuringDropKeepsTheTranscriptAndShowsOneCheck() async throws {
+        let (flow, response) = makeStore()
+        await drainMain()
+        await response.consume(AsyncStream { stream in
+            stream.yield(.actionCompleted)
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        flow.dropPhaseChanged(.recording)
+        flow.dropTranscriptUpdated("Morning")
+        flow.showActionCompletion(autoDismissDelay: .milliseconds(50))
+        XCTAssertEqual(flow.wing, .recording(transcript: "Morning"))
+        XCTAssertTrue(flow.showsActionCompletion)
+        XCTAssertFalse(flow.showsPassiveResult)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertFalse(flow.showsActionCompletion)
+        flow.dropPhaseChanged(.idle)
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(flow.wing, .hidden)
     }
 
     func testCompletedActionWingRendersAtCompactWidth() throws {
@@ -98,6 +123,15 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(ink, 40)
+        // The completion signal is independent of permission, but its final
+        // check must match the one used by Case and Agent approval, pixel for pixel.
+        let approval = ActionResultMark(.decision(.init(allow: true, elapsed: ApprovalFeedback.drawn)))
+            .frame(width: width, height: height)
+            .background(Color.black)
+        let reference = ImageRenderer(content: approval)
+        reference.scale = renderer.scale
+        let expected = try XCTUnwrap(reference.cgImage?.dataProvider?.data) as Data
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage?.dataProvider?.data) as Data, expected)
         if let path = ProcessInfo.processInfo.environment["WHYTAP_CHECK_RENDER_PATH"] {
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
         }
@@ -122,6 +156,39 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             XCTAssertEqual(flow.wing == .actionCompleted, allow)
             XCTAssertEqual(response.approvalFeedback == nil, allow)
             response.reset()
+        }
+    }
+
+    func testDecisionsFitOneSlotOnlyAfterTheAgentReturnsToIdle() async throws {
+        for allow in [true, false] {
+            let (flow, response) = makeStore()
+            flow.agentPhaseChanged(.executing)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.permissionRequest(id: "test", toolName: "Example", summary: "", inputJSON: "{}"))
+                stream.finish()
+            })
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsPassiveResult)
+            response.respond(to: try XCTUnwrap(response.actionablePermission), allow: allow)
+            XCTAssertFalse(flow.showsPassiveResult, "Preserve the active Agent indicator")
+            XCTAssertEqual(flow.visibleWingWidth, IslandFrameLayout.agentWingAnswerControlsWidth)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.done(sources: []))
+                stream.finish()
+            })
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing, .answerControls)
+            XCTAssertTrue(flow.showsPassiveResult)
+            XCTAssertEqual(flow.visibleWingWidth, IslandFrameLayout.agentWingInCapsuleWidth)
+            XCTAssertFalse(response.actionCompleted, "Approval alone is not action completion")
+
+            flow.dropPhaseChanged(.recording)
+            XCTAssertFalse(flow.showsPassiveResult)
+            flow.dropPhaseChanged(.idle)
+            response.reset()
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsPassiveResult)
         }
     }
 
@@ -152,15 +219,21 @@ final class IslandAgentFlowStoreTests: XCTestCase {
     /// `RunLoop.main`-scheduled `.idle` never gets delivered.
     func test_dropWingClearsAfterIdleViaPhaseMirror_withLateTranscript() async {
         let (store, _) = makeStore()
+        AppState.shared.phase = .verifying
+        await drainMain()
+        XCTAssertEqual(store.wing, .acting)
         AppState.shared.phase = .inserting
         await drainMain()
-        XCTAssertEqual(store.wing, .acting, "precondition: inserting shows thinking…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertTrue(store.isActive)
 
         store.dropTranscriptUpdated("привет, как дела?")  // trailing STT partial
+        XCTAssertEqual(store.wing, .hidden)
         AppState.shared.phase = .idle                       // drop finished
         await drainMain()
 
-        XCTAssertEqual(store.wing, .hidden, "thinking… must clear after idle")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertFalse(store.isActive)
     }
 
     // `streamingText` / `currentToolLabel` / `status` on AskResponseStore are
@@ -291,7 +364,6 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.refreshFromResponseStore()
         XCTAssertTrue(store.answerPanelVisible)
         await response.consume(stream([.toolExecuting(tool: "web", label: "Searching")]))
-        response.flushTypewritersForTesting()
         store.refreshFromResponseStore()
         XCTAssertFalse(store.answerPanelVisible)
         XCTAssertEqual(store.wing, .acting)
@@ -332,13 +404,13 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.wing, .recording(transcript: "")) // транскрипт прошлого цикла не протекает
     }
 
-    func testActivityLabelUsesCategorizer() async {
+    func testInternalToolLabelsNeverReachTheWing() async {
         let (store, response) = makeStore()
         store.agentPhaseChanged(.executing)
         await response.consume(stream([.toolExecuting(tool: "web", label: "ищу в интернете")]))
-        response.flushTypewritersForTesting()
         store.refreshFromResponseStore()
-        XCTAssertEqual(store.activityLabel, "ищу в интернете")
+        XCTAssertTrue(store.activityLabel.isEmpty)
+        XCTAssertFalse(store.answerPanelVisible)
     }
 
     func testSttFailureShowsTransientNoticeThenCollapses() async throws {
@@ -521,6 +593,21 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertNil(store.recordingProviderBrand)
     }
 
+    func testHeldLiveTranscriptDoesNotAddAProviderOrAnEmptyStrip() {
+        let (store, _) = makeStore(agentProviderBrand: { .agent(.codex) })
+        store.agentPhaseChanged(.voiceRecording)
+        store.liveHoldChanged(true)
+        XCTAssertTrue(store.liveTranscriptIsEmpty)
+        XCTAssertNil(store.recordingProviderBrand)
+        store.liveTranscriptUpdated("Another sentence")
+        XCTAssertFalse(store.liveTranscriptIsEmpty)
+        XCTAssertNil(store.recordingProviderBrand)
+        XCTAssertEqual(store.wing, .recording(transcript: "Another sentence"))
+        store.liveHoldChanged(false)
+        XCTAssertFalse(store.liveTranscriptIsEmpty)
+        XCTAssertEqual(store.recordingProviderBrand?.assetName, "codex")
+    }
+
     func testAgentVoiceRecordingExposesAgentProviderBrandCodex() {
         let (store, _) = makeStore(
             agentProviderBrand: { TranscriptionProviderBrand.agent(.codex) }
@@ -623,10 +710,10 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.dropPhaseChanged(.verifying)
         if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
         XCTAssertEqual(store.activityLabel, "thinking…")
-        // The paste tail has its own label and no active LLM provider.
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
     }
 
     func testDropSmartPostProcessExposesCleanupBrand() {
@@ -645,7 +732,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.recordingProviderBrand, cleanupBrand)
 
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
+        XCTAssertEqual(store.wing, .hidden)
         XCTAssertNil(store.recordingProviderBrand)
 
         store.dropPhaseChanged(.idle)
@@ -660,8 +747,9 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         })
         store.dropPhaseChanged(.recording)
         store.dropPhaseChanged(.inserting)
-        XCTAssertEqual(store.wing, .acting)
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
         XCTAssertNil(store.recordingProviderBrand)
         XCTAssertEqual(cleanupBrandReads, 0)
     }
@@ -688,46 +776,5 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.agentPhaseChanged(.voiceRecording)
         store.transcriptUpdated("agent words")
         XCTAssertEqual(store.wing, .recording(transcript: "agent words"))
-    }
-
-    // MARK: - agentActing ownership marker
-    // Drop & agent share one wing; `.acting` arises for BOTH. Keep a separate
-    // ownership marker so consumers never have to infer agent ownership from
-    // `wing == .acting` alone.
-
-    func testDropFinishingDoesNotMarkAgentActing() {
-        let (store, _) = makeStore()
-        store.dropPhaseChanged(.finishing)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: degraded Drop is .acting, got \(store.wing)")
-        }
-        XCTAssertFalse(store.agentActing, "Drop .finishing must not be marked as agent-owned")
-    }
-
-    func testDropVerifyingDoesNotMarkAgentActing() {
-        let (store, _) = makeStore()
-        store.dropPhaseChanged(.verifying)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: smart-cleaner Drop is .acting, got \(store.wing)")
-        }
-        XCTAssertFalse(store.agentActing, "Drop .verifying must not be marked as agent-owned")
-    }
-
-    func testAgentExecutingMarksAgentActing() {
-        let (store, _) = makeStore()
-        store.agentPhaseChanged(.executing)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: agent executing is .acting, got \(store.wing)")
-        }
-        XCTAssertTrue(store.agentActing, "Agent execution .acting is marked as agent-owned")
-    }
-
-    func testIdleClearsAgentActing() {
-        let (store, _) = makeStore()
-        store.agentPhaseChanged(.executing)
-        XCTAssertTrue(store.agentActing, "precondition: agent acting")
-        store.agentPhaseChanged(.idle)
-        store.dropPhaseChanged(.idle)
-        XCTAssertFalse(store.agentActing, "returning to idle clears agentActing")
     }
 }

@@ -268,6 +268,7 @@ verify_release_signature() {
         exit 1
     fi
     require_signature "${bundle}" "${EXPECTED_DESIGNATED_REQUIREMENT}"
+    require_signature "${bundle}/Contents/Helpers/whytap-shot-ocr" "${SIGNER_REQUIREMENT}"
     local nested
     for nested in \
         "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc" \
@@ -275,7 +276,6 @@ verify_release_signature() {
         "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
         "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" \
         "Contents/Frameworks/Sparkle.framework/Versions/B" \
-        "Contents/Frameworks/MediaRemoteAdapter.framework" \
         "Contents/Helpers/whytap"; do
         if [ -e "${bundle}/${nested}" ]; then
             require_signature "${bundle}/${nested}" "${SIGNER_REQUIREMENT}"
@@ -670,9 +670,13 @@ fi
 # Case secrets helper (Contents/Helpers/whytap): same flags and both arches.
 # shellcheck disable=SC2086
 swift build --build-system native -c release --arch arm64 --product whytap ${SWIFT_FLAGS}
+# shellcheck disable=SC2086
+swift build --build-system native -c release --arch arm64 --product whytap-shot-ocr ${SWIFT_FLAGS}
 if [ "${LOCAL_INSTALL}" != "1" ]; then
 # shellcheck disable=SC2086
 swift build --build-system native -c release --arch x86_64 --product whytap ${SWIFT_FLAGS}
+# shellcheck disable=SC2086
+swift build --build-system native -c release --arch x86_64 --product whytap-shot-ocr ${SWIFT_FLAGS}
 fi
 
 echo "▶ Resolving native products dirs..."
@@ -712,7 +716,8 @@ if [ "${LOCAL_INSTALL}" = "1" ]; then
 echo "▶ Local install: arm64 executable and helper, no x86_64 slice..."
 cp "${ARM64_BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/${EXECUTABLE_NAME}"
 cp "${ARM64_BUILD_DIR}/whytap" "${BUILD_DIR}/whytap"
-for binary in "${BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/whytap"; do
+cp "${ARM64_BUILD_DIR}/whytap-shot-ocr" "${BUILD_DIR}/whytap-shot-ocr"
+for binary in "${BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/whytap" "${BUILD_DIR}/whytap-shot-ocr"; do
     if [ "$(lipo -archs "${binary}")" != "arm64" ]; then
         echo "ERROR: local install expects arm64 only: $(lipo -archs "${binary}")" >&2
         exit 1
@@ -737,6 +742,19 @@ case "${HELPER_LIPO_INFO}" in
         exit 1
         ;;
 esac
+lipo -create \
+    "${ARM64_BUILD_DIR}/whytap-shot-ocr" \
+    "${X86_64_BUILD_DIR}/whytap-shot-ocr" \
+    -output "${BUILD_DIR}/whytap-shot-ocr"
+HELPER_LIPO_INFO="$(lipo -info "${BUILD_DIR}/whytap-shot-ocr")"
+case "${HELPER_LIPO_INFO}" in
+    *x86_64*arm64*|*arm64*x86_64*) ;;
+    *)
+        echo "ERROR: whytap-shot-ocr helper is not universal (need x86_64 + arm64)." >&2
+        echo "  lipo -info: ${HELPER_LIPO_INFO}" >&2
+        exit 1
+        ;;
+esac
 fi
 echo "  products dir: ${BUILD_DIR}"
 
@@ -744,13 +762,6 @@ if [ ! -f "${BUILD_DIR}/${EXECUTABLE_NAME}" ]; then
     echo "ERROR: expected executable ${EXECUTABLE_NAME} not found in ${BUILD_DIR}." >&2
     exit 1
 fi
-
-# Note: pre-#NN the release build also compiled `Sources/Sidekey/OrbShader.metal`
-# into `Sidekey_Sidekey.bundle/default.metallib` (xcbuild auto-rule, with an
-# `xcrun metal` + `metallib` fallback for runners that lacked the Metal
-# toolchain). The orb is now drawn with SwiftUI `Shape`s — no shader, no
-# SwiftPM resource bundle, no metallib. Runtime assets below are copied as
-# normal app resources.
 
 # Static verification: the built executable MUST contain both x86_64 and
 # arm64 slices. If lipo reports only one, the multi-arch build silently
@@ -771,6 +782,7 @@ echo "▶ Creating app bundle ${APP_BUNDLE_NAME}.app..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
+bash "${PROJECT_DIR}/scripts/build-orb-shader.sh" "${APP_BUNDLE}/Contents/Resources"
 
 # Executable name stays "Sidekey" (matches Package.swift target). The .app
 # wrapper carries the flavor name; CFBundleExecutable in the plist also
@@ -782,6 +794,8 @@ cp "${BUILD_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_
 mkdir -p "${APP_BUNDLE}/Contents/Helpers"
 cp "${BUILD_DIR}/whytap" "${APP_BUNDLE}/Contents/Helpers/whytap"
 chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap"
+cp "${BUILD_DIR}/whytap-shot-ocr" "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
+chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # SwiftPM can carry the active Xcode toolchain's Swift library directory into
 # LC_RPATH. That directory exists only on the build Mac and makes macOS's
@@ -856,6 +870,9 @@ USEFUL_LINK_ICONS_DIR="${PROJECT_DIR}/Resources/UsefulLinkIcons"
 if [ -d "${USEFUL_LINK_ICONS_DIR}" ]; then
     cp -R "${USEFUL_LINK_ICONS_DIR}" "${APP_BUNDLE}/Contents/Resources/UsefulLinkIcons"
 fi
+
+# Keep both appearances of the Settings artwork in the signed app.
+cp -R "${PROJECT_DIR}/Resources/SettingsIcons" "${APP_BUNDLE}/Contents/Resources/"
 
 # Language picker flag PNGs. Mirror dev-run.sh so production DMGs carry
 # the same matte flag assets used by the Dynamic Island language picker.
@@ -932,53 +949,8 @@ if [ -d "${BLOCKNOTE_BUNDLE_DIR}" ]; then
     cp -R "${BLOCKNOTE_BUNDLE_DIR}" "${APP_BUNDLE}/Contents/Resources/blocknote"
 fi
 
-# --- Bundle the MediaRemote adapter (prompt-free Now Playing source) ----
-#
-# Vendored under Resources/MediaRemoteAdapter/ (ungive/mediaremote-adapter,
-# BSD-3, pinned commit — see THIRD_PARTY_NOTICE.md). Two artifacts:
-#   * run.pl  → Contents/Resources/MediaRemoteAdapter/run.pl  (a plain perl
-#     script; sealed as a Resource by the final app sign, no own codesign).
-#   * MediaRemoteAdapter.framework → Contents/Frameworks/  (the dlopen target
-#     the perl driver loads; signed below before the app sign).
-# Hard-fail if either is missing: a partial bundle would silently degrade to
-# the AppleScript fallback on every machine, which is exactly the failure this
-# pivot removes. The framework MUST be universal (mirror the Sparkle check).
-MRA_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter"
-MRA_PL_SRC="${MRA_SRC}/run.pl"
-MRA_FW_SRC="${MRA_SRC}/MediaRemoteAdapter.framework"
-if [ ! -f "${MRA_PL_SRC}" ] || [ ! -d "${MRA_FW_SRC}" ]; then
-    echo "ERROR: MediaRemote adapter assets missing under Resources/MediaRemoteAdapter/." >&2
-    echo "  expected: run.pl and MediaRemoteAdapter.framework" >&2
-    exit 1
-fi
-
 # Stage the notices before signing so the app signature seals them.
 /usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
-
-echo "▶ Bundling MediaRemoteAdapter (run.pl + framework)..."
-mkdir -p "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter"
-cp "${MRA_PL_SRC}" "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-chmod 0644 "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-
-mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
-rm -rf "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-ditto "${MRA_FW_SRC}" "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-
-MRA_FW_BIN="${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter"
-if [ ! -f "${MRA_FW_BIN}" ]; then
-    echo "ERROR: MediaRemoteAdapter framework binary missing at ${MRA_FW_BIN}." >&2
-    exit 1
-fi
-echo "▶ Verifying MediaRemoteAdapter.framework is universal (x86_64 + arm64)..."
-MRA_LIPO_INFO="$(lipo -info "${MRA_FW_BIN}")"
-echo "  ${MRA_LIPO_INFO}"
-if ! echo "${MRA_LIPO_INFO}" | grep -q 'x86_64' \
-   || ! echo "${MRA_LIPO_INFO}" | grep -q 'arm64'; then
-    echo "ERROR: bundled MediaRemoteAdapter.framework is not universal." >&2
-    echo "  lipo -info: ${MRA_LIPO_INFO}" >&2
-    echo "  expected: both x86_64 and arm64." >&2
-    exit 1
-fi
 
 # --- Embed Sparkle.framework -------------------------------------------
 
@@ -1092,6 +1064,12 @@ codesign --force \
     --options runtime \
     "${SIGNING_TIMESTAMP_ARGS[@]}" \
     "${APP_BUNDLE}/Contents/Helpers/whytap"
+echo "▶ Code signing whytap-shot-ocr helper..."
+codesign --force \
+    "${SIGNING_ARGS[@]}" \
+    --options runtime \
+    "${SIGNING_TIMESTAMP_ARGS[@]}" \
+    "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 echo "▶ Code signing Sparkle XPC services..."
 if [ -d "${SPARKLE_BUNDLE}/XPCServices/Installer.xpc" ]; then
@@ -1134,19 +1112,6 @@ codesign --force \
     --options runtime \
     "${SIGNING_TIMESTAMP_ARGS[@]}" \
     "${SPARKLE_BUNDLE}"
-
-# Sign the MediaRemote adapter framework before the app sign (deepest-first,
-# no --deep). The perl driver dlopens it; with the hardened runtime +
-# disable-library-validation entitlement on the app, a normally-signed
-# framework loads (notarization-allowed). The final app sign seals run.pl as
-# a Resource, and the `codesign --verify --deep --strict` below validates the
-# nested framework.
-echo "▶ Code signing MediaRemoteAdapter.framework..."
-codesign --force \
-    "${SIGNING_ARGS[@]}" \
-    --options runtime \
-    "${SIGNING_TIMESTAMP_ARGS[@]}" \
-    "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
 
 echo "▶ Code signing app bundle..."
 # No --deep — Sparkle helpers and framework are already signed individually.

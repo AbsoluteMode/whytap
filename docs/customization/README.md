@@ -14,7 +14,7 @@ that workflow.
 
 Start the harness in the Whytap checkout and give it a concrete request, for example:
 
-> Add a Monitor dashboard for my servers. Read AGENTS.md and run the customization
+> Add a Dash board for my servers. Read AGENTS.md and run the customization
 > discovery command first. Reuse the existing dashboard contract, keep connection
 > details outside the repository, run the relevant checks and show me the result
 > in the development app.

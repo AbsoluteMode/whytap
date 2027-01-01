@@ -42,15 +42,15 @@ struct IslandJustUpdatedPill: View {
         HStack(spacing: 4) {
             Image(systemName: IslandJustUpdatedPillStyle.systemImage)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.mint)
             Text(label)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.85))
         }
-        .contentShape(Capsule())
-        .onTapGesture(perform: onDismiss)
+        .modifier(EdgeResultAction(action: onDismiss))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onDismiss() }
     }
 }

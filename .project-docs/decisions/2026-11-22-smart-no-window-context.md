@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/SmartFormattingMetadataReader.swift
     confirmed_at: 2026-11-22
-related: [2026-10-21-smart-destination-formatting.md, 2026-09-07-smart-latency.md, 2026-10-19-strict-drop-modes.md]
+related: [2026-10-21-smart-destination-formatting.md, 2026-09-07-smart-latency.md, 2026-10-19-strict-drop-modes.md, 2026-12-24-drop-vocab.md]
 ---
 
 # Smart: no window context

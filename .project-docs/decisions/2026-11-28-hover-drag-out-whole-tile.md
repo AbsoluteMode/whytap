@@ -21,13 +21,13 @@ sources:
     reference: Sources/Sidekey/DynamicIsland/IslandHoverHitBridge.swift
     confirmed_at: 2026-11-28
   - type: repository
-    reference: Tests/SidekeyTests/DynamicIsland/IslandHoverDrawerFrameTests.swift
+    reference: Tests/SidekeyTests/DynamicIsland/IslandHoverDrawerFrameTests.swift@a433831b4d97ec210f000b529c8f142defdef3f6
     confirmed_at: 2026-11-28
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/IslandHoverAddTransactionTests.swift
     confirmed_at: 2026-11-28
   - type: repository
-    reference: Tests/SidekeyTests/DynamicIsland/IslandHoverAddLatencyTests.swift
+    reference: Tests/SidekeyTests/DynamicIsland/IslandHoverAddLatencyTests.swift@a433831b4d97ec210f000b529c8f142defdef3f6
     confirmed_at: 2026-11-28
 related: [2026-11-27-hover-drag-out-and-smooth-edits.md, 2026-11-25-island-hover-reorder.md]
 ---

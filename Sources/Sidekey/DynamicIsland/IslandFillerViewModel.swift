@@ -56,3 +56,15 @@ final class IslandFillerViewModel: ObservableObject {
         lastRejection = nil
     }
 }
+
+extension IslandFillerViewModel {
+    var rejectionMessage: String? {
+        switch lastRejection {
+        case .empty: "Enter a filler word."
+        case .duplicate: "This word is already on the list."
+        case .tooLong: "Use up to \(FillerTermsStore.maxTermLength) characters."
+        case .tooMany: "The list is full. Remove an entry to add another."
+        case nil: nil
+        }
+    }
+}

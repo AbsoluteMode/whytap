@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -75,6 +76,31 @@ final class EscapeCloseEventMonitorTests: XCTestCase {
 /// install an event tap in the user's session.
 @MainActor
 final class EscapeCloseTapLifecycleTests: XCTestCase {
+    func testShotReceivesEscapeBeforeEditAndTheNextPressStillClosesEdit() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { ShotHotkeyRouting.isActive = false; monitor.stop() }
+
+        ShotHotkeyRouting.isActive = true
+        XCTAssertFalse(tap.send(.keyDown))
+        ShotHotkeyRouting.isActive = false
+        XCTAssertFalse(tap.send(.keyDown, isRepeat: true))
+        XCTAssertFalse(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 0)
+
+        XCTAssertTrue(tap.send(.keyDown))
+        // Opening Shot mid-press must not leave the tap waiting for key-up.
+        ShotHotkeyRouting.isActive = true
+        XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
+    }
+
     func testPinnedCaseClaimsExactlyOnePressAheadOfCompetingTapsThenReleases() async throws {
         let state = AppState()
         let pin = IslandCasePin(projectID: UUID())
@@ -169,6 +195,47 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
         XCTAssertFalse(tap.send(.keyDown))
     }
 
+    func testRecorderGetsEscapeAheadOfPinnedCaseAndAnswer() async throws {
+        for priority in [true, false] {
+            let tap = FakeEscapeCloseTap()
+            let monitor = EscapeCloseEventMonitor(priority: priority, tap: tap, escapeIsDown: { false })
+            var closes = 0
+            monitor.setOnHotkey { closes += 1 }
+            try monitor.start()
+            let recorder = HotkeyRecordingSession<Int>()
+            recorder.start(1, current: nil, monitorsEvents: false) { _, _ in XCTFail() }
+            XCTAssertFalse(tap.send(.keyDown))
+            recorder.stop()
+            XCTAssertFalse(tap.send(.keyUp))
+            await settle()
+            XCTAssertEqual(closes, 0)
+            XCTAssertTrue(tap.send(.keyDown))
+            XCTAssertTrue(tap.send(.keyUp))
+            await settle()
+            XCTAssertEqual(closes, 1)
+            monitor.stop()
+        }
+    }
+
+    func testHistoryOwnsEscapeBeforeTheAnswerOrEdit() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { HistoryHotkeyRouting.setKey(false); monitor.stop() }
+        HistoryHotkeyRouting.setKey(true)
+        XCTAssertFalse(tap.send(.keyDown))
+        HistoryHotkeyRouting.setKey(false)
+        XCTAssertFalse(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 0)
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
+    }
+
     func testSuspendedAnswerLetsDropCancelWithoutTranscribingOnRelease() throws {
         let tap = FakeEscapeCloseTap()
         let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
@@ -183,6 +250,92 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
         XCTAssertFalse(tap.send(.keyDown))
         XCTAssertEqual(drop.handle(.escapeKeyDown), [.cancelDrop])
         XCTAssertFalse(drop.handle(.spaceKeyUp).contains(.stopAndTranscribe))
+    }
+
+    private final class LanguagePanel: NSPanel {
+        var keyForTesting = false
+        override var isKeyWindow: Bool { keyForTesting }
+    }
+
+    func testLanguageEditorGetsEscapeWhileAgentAnswerStaysOpen() async throws {
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store, dropProviderBrand: { nil },
+                                        dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        await store.consume(AsyncStream { $0.yield(.summaryDelta(text: "Answer")); $0.finish() })
+        flow.refreshFromResponseStore()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertNil(store.displayedPermission)
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        monitor.setOnHotkey { store.reset(); flow.refreshFromResponseStore() }
+        try monitor.start()
+        defer { monitor.stop() }
+
+        let bridge = IslandHoverHitBridge()
+        var dismissed = false
+        let dismissal = bridge.dismissals.sink { dismissed = true }
+        defer { dismissal.cancel() }
+        let picker = IslandLanguagePickerPanel(selectedLanguage: nil, onSelectLanguage: { _ in XCTFail() })
+            .environment(\.islandHoverNavigation, IslandHoverNavigationContext(bridge: bridge, context: "fixture"))
+        let host = NSHostingView(rootView: picker.frame(width: 328, height: 145))
+        let panel = LanguagePanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 328, height: 145),
+                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.keyForTesting = false; panel.close() }
+        panel.contentView = host
+        host.layoutSubtreeIfNeeded()
+        await settle()
+        let editor = try XCTUnwrap(panel.firstResponder as? NSTextView)
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertFalse(LanguageSearchEscapeRouting.isFocused)
+        panel.keyForTesting = true
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        XCTAssertTrue(LanguageSearchEscapeRouting.isFocused)
+        XCTAssertTrue(panel.makeFirstResponder(nil))
+        XCTAssertFalse(LanguageSearchEscapeRouting.isFocused)
+        XCTAssertTrue(panel.makeFirstResponder(editor))
+        XCTAssertTrue(LanguageSearchEscapeRouting.isFocused)
+        editor.string = "e"
+        editor.didChangeText()
+        await settle()
+
+        func localEscape() async {
+            let swallowed = tap.send(.keyDown)
+            XCTAssertFalse(swallowed)
+            if !swallowed { editor.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+            XCTAssertFalse(tap.send(.keyUp))
+            await settle()
+            host.layoutSubtreeIfNeeded()
+            XCTAssertTrue(flow.answerPanelVisible)
+        }
+        await localEscape()
+        XCTAssertTrue(editor.string.isEmpty)
+        XCTAssertFalse(dismissed)
+        await localEscape()
+        XCTAssertTrue(dismissed)
+        panel.keyForTesting = false
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: panel)
+        XCTAssertFalse(LanguageSearchEscapeRouting.isFocused)
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertFalse(flow.answerPanelVisible)
+    }
+
+    func testPinnedApprovalStillReceivesEscapeBeforeLanguageSearch() async throws {
+        let editor = NSTextView()
+        LanguageSearchEscapeRouting.setFocused(editor, true)
+        defer { LanguageSearchEscapeRouting.setFocused(editor, false) }
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(priority: true, tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { monitor.stop() }
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
     }
 
     func testMissingKeyUpIsCleanedWithoutStealingAnotherPress() async throws {
@@ -273,7 +426,7 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
 }
 
 @MainActor
-private final class FakeEscapeCloseTap: EscapeCloseTapDriving {
+final class FakeEscapeCloseTap: EscapeCloseTapDriving {
     var available = true
     var installs = 0
     var stops = 0

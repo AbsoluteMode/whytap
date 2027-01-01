@@ -1,77 +1,177 @@
 import AppKit
 import SwiftUI
 
+// WHY: .project-docs/decisions/2026-12-30-settings-integrations.md
+enum IntegrationSection: String, CaseIterable {
+    case connectors = "Connectors"
+    case plugins = "Plugins"
+    case calendars = "Calendars"
+    case todo = "To Do"
+    case backup = "GitHub Backup"
+
+    static let available = allCases.filter { $0 != .connectors || AgentSourcesGate.isEnabled }
+    static let defaultSection = available.first ?? .plugins
+    static let serviceNames = ConnectorService.allCases.map(\.title).joined(separator: ", ")
+
+    var searchTitle: String {
+        switch self {
+        case .connectors, .plugins, .backup: rawValue
+        case .calendars: "Calendars on this Mac"
+        case .todo: "To Do services"
+        }
+    }
+
+    var aliases: String {
+        switch self {
+        case .connectors:
+            "ask whytap agent add connector custom mcp server folder mail почта коннекторы телеграм " + Self.serviceNames
+        case .plugins: "coding tools plugin claude code codex whycode mcp app access плагины кодекс"
+        case .calendars: "apple calendar internet accounts outlook календари учетные записи"
+        case .todo: "tasks to-do connectors checks task services задачи сервисы"
+        case .backup: "backup sync github repository token резервная копия"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .connectors: "link"
+        case .plugins: "puzzlepiece.extension"
+        case .calendars: "calendar"
+        case .todo: "checklist"
+        case .backup: "externaldrive.badge.timemachine"
+        }
+    }
+}
+
 @MainActor
 struct SettingsIntegrationsView: View {
-    @ObservedObject var model: BackupViewModel = .shared
-    /// Claude Code and Codex; tests pass fixed answers.
-    let codingTools: CodingToolsAccess
+    @ObservedObject var selection: SettingsWindowSelection
+    var environment: FeaturesEnvironment?
+    var codingTools: CodingToolsAccess?
+    var backup: BackupViewModel?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(SettingsWindowTab.integrations.title)
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .accessibilityAddTraits(.isHeader)
+            MacSegmented(items: IntegrationSection.available.map { .init(value: $0, label: $0.rawValue) },
+                         selection: $selection.integrationSection)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    section
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+                .padding(.bottom, 16)
+            }
+            .focusable(false)
+            .id(selection.integrationSection)
+        }
+        .foregroundStyle(MacSettingsTheme.text)
+        .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Each section owns its loading work. Showing the Agent never asks a
+    /// coding client for services or checks the backup account.
+    @ViewBuilder private var section: some View {
+        switch selection.integrationSection {
+        case .connectors:
+            AgentIntegrations(settings: environment?.agentSettings ?? .shared, sources: environment?.agentSources)
+        case .plugins:
+            Text("Choose which apps can use Whytap.")
+                .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
+            HarnessAccessSettingsSection(tools: codingTools ?? .shared)
+            MacCard {
+                SettingsLink(title: "Case", symbol: "key", detail: "Manage project access to saved keys.") {
+                    selection.follow(.feature(.caseVault))
+                }
+            }
+        case .calendars:
+            SettingsCalendarIntegrationsView(connections: environment?.calendarConnections ?? .shared)
+        case .todo:
+            TodoConnectorsSection(model: environment?.todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors,
+                                  copyText: environment?.copyText ?? FeaturesEnvironment.copyToClipboard)
+        case .backup:
+            Text("Connect GitHub for encrypted backups and settings sync. Ask Whytap uses a separate GitHub connector.")
+                .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            GitHubBackupIntegration(model: backup ?? .shared)
+        }
+    }
+}
+
+@MainActor
+private struct AgentIntegrations: View {
+    @ObservedObject var settings: AgentSettingsStore
+    let sources: SourcesController?
+
+    var body: some View {
+        if AgentSourcesGate.isEnabled {
+            AgentSourcesSection(controller: sources ?? SourcesController.shared,
+                                allowActions: settings.allowActions, bypassMode: settings.bypassMode)
+        }
+    }
+}
+
+@MainActor
+private struct GitHubBackupIntegration: View {
+    @ObservedObject var model: BackupViewModel
     @State private var showToken = false
     @State private var token = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Integrations").font(.system(size: 20, weight: .semibold))
-                MacCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            GitHubConnectionLabel(model: model)
-                            Spacer()
-                            if model.canUseGitHubBackup {
-                                IntegrationAction(title: "Check connection", enabled: !model.isBusy) {
-                                    Task { await model.checkGitHubConnection() }
-                                }
-                                IntegrationAction(title: "Disconnect",
-                                          enabled: !model.isBusy && !model.hasPendingMaintenance && !model.needsRestart) {
-                                    model.disconnectGitHub()
-                                }
-                            } else {
-                                IntegrationAction(title: "Connect GitHub", primary: true, enabled: !model.isBusy) {
-                                    Task {
-                                        await model.connectExistingGitHub()
-                                        if !model.canUseGitHubBackup { showToken = true }
-                                    }
-                                }
+        MacCard {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    GitHubConnectionLabel(model: model)
+                    Spacer()
+                    if model.canUseGitHubBackup {
+                        IntegrationAction(title: "Check connection", enabled: !model.isBusy) {
+                            Task { await model.checkGitHubConnection() }
+                        }
+                        IntegrationAction(title: "Disconnect",
+                                  enabled: !model.isBusy && !model.hasPendingMaintenance && !model.needsRestart) {
+                            model.disconnectGitHub()
+                        }
+                    } else {
+                        IntegrationAction(title: "Connect GitHub", primary: true, enabled: !model.isBusy) {
+                            Task {
+                                await model.connectExistingGitHub()
+                                if !model.canUseGitHubBackup { showToken = true }
                             }
                         }
-                        if model.canUseGitHubBackup {
-                            Text(model.destinationName.replacingOccurrences(of: "GitHub · ", with: ""))
-                                .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
-                        } else if showToken {
-                            SecureField("GitHub access token", text: $token)
-                                .textFieldStyle(.roundedBorder).onSubmit { connectToken() }
-                            HStack {
-                                IntegrationLink(title: "Create token", destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=Whytap%20Backup")!)
-                                    .font(.system(size: 12))
-                                Spacer()
-                                IntegrationAction(title: "Connect", primary: true,
-                                          enabled: !model.isBusy && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                                    connectToken()
-                                }
-                            }
-                        } else {
-                            IntegrationAction(title: "Use access token", enabled: !model.isBusy) { showToken = true }
-                        }
-                        if let error = model.githubConnectionError {
-                            Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }.padding(14)
+                    }
                 }
-                // Calendars moved to Features → Calendar; Integrations keeps
-                // GitHub and the coding tools that use Whytap (its MCP server).
-                // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
-                // Coding tools (Claude Code, Codex) moved here from the
-                // removed Agents tab: the plugin cannot grant itself access.
-                // WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md
-                HarnessAccessSettingsSection(tools: codingTools)
-            }
-            .foregroundStyle(MacSettingsTheme.text)
-            .padding(.horizontal, 24).padding(.vertical, 22)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+                if model.canUseGitHubBackup {
+                    Text(model.destinationName.replacingOccurrences(of: "GitHub · ", with: ""))
+                        .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                } else if showToken {
+                    MacField(placeholder: "GitHub access token", text: $token, isSecure: true)
+                        .modifier(ConnectorFieldFeedback())
+                        .accessibilityLabel("GitHub access token")
+                        .onSubmit { connectToken() }
+                    HStack {
+                        IntegrationLink(title: "Create token", destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=Whytap%20Backup")!)
+                            .font(.system(size: 12))
+                        Spacer()
+                        IntegrationAction(title: "Connect", primary: true,
+                                  enabled: !model.isBusy && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                            connectToken()
+                        }
+                    }
+                } else {
+                    IntegrationAction(title: "Use access token", enabled: !model.isBusy) { showToken = true }
+                }
+                if let error = model.githubConnectionError {
+                    Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }.padding(14)
         }
-        .focusable(false)
         .task { await model.checkGitHubConnection() }
         .onDisappear { token = "" }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in token = "" }

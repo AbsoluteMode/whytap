@@ -2,7 +2,7 @@
 id: personal-connectors-2026-12-27
 type: decision
 title: Personal service connections for Whytap Agent
-summary: Users authorize their own accounts and confirm each outgoing action.
+summary: Users authorize their own accounts and confirm each outgoing action by default.
 status: confirmed
 tags: [agent, connectors, oauth, privacy]
 canonical_for: [personal-service-connectors]
@@ -14,7 +14,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/Assistant/Connections/ConnectorOperations.swift
     confirmed_at: 2026-12-27
-related: [2026-12-23-agent-connectors.md]
+related: [2026-12-23-agent-connectors.md, 2026-12-29-agent-bypass-review.md]
 ---
 
 # Personal service connections for Whytap Agent
@@ -32,8 +32,9 @@ client registration for Linear, Notion and Jira Cloud. Bind authorization
 to a fixed provider and local connection ID. Keep GitHub and Telegram
 compatible with existing setups. Connect in Read only. Offer Ask before
 sending only for supported service operations. Check the same arguments,
-tool definition and connection at dispatch after one-time approval.
-A Google continuation can require its own one-time decision.
+tool definition and connection at dispatch. Ask once by default. A Google
+continuation can require its own one-time decision. Agent
+[Bypass](2026-12-29-agent-bypass-review.md) skips both prompts.
 
 ## Consequences
 

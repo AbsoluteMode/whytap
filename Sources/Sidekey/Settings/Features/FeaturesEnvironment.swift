@@ -28,8 +28,16 @@ struct FeaturesEnvironment {
     var volumeDuck: VolumeDuckConfig
     var autoStop: DropAutoStopPreferences
     var dropEdit: DropEditPreferences
+    /// Adaptive Dictation's switch and the Replace rules it saved.
+    var adaptive: AdaptiveDictation
+    var replacements: DropReplacementStore
+    var vocabulary = VocabularyCache.shared
+    var filler = FillerTermsStore()
+    var edgePlacement = EdgeFanPreferences.shared
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
+    var openTranslation: (TranslationWindowController.Mode) -> Void
+    var translationModels: () -> TranslationSettingsModels? = { nil }
     /// The switches of the features that have one. The Agent's connects the
     /// native Agent and returns why it did not turn on.
     var setAgent: @MainActor (Bool) async -> String?
@@ -40,6 +48,9 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
+    /// Test controllers replace the running app’s source list and credentials.
+    var agentSources: SourcesController?
+    var backup: BackupViewModel?
     /// To-do's connectors: the services its check reads.
     var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
@@ -49,14 +60,16 @@ struct FeaturesEnvironment {
     var hoverStore: HoverLayoutStore
     var notifySupervisor: NotifyScriptSupervisor
     var meetingNotifications: MeetingReadyNotifications
+    var taskNotifications: TaskStatusNotifications
     var notificationSounds: NotificationSoundSettings
     var monitor: MonitorStore
     var notifyRoot: URL
     var copyText: (String) -> Void
     /// Starts Shot's capture, as its island tool does.
     var openScreenshot: () -> Void
-    /// Calendar's sources, shown and changed on its screen.
-    // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
+    var capturePrivacy: PrivacyPreferences = .shared
+    var applyCapturePrivacy: (Bool) -> Void = { _ in }
+    /// Shared by the Calendar feature status and Integrations → Calendars.
     var calendarConnections: CalendarConnections
 
     init(dropMode: @escaping () -> TranscriptionMode = { .fast },
@@ -69,7 +82,10 @@ struct FeaturesEnvironment {
          volumeDuck: VolumeDuckConfig? = nil,
          autoStop: DropAutoStopPreferences? = nil,
          dropEdit: DropEditPreferences? = nil,
+         adaptive: AdaptiveDictation? = nil,
+         replacements: DropReplacementStore = DropReplacementStore(),
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
+         openTranslation: @escaping (TranslationWindowController.Mode) -> Void = { _ in },
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
          googleOn: @escaping () -> Bool = { false },
@@ -89,6 +105,7 @@ struct FeaturesEnvironment {
          hoverStore: HoverLayoutStore? = nil,
          notifySupervisor: NotifyScriptSupervisor? = nil,
          meetingNotifications: MeetingReadyNotifications? = nil,
+         taskNotifications: TaskStatusNotifications? = nil,
          notificationSounds: NotificationSoundSettings? = nil,
          monitor: MonitorStore? = nil,
          notifyRoot: URL = NotifyPaths.root,
@@ -110,7 +127,10 @@ struct FeaturesEnvironment {
         self.volumeDuck = volumeDuck ?? VolumeDuckConfig()
         self.autoStop = autoStop ?? .shared
         self.dropEdit = dropEdit ?? .shared
+        self.adaptive = adaptive ?? .shared
+        self.replacements = replacements
         self.openHoverPanel = openHoverPanel
+        self.openTranslation = openTranslation
         self.setAgent = setAgent
         self.setMeetings = setMeetings
         self.setGoogle = setGoogle
@@ -121,6 +141,7 @@ struct FeaturesEnvironment {
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared
+        self.taskNotifications = taskNotifications ?? .shared
         self.openScreenshot = openScreenshot
         self.calendarConnections = calendarConnections ?? .shared
         self.notificationSounds = notificationSounds ?? .shared
@@ -206,13 +227,17 @@ extension FeatureSetupSnapshot {
             keyboardReady: permissions.keyboardReady,
             keyboardNeedsRestart: permissions.keyboardNeedsRestart,
             keyboardSetup: permissions.settingsOnly ? permissions.keyboardSetup : nil,
+            outputLanguageSet: environment.targetLanguage() != nil,
+            brightnessKeysUnavailable: BrightnessKeys.shared.isEnabled && !BrightnessKeys.shared.isListening,
+            microphoneDenied: permissions.snapshot.microphoneStatus == .denied
+                || permissions.snapshot.microphoneStatus == .restricted,
             microphoneGranted: permissions.snapshot.microphoneGranted,
             screenRecordingGranted: permissions.screenRecordingGranted,
             screenNeedsRestart: permissions.screenNeedsRestart,
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
-            agentModelReady: AgentProviderStore.shared.activeProvider == .native,
+            agentModelReady: models.agentModel.connected,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
             switchOn: environment.switchOn(),

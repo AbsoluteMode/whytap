@@ -88,6 +88,48 @@ final class MeetingReadyNotificationTests: XCTestCase {
         hub.setSuspended(true)
     }
 
+    func testNotesAfterTranscriptNotifyOnceAcrossRelaunchIncludingOldIDs() async throws {
+        for legacy in [false, true] {
+            let (defaults, hub, directory, suite) = fixture()
+            defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+            let id = UUID()
+            let prior = UUID()
+            let source = MeetingReadyNotifications(defaults: defaults, hub: hub)
+            if legacy {
+                for meeting in [prior, id] {
+                    let archived = LocalNotificationEvent(
+                        id: MeetingReadyNotifications.sourceID + ":" + meeting.uuidString,
+                        source: MeetingReadyNotifications.sourceID, sourceName: "Meeting notes",
+                        title: meeting == id ? "Meeting transcript is ready" : "Meeting notes are ready",
+                        body: "", link: nil, timestamp: Date(), meetingID: meeting)
+                    await hub.receive(archived)
+                }
+            } else {
+                await source.receive(.newMeetingAvailable(id: prior))
+                await source.receive(.meetingTranscriptAvailable(id: id))
+            }
+            hub.setSuspended(true)
+
+            var arrivals: [UUID?] = []
+            let restored = LocalNotificationHub(directory: directory) { arrivals.append($0.meetingID) }
+            await restored.load()
+            let next = MeetingReadyNotifications(defaults: defaults, hub: restored)
+            let priorReplay = await next.receive(.newMeetingAvailable(id: prior))
+            let transcriptReplay = await next.receive(.meetingTranscriptAvailable(id: id))
+            let notes = await next.receive(.newMeetingAvailable(id: id))
+            let notesReplay = await next.receive(.newMeetingAvailable(id: id))
+            XCTAssertFalse(priorReplay)
+            XCTAssertFalse(transcriptReplay)
+            XCTAssertTrue(notes)
+            XCTAssertFalse(notesReplay)
+            XCTAssertEqual(restored.current?.title, "Meeting notes are ready")
+            XCTAssertEqual(arrivals, [id])
+            XCTAssertEqual(restored.history.map(\.meetingID), [id, id, prior])
+            XCTAssertEqual(Set(restored.history.map(\.id)).count, 3)
+            restored.setSuspended(true)
+        }
+    }
+
     func testLegacyHistoryAndExternalLinksKeepTheirNavigationAndCannotSupplyMeetingTarget() throws {
         let (_, hub, directory, suite) = fixture()
         defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
@@ -125,11 +167,14 @@ final class MeetingReadyNotificationTests: XCTestCase {
         XCTAssertEqual(IslandNotificationPill.resolvedGlyph(for: event, imageExists: { loadImage($0) != nil }),
                        .brandImage(name: "whytap"))
         let soundSettings = NotificationSoundSettings(defaults: defaults)
+        let tasks = TaskStatusNotifications(defaults: defaults, hub: hub)
         for enabled in [true, false] {
             source.enabled = enabled
+            tasks.enabled = !enabled
             soundSettings.setSound(enabled ? .glass : .none, for: MeetingReadyNotifications.sourceID)
             for width in [560, 760] {
                 let view = NotificationSourcesGroups(supervisor: supervisor, meetingNotifications: source,
+                                                     taskNotifications: tasks,
                                                      soundSettings: soundSettings, imageLoader: loadImage)
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color(white: 0.12)).environment(\.colorScheme, .dark)

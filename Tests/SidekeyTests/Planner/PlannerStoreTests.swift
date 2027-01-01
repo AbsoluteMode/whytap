@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import Sidekey
 
@@ -135,18 +135,6 @@ final class PlannerStoreTests: XCTestCase {
         XCTAssertTrue(overnight.occurs(on: start.addingTimeInterval(-3600), calendar: calendar))
     }
 
-    func testMonthGridRespectsFirstWeekdayAndLeapYear() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        calendar.firstWeekday = 2
-        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2028, month: 2, day: 20)))
-        let days = PlannerMonth.days(containing: date, calendar: calendar)
-        XCTAssertEqual(days.count, 42)
-        XCTAssertEqual(calendar.component(.weekday, from: days[0]), 2)
-        XCTAssertEqual(days.filter { calendar.component(.month, from: $0) == 2 }.count, 29)
-        XCTAssertEqual(Set(days).count, 42)
-    }
-
     func testToolSearchAndRoutingLeaveSavedLayoutAlone() {
         XCTAssertEqual(HoverSlotRouter.effect(for: .tasks), .openPanel(.tasks))
         XCTAssertEqual(HoverSlotRouter.effect(for: .calendar), .openPanel(.calendar))
@@ -155,20 +143,5 @@ final class PlannerStoreTests: XCTestCase {
         XCTAssertEqual(IslandHoverToolSearch.results(for: "calendar").first, .calendar)
         XCTAssertFalse(HoverLayoutStore.defaultSlots.contains(.tasks))
         XCTAssertFalse(HoverLayoutStore.defaultSlots.contains(.calendar))
-    }
-
-    func testPlannerWindowUsesSharedHoverPolicyWithoutShowingOrReadingUserData() throws {
-        _ = NSApplication.shared
-        let suite = "test.planner-window." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let controller = PlannerWindowController(store: PlannerStore(url: url), connections: CalendarConnections(defaults: defaults))
-        let window = try XCTUnwrap(controller.window)
-        defer { window.contentViewController = nil; window.close() }
-        XCTAssertEqual(window.level, .statusBar)
-        XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
-        XCTAssertTrue(window.collectionBehavior.contains(.canJoinAllSpaces))
-        XCTAssertFalse(window.isVisible)
-        XCTAssertFalse(window.isKeyWindow)
     }
 }

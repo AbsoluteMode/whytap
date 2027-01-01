@@ -3,7 +3,7 @@ import SwiftUI
 /// The Agent's switch and its words, shared by the Agent's screen in
 /// Features and onboarding. It was a group in Settings -> Other until every
 /// feature got its own screen; the name is kept for the callers.
-/// Choose the Agent model in Keys & models → Models → Agent.
+/// Choose the Agent model in Features → Agent.
 // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
@@ -13,7 +13,7 @@ enum AgentOtherSection {
 
         var message: String {
             switch self {
-            case .noAgentModel: return "Choose a model in Keys & models → Models → Agent."
+            case .noAgentModel: return "Choose a model in Features → Agent."
             }
         }
     }
@@ -24,7 +24,7 @@ enum AgentOtherSection {
     static let actionsSubtitle = "Review messages, file edits and commands in the island. Turn off to limit the Agent to reading and answering."
     static let actionsBypassedSubtitle = "Turn off file edits and commands to limit the Agent to reading and answering."
     static let bypassTitle = "Bypass mode"
-    static let bypassSubtitle = "The Agent can edit files and run commands without asking. Sending through connectors and deleting Case projects still require confirmation."
+    static let bypassSubtitle = "The Agent acts without asking, including sends, form submissions, payments and deletions. Case has its own permissions."
 
     /// The shortcuts are on only after the user has set up Whytap Agent.
     static func isOn(enabled: Bool, activeProvider: CLIProviderID?) -> Bool {

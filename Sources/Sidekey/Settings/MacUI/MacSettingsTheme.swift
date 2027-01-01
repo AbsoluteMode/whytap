@@ -30,9 +30,11 @@ enum MacSettingsTheme {
     static let radiusWin: CGFloat = 18
 
     // surfaces
-    static let bgContent = adaptive("content", light: 0xF2F2F7, dark: 0x1C1C1E)
-    static let bgCard = adaptive("card", light: 0xFFFFFF, dark: 0x2C2C2E)
-    static let bgSidebar = adaptive("sidebar", light: 0xE8E8ED, dark: 0x242426)
+    static let bgContent = adaptive("content", light: 0xFCFCFD, dark: 0x202124)
+    static let bgCard = adaptive("card", light: 0xF5F6F8, dark: 0x282A2F)
+    static let bgSidebar = adaptive("sidebar", light: 0xEFF0F3, dark: 0x23262B)
+    static let sidebarSelection = adaptive("sidebarSelection", light: 0xD8DFEC, dark: 0x2D3B50)
+    static let sidebarSelectionText = adaptive("sidebarSelectionText", light: 0x0051AD, dark: 0x7FBFFF)
     static let bgTitlebar = adaptive("titlebar", light: 0xF2F2F7, dark: 0x242426)
 
     // text
@@ -75,7 +77,7 @@ extension MacSettingsTheme {
     /// AppKit (`NSColor`) mirrors of the tokens, for chrome that is not SwiftUI —
     /// the Meetings sidebar `NSTableView` and tab bar.
     enum NS {
-        static let accent = adaptive("accent", light: 0x0064D2, dark: 0x409CFF)
+        static let accent = adaptive("accent", light: 0x005DC7, dark: 0x80C3FF)
         /// Neutral grey fill for Notes list-row selection (calm, not accent-blue).
         static let selection = adaptive("selection", light: 0xD8D8DF, dark: 0x48484C)
         static let text = adaptive("text", light: 0x1C1C1E, dark: 0xF2F2F7)

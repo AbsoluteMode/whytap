@@ -114,3 +114,19 @@ extension DropEditSpeechTests {
         XCTAssertThrowsError(try request(overLimit).messages(targetApp: nil, language: nil))
     }
 }
+
+extension DropEditSpeechTests {
+    func testReviewOverlapUsesTheLongestWholeWordBoundary() {
+        for (before, after, expected) in [
+            ("", "a", ""), ("a", "", ""), ("abc", "bc", ""),
+            ("a x a x a", "a x a z", "a x a"), ("a a a b", "a a a", ""),
+            ("a b c d", "b c d", "b c d"), ("a b", "a b c", "a b")
+        ] {
+            let match = DropEditSpeechProgress.overlap(
+                previous: before.split(separator: " ").map(String.init),
+                addition: after.split(separator: " ").map(String.init)
+            )
+            XCTAssertEqual(match.joined(separator: " "), expected)
+        }
+    }
+}

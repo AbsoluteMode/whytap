@@ -97,7 +97,7 @@ final class PlannerBackupTests: XCTestCase {
             try await ArtifactBackupEngine(environment: target.environment())
                 .stageRestore(from: archive, key: key, sections: [.planner])
             XCTFail("An authenticated but unreadable Planner must not be applied")
-        } catch { XCTAssertEqual(error as? ArtifactBackupError, .invalidContent("Planner")) }
+        } catch { XCTAssertEqual(error as? ArtifactBackupError, .invalidContent("To Do and Calendar")) }
         XCTAssertEqual(try Data(contentsOf: target.locations.plannerArchive), original)
     }
 
@@ -170,21 +170,6 @@ final class PlannerBackupTests: XCTestCase {
         XCTAssertEqual(try BackupDeltaFormat.decodeMetadata(BackupDeltaFormat.encodeMetadata(metadata)).currentManifest.schema, 1)
     }
 
-    func testPlannerEditsBlockRestoreWithoutPausingOrdinaryBackups() async throws {
-        let target = try ArtifactBackupTestProfile()
-        defer { target.tearDown(); AppState.shared.plannerActive = false }
-        let model = BackupViewModel(defaults: target.defaults, keyStore: MemoryTokenStore(),
-            githubTokenStore: MemoryTokenStore(), local: BackupLocalStore(root: target.root),
-            settingsFiles: ConfigBackupFiles(root: target.root.appendingPathComponent("settings")),
-            previousRestoreOutcome: { nil }, pendingKeyStore: MemoryTokenStore())
-        AppState.shared.plannerActive = true
-        XCTAssertTrue(BackupViewModel.isIdle, "Reading saved Planner content must not prevent ordinary backup")
-        await model.restoreSettingsDefaults(.other)
-        XCTAssertFalse(model.needsRestart)
-        XCTAssertTrue(model.errorMessage?.contains("Planner") == true)
-        await model.stopAndWait()
-    }
-
     func testTodoDraftBlocksRestoreWithoutPausingOrdinaryBackups() async throws {
         let target = try ArtifactBackupTestProfile()
         defer { target.tearDown(); AppState.shared.todoActive = false }
@@ -193,10 +178,10 @@ final class PlannerBackupTests: XCTestCase {
             settingsFiles: ConfigBackupFiles(root: target.root.appendingPathComponent("settings")),
             previousRestoreOutcome: { nil }, pendingKeyStore: MemoryTokenStore())
         AppState.shared.todoActive = true
-        XCTAssertTrue(BackupViewModel.isIdle, "Reading saved Planner content must not prevent ordinary backup")
+        XCTAssertTrue(BackupViewModel.isIdle, "A task draft must not prevent ordinary backup")
         await model.restoreSettingsDefaults(.other)
         XCTAssertFalse(model.needsRestart)
-        XCTAssertTrue(model.errorMessage?.contains("To-do") == true)
+        XCTAssertTrue(model.errorMessage?.contains("To Do") == true)
         await model.stopAndWait()
     }
 

@@ -1,14 +1,15 @@
 import AppKit
 import Foundation
+import os.log
 
 // WHY: .project-docs/decisions/2026-11-22-history-multi-paste.md
 //
 // History used to paste one row per opening: Enter pasted the hovered row and
 // closed the panel, so attaching several copied files meant reopening History
-// for each one. ⌘-click now marks rows in click order and Enter pastes all of
-// them with as few Cmd+V presses as their kinds allow.
+// for each one. ⌘-click and ⌘Return mark rows in order. Enter pastes all
+// of them with as few Cmd+V presses as their kinds allow.
 
-/// The rows marked with ⌘-click in the island's History, in click order.
+/// Rows marked by mouse or keyboard, in the order they were marked.
 /// Lives only while the History panel is on screen.
 @MainActor
 final class HistoryPasteSelection: ObservableObject {
@@ -127,42 +128,34 @@ enum HistoryPasteboardWriter {
     /// attach them; a plain text read gets every text item joined by line
     /// breaks (AppKit's behaviour); some apps read only the first item.
     /// WHY: .project-docs/decisions/2026-11-22-history-multi-copy.md
-    static func writeAll(_ groups: [HistoryPasteGroup], to pasteboard: NSPasteboard, assetsDirectory: URL) {
-        guard !groups.isEmpty else { return }
-        if groups.count == 1, let group = groups.first {
-            write(group, to: pasteboard, assetsDirectory: assetsDirectory)
-            return
-        }
-        pasteboard.clearContents()
+    @discardableResult
+    static func writeAll(_ groups: [HistoryPasteGroup], to pasteboard: NSPasteboard,
+                         assetsDirectory: URL) -> HistoryPasteWrite {
+        let generation = pasteboard.changeCount
         var objects: [NSPasteboardWriting] = []
         for group in groups {
             switch group {
             case .text(let text):
                 let item = NSPasteboardItem()
-                item.setString(text, forType: .string)
+                guard item.setString(text, forType: .string) else { return .failed(clearedChangeCount: nil) }
                 objects.append(item)
             case .attachments(let items):
                 objects += items.compactMap { pasteboardObject(for: $0, assetsDirectory: assetsDirectory) }
             }
         }
-        if !objects.isEmpty {
-            pasteboard.writeObjects(objects)
-        }
+        // Resolve images and file objects before clearing. A failed decode
+        // should leave the user's old clipboard intact and never issue Cmd+V.
+        guard !objects.isEmpty else { return .nothing }
+        guard pasteboard.changeCount == generation else { return .failed(clearedChangeCount: nil) }
+        let owned = pasteboard.clearContents()
+        guard pasteboard.writeObjects(objects) else { return .failed(clearedChangeCount: owned) }
+        return .written(.init(changeCount: owned, readsBefore: nil))
     }
 
-    /// Replaces the pasteboard with one paste's content. A single row is
-    /// written exactly as History always wrote it.
-    static func write(_ group: HistoryPasteGroup, to pasteboard: NSPasteboard, assetsDirectory: URL) {
-        pasteboard.clearContents()
-        switch group {
-        case .text(let text):
-            pasteboard.setString(text, forType: .string)
-        case .attachments(let items):
-            let objects = items.compactMap { pasteboardObject(for: $0, assetsDirectory: assetsDirectory) }
-            if !objects.isEmpty {
-                pasteboard.writeObjects(objects)
-            }
-        }
+    @discardableResult
+    static func write(_ group: HistoryPasteGroup, to pasteboard: NSPasteboard,
+                      assetsDirectory: URL) -> HistoryPasteWrite {
+        writeAll([group], to: pasteboard, assetsDirectory: assetsDirectory)
     }
 
     /// Writes one paste of a multi-paste series and reports what the series
@@ -245,6 +238,9 @@ enum HistoryPasteboardWriter {
 
 /// What a key press does while History is on screen.
 enum HistoryKeyAction: Equatable {
+    case move(Int)
+    case switchSource(Int)
+    case toggleSelection
     case paste([HistoryStripCard])
     case clearSelection
     /// Not History's key: hand it on.
@@ -256,19 +252,40 @@ enum HistoryKeyDecision {
     static let keypadEnterKeyCode: UInt16 = 76
     static let escapeKeyCode: UInt16 = 53
 
-    /// Enter pastes the marked rows when there are any, otherwise the
-    /// hovered row. Without a paste target (`canPaste` false) Enter leaves
-    /// marked rows alone, so they stay for a click to copy. Escape first
-    /// drops the marks; with nothing marked it keeps its usual meaning.
+    /// AppKit adds function/numericPad to arrows. Only the four shortcut
+    /// modifiers count, minus the ones already held for the active Drop.
+    private static func effectiveModifiers(_ modifiers: NSEvent.ModifierFlags,
+                                           heldDropModifiers: CGEventFlags) -> CGEventFlags {
+        CGEventFlags(rawValue: UInt64(modifiers.rawValue))
+            .intersection(SpaceHoldMonitor.functionalModifierMask)
+            .subtracting(heldDropModifiers)
+    }
+
+    static func unmodified(_ modifiers: NSEvent.ModifierFlags, heldDropModifiers: CGEventFlags) -> Bool {
+        effectiveModifiers(modifiers, heldDropModifiers: heldDropModifiers).isEmpty
+    }
+
+    /// Horizontal arrows always choose sources. Only bare Return or keypad
+    /// Enter can request a paste, even when several entries are marked.
     static func action(
         keyCode: UInt16,
         hovered: HistoryStripCard?,
         selection: [HistoryStripCard],
-        canPaste: Bool = true
+        canPaste: Bool = true,
+        modifiers: NSEvent.ModifierFlags = [],
+        heldDropModifiers: CGEventFlags = []
     ) -> HistoryKeyAction {
+        let effective = effectiveModifiers(modifiers, heldDropModifiers: heldDropModifiers)
+        if HistoryHotkeyRouting.togglesSelection(keyCode, modifiers: effective) { return .toggleSelection }
+        guard effective.isEmpty else { return .pass }
         switch keyCode {
+        case 125: return .move(1)
+        case 126: return .move(-1)
+        case 123: return .switchSource(-1)
+        case 124: return .switchSource(1)
         case returnKeyCode, keypadEnterKeyCode:
-            if !selection.isEmpty { return canPaste ? .paste(selection) : .pass }
+            guard canPaste else { return .pass }
+            if !selection.isEmpty { return .paste(selection) }
             if let hovered { return .paste([hovered]) }
             return .pass
         case escapeKeyCode:
@@ -388,7 +405,8 @@ struct HistoryMultiPaster {
     let awaitConsumed: (HistoryPasteReceipt) async -> Void
     let changeCount: () -> Int
     /// Puts the user's clipboard from before the series back.
-    let restore: () -> Void
+    /// A single explicit selection stays on the clipboard, even after paste.
+    let restore: (() -> Void)?
     /// Keeps exactly one generation the series itself wrote (a paste, a
     /// cleared refused write, the restore) out of clipboard history, right
     /// after that write and before anything can run in between. Never
@@ -396,6 +414,76 @@ struct HistoryMultiPaster {
     /// during the series is recorded as usual.
     /// WHY: .project-docs/decisions/2026-11-28-clipboard-suppression-per-owner.md
     var suppressOwn: (Int) -> Void = { _ in }
+
+    /// Enter has one delivery path for every selection. A single row is
+    /// an ordinary, durable clipboard copy. Multiple rows use promises so
+    /// every reader can finish before the next group or the restore.
+    static func paste(
+        _ cards: [HistoryStripCard],
+        into target: AutoPasteEngine.RememberedTarget,
+        using engine: AutoPasteEngine,
+        pasteboard: NSPasteboard,
+        assetsDirectory assets: URL,
+        suppression: ClipboardSuppression,
+        heldDropModifiers: CGEventFlags,
+        snapshotFailed: @MainActor () async -> Void
+    ) async {
+        let groups = HistoryPastePlan.groups(for: cards)
+        guard !groups.isEmpty else { return }
+        let single = cards.count == 1
+        await engine.withHistoryPasteTurn(into: target) { canWrite in
+            let originalGeneration = pasteboard.changeCount
+            var restore: (() -> Void)?
+            if !single {
+                guard let original = Pasteboard.snapshot(of: pasteboard) else {
+                    await snapshotFailed()
+                    return
+                }
+                restore = { Pasteboard.restore(original, into: pasteboard) }
+            }
+            let reads = PasteboardReadMonitor()
+            let waiter = HistoryPasteReadWaiter(
+                readCount: { reads.readCount }, changeCount: { pasteboard.changeCount },
+                nowMs: { DispatchTime.now().uptimeNanoseconds / 1_000_000 },
+                sleepMs: { ms in try? await Task.sleep(nanoseconds: ms * 1_000_000) }
+            )
+            var waits: [HistoryPasteWaitOutcome] = []
+            let paster = HistoryMultiPaster(
+                targetIsCurrent: { _ in canWrite() },
+                write: { group in
+                    if single {
+                        return HistoryPasteboardWriter.write(group, to: pasteboard, assetsDirectory: assets)
+                    }
+                    return HistoryPasteboardWriter.writeForPaste(
+                        group, to: pasteboard, assetsDirectory: assets, reads: reads
+                    )
+                },
+                paste: { first, expected in
+                    await engine.pasteAlreadyOnPasteboard(
+                        into: target, restoringFocus: first, expectedChangeCount: expected,
+                        heldDropModifiers: heldDropModifiers
+                    )
+                },
+                awaitConsumed: { receipt in
+                    // Durable single copies give no read signal. Give them
+                    // the same gap as files before a queued Drop can write.
+                    waits.append(await waiter.wait(for: receipt))
+                },
+                changeCount: { pasteboard.changeCount }, restore: restore,
+                suppressOwn: { suppression.suppressThrough(changeCount: $0) }
+            )
+            let posted = await paster.run(groups, originalGeneration: originalGeneration)
+            if !single {
+                os_log(
+                    "history_multi_paste_done groups=%{public}d posted=%{public}d read=%{public}d timeout=%{public}d gap=%{public}d replaced=%{public}d",
+                    log: OSLog(subsystem: "com.rootwise.sidekey", category: "pipeline"), type: .info,
+                    groups.count, posted,
+                    waits.filter { $0 == .read }.count, waits.filter { $0 == .timeout }.count,
+                    waits.filter { $0 == .gap }.count, waits.filter { $0 == .replaced }.count
+                )
+            }
+        }
+    }
 
     /// Returns how many pastes were posted. Stops at the first paste whose
     /// target is gone, that the engine could not post or whose content was
@@ -431,7 +519,7 @@ struct HistoryMultiPaster {
                 await awaitConsumed(receipt)
             }
         }
-        guard let owned, changeCount() == owned else { return posted }
+        guard let restore, let owned, changeCount() == owned else { return posted }
         restore()
         suppressOwn(changeCount())
         return posted

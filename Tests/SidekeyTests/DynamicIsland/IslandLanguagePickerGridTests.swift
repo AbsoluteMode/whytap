@@ -7,7 +7,7 @@ import XCTest
 final class IslandLanguagePickerGridTests: XCTestCase {
     private typealias Layout = IslandLanguagePickerLayout
 
-    /// Island widths around the notch-derived drawer width.
+    /// Widths around the standard 310 pt Edge command.
     private let widths: [CGFloat] = [300, 312, 328, 344]
     private let queries = ["", "e", "a", "span", "zzzz"]
 
@@ -17,22 +17,13 @@ final class IslandLanguagePickerGridTests: XCTestCase {
 
     // MARK: Band and drawer height
 
-    func test_languagePickerBandHoldsTheDrawerTheGridWasDesignedFor() {
+    @MainActor
+    func testEdgePickerBandIncludesItsCommandHeader() {
         XCTAssertEqual(Layout.drawerHeight, 145, accuracy: 0.001)
         for mode in [IslandHoverPanelMode.languagePicker, .outputLanguagePicker] {
-            for musicActive in [false, true] {
-                let band = IslandView.hoverPanelHeight(for: mode, musicActive: musicActive)
-                let music = musicActive
-                    ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap
-                    : 0
-                // The rendered drawer is the band minus the gap (and the strip).
-                XCTAssertEqual(
-                    band - IslandDropModeControl.detachedPanelGap - music,
-                    Layout.drawerHeight,
-                    accuracy: 0.001,
-                    "\(mode) music=\(musicActive)"
-                )
-            }
+            let band = IslandView.hoverPanelHeight(for: mode)
+            XCTAssertEqual(band - IslandDropModeControl.detachedPanelGap, EdgeCommandHeader.height + EdgeLanguagePicker.height,
+                           accuracy: 0.001, "\(mode)")
         }
     }
 

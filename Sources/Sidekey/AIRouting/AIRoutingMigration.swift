@@ -24,7 +24,7 @@ struct AIRoutingMigration {
     private static let agentModelKey = "agent.opencode.model"
 
     private static let realtimeFeatures: [AIFeature] = [.dropFast, .dropSmart, .agentVoice, .voiceSearch]
-    private static let llmFeatures: [AIFeature] = [.dropSmartCleanup, .meetingNotes]
+    private static let llmFeatures: [AIFeature] = [.dropSmartCleanup, .dropEdit, .meetingNotes]
 
     init(prefs: SelfKeyPreferences, defaults: UserDefaults, routing: AIRoutingStore, keys: ProviderKeyStore) {
         self.prefs = prefs
@@ -51,12 +51,19 @@ struct AIRoutingMigration {
         }
         routing.separateSubtitleTranslationIfNeeded()
         routing.retireSmartDecisionIfNeeded()
+        routing.separateDropEditIfNeeded()
         routing.retireMeetingRoutesIfNeeded()
+        Self.upgradeSpeechModels(in: routing)
+        routing.adoptExplicitServerModelsIfNeeded()
+    }
+
+    /// Synced routes and startup use the same speech upgrades. Each one
+    /// leaves a partially readable document intact.
+    static func upgradeSpeechModels(in routing: AIRoutingStore) {
         routing.upgradeElevenLabsScribeIfNeeded()
         routing.upgradeSonioxModelsIfNeeded()
         routing.narrowOpenAISpeechModelsIfNeeded()
         routing.moveMeetingsToRecordedModelIfNeeded()
-        routing.adoptExplicitServerModelsIfNeeded()
     }
 
     // MARK: - Routes

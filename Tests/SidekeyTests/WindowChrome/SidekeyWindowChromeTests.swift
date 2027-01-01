@@ -84,7 +84,6 @@ final class SidekeyWindowChromeTests: XCTestCase {
             "Sources/Sidekey/Settings/SettingsWindowController.swift",
             "Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift",
             "Sources/Sidekey/Meetings/MeetingsWindowController.swift",
-            "Sources/Sidekey/HelpWindowController.swift",
             "Sources/Sidekey/History/HistoryWindowController.swift"
         ]
 
@@ -114,7 +113,6 @@ final class SidekeyWindowChromeTests: XCTestCase {
             ("Sources/Sidekey/Settings/SettingsWindowController.swift", "window.makeKeyAndOrderFront(nil)"),
             ("Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift", "window.makeKeyAndOrderFront(nil)"),
             ("Sources/Sidekey/Meetings/MeetingsWindowController.swift", "window.makeKeyAndOrderFront(nil)"),
-            ("Sources/Sidekey/HelpWindowController.swift", "window.orderFrontRegardless()"),
             ("Sources/Sidekey/History/HistoryWindowController.swift", "window.makeKeyAndOrderFront(nil)")
         ]
 
@@ -142,7 +140,6 @@ final class SidekeyWindowChromeTests: XCTestCase {
         let root = try projectRoot()
         let policies = [
             ("Sources/Sidekey/Settings/SettingsWindowController.swift", "configureSettingsPolicy"),
-            ("Sources/Sidekey/HelpWindowController.swift", "configureHoverOverlayPolicy"),
             ("Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift", "configureHoverOverlayPolicy")
         ]
 
@@ -190,7 +187,6 @@ final class SidekeyWindowChromeTests: XCTestCase {
         let root = try projectRoot()
         let relativePaths = [
             "Sources/Sidekey/Settings/SettingsWindowController.swift",
-            "Sources/Sidekey/HelpWindowController.swift",
             "Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift"
         ]
 

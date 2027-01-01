@@ -2,25 +2,9 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-/// Pure-function frame math for the Dynamic Island PoC panel. Lives
-/// outside `IslandPanel` so the layout decisions (compact pill wraps
-/// the physical notch — orb on the left, triggers on the right) can be
-/// unit-tested
-/// without constructing a real `NSScreen` — XCTest cannot instantiate
-/// `NSScreen` directly. The live `IslandPanel` resolves one stable
-/// `IslandScreenDescriptor` snapshot and forwards its geometry here.
-///
-/// Coordinate system: AppKit's bottom-left origin (y-up). `maxY` is the
-/// top edge of the rect.
-///
-/// **Design intent (Maxim, в его словах):**
-/// > есть область где физически экран на маках отсутствует где камера
-/// > стоит. нужно вот туда поместить нашу панель так что бы слева и
-/// > справа от этой области были наши орбы и подсказки
-///
-/// The pill literally surrounds the notch cutout, the iPhone Dynamic
-/// Island pattern. Because the pill background is pure black, the
-/// hardware cutout reads as a continuous extension of the pill.
+/// Geometry for the Edge host, panels and hit regions in AppKit coordinates.
+/// Display selection uses the physical safe area and auxiliary regions.
+/// Edge positions are relative to the selected display's visible frame.
 enum IslandFrameLayout {
 
     // MARK: - Side panel widths (primary tunable knobs)
@@ -40,11 +24,6 @@ enum IslandFrameLayout {
     ///
     /// Current visual pass widens the island by 5pt on each side.
     static let rightSideWidth: CGFloat = 70
-
-    /// Whole hover-trigger orb pair offset inside the right band. Was
-    /// `-10` to stay well clear of the camera boundary; nudged 7pt
-    /// right after the right band gained extra breathing room.
-    static let rightTriggerOrbGroupOffsetX: CGFloat = -3
 
     /// Width the island grows LEFTWARD when a left-side notification is
     /// shown. The notification surface joins the island's left edge,
@@ -92,7 +71,12 @@ enum IslandFrameLayout {
     /// the transparent agent zone have ample room. The visible island FORM,
     /// however, grows only by the per-face EXTENSION (`agentWingExtension`).
     /// The extra reserved width is transparent and harmless.
-    static let rightAgentZoneWidth: CGFloat = agentWingComposingWidth
+    static let rightAgentZoneWidth: CGFloat = agentWingComposingWidth + answerCloseReach
+
+    /// An answer's × stands beside its card, on the side away from the light.
+    /// Tools can push the card to either end of the host, so both margins
+    /// keep room for the button.
+    static let answerCloseReach: CGFloat = 32
 
     /// How much of any agent phase face is hosted INSIDE the compact capsule.
     /// The content begins where the passive hints begin — in the right band,
@@ -151,11 +135,8 @@ enum IslandFrameLayout {
     /// panel (content height is hit-test gated, window stays allocated).
     static let agentAnswerZoneHeight: CGFloat = 480
 
-    /// Width of the synthetic notch placeholder on non-notched screens
-    /// (external monitors, older Macs). Keeps the design language
-    /// (orb on the left, triggers on the right with a gap in the middle)
-    /// consistent even without a real hardware notch. Roughly matches
-    /// the average physical notch width across shipping MBPs (≈170pt).
+    /// Shared width reserved between the outer bands. Keep the existing
+    /// 310 pt Edge command width independent of the selected Mac's camera.
     static let syntheticNotchWidth: CGFloat = 170
 
     // MARK: - Compact-height clamping
@@ -178,15 +159,6 @@ enum IslandFrameLayout {
     /// The island is pinned to the top screen edge, so the top corners
     /// stay square like the physical camera cutout.
     static let cameraTopCornerRadius: CGFloat = 0
-
-    enum CameraCornerRenderer: Equatable {
-        case systemContinuousUnevenRectangle
-    }
-
-    /// Use SwiftUI's system continuous uneven-rectangle renderer for
-    /// the bottom-only rounding. It produces cleaner antialiasing than
-    /// the earlier hand-built `Path` at this tiny menu-bar scale.
-    static let cameraCornerRenderer: CameraCornerRenderer = .systemContinuousUnevenRectangle
 
     /// Bottom corners use the fuller notch/camera radius while the surface
     /// itself is still rendered with SwiftUI's continuous corner geometry.
@@ -254,10 +226,8 @@ enum IslandFrameLayout {
 
     // MARK: - Notch metrics
 
-    /// Notch metrics resolved from the screen geometry. The compact
-    /// pill wraps around `width`pt of horizontal space — the literal
-    /// cutout on notched screens, or a synthetic placeholder on
-    /// non-notched ones.
+    /// The display resolver uses the hardware cutout to select a screen
+    /// when a preferred display is unavailable.
     struct NotchMetrics: Equatable {
         /// Horizontal width of the notch (or synthetic gap on
         /// non-notched screens).
@@ -324,120 +294,10 @@ enum IslandFrameLayout {
         )
     }
 
-    // MARK: - Frame computation
-
-    /// Computes the screen-space frame for the Dynamic Island panel.
-    ///
-    /// - Pill literally wraps the notch cutout. `pill.minX = notch.minX
-    ///   - leftSideWidth`, `pill.maxX = notch.maxX + rightSideWidth`.
-    /// - On non-notched screens the pill is top-centered with a
-    ///   synthetic notch gap (`syntheticNotchWidth`pt) in the middle
-    ///   so the design language stays consistent.
-    /// - Compact height = real safe-area notch height on notched MBPs,
-    ///   clamped menu-bar height on external monitors.
-    /// - Top edge of pill = `frame.maxY` (top of physical screen,
-    ///   above the menu bar). `IslandPanel` overrides
-    ///   `constrainFrameRect` so AppKit's default menu-bar clamp
-    ///   doesn't push it down.
-    static func islandFrame(
-        frame: NSRect,
-        visibleFrame: NSRect,
-        safeAreaTopInset: CGFloat,
-        auxiliaryTopLeftArea: NSRect?,
-        auxiliaryTopRightArea: NSRect?
-    ) -> NSRect {
-        let metrics = notchMetrics(
-            safeAreaTopInset: safeAreaTopInset,
-            auxiliaryTopLeftArea: auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: auxiliaryTopRightArea
-        )
-
-        let menuBar = menuBarHeight(frame: frame, visibleFrame: visibleFrame)
-
-        let width = leftSideWidth + metrics.width + rightSideWidth
-        let height = compactHeight(
-            menuBarHeight: menuBar,
-            safeAreaTopInset: safeAreaTopInset,
-            isRealNotch: metrics.isRealNotch
-        )
-
-        let topEdge = frame.maxY
-        let originY = topEdge - height
-
-        let originX: CGFloat
-        if metrics.isRealNotch, let notchLeft = metrics.leftEdgeX {
-            // Pill straddles the notch: left side panel sits to the
-            // left of the notch, right side panel sits to the right.
-            originX = notchLeft - leftSideWidth
-        } else {
-            // Non-notched: top-centered with the synthetic notch
-            // placeholder in the middle.
-            originX = frame.midX - width / 2
-        }
-
-        return NSRect(
-            x: originX,
-            y: originY,
-            width: width,
-            height: height
-        )
-    }
+    // MARK: - Edge host and adjacent windows
 
     static func islandFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        islandFrame(
-            frame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            safeAreaTopInset: screen.safeAreaTopInset,
-            auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: screen.auxiliaryTopRightArea
-        )
-    }
-
-    /// Transparent host window frame. The visible compact camera stays
-    /// top-flush, while the extra height below it gives hover-only
-    /// controls room to render without resizing the AppKit window.
-    ///
-    /// When `agentActive` is `true` the window also reserves the agent
-    /// zones: it grows RIGHTWARD by `rightAgentZoneWidth` for the wing and
-    /// DOWNWARD by `agentWingGap + agentAnswerZoneHeight` for the answer
-    /// panel. The right edge moves out (`maxX` grows), `minX` is left
-    /// untouched so the capsule stays straddling the notch, and — like the
-    /// hover-panel expansion above — the origin drops by the added height
-    /// so the top edge stays pinned to the menu bar (AppKit y-up: lowering
-    /// `origin.y` while growing `height` keeps `maxY` fixed).
-    static func hostPanelFrame(
-        frame: NSRect,
-        visibleFrame: NSRect,
-        safeAreaTopInset: CGFloat,
-        auxiliaryTopLeftArea: NSRect?,
-        auxiliaryTopRightArea: NSRect?,
-        expanded: Bool = true,
-        agentActive: Bool = false
-    ) -> NSRect {
-        let compactFrame = islandFrame(
-            frame: frame,
-            visibleFrame: visibleFrame,
-            safeAreaTopInset: safeAreaTopInset,
-            auxiliaryTopLeftArea: auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: auxiliaryTopRightArea
-        )
-        var result = compactFrame
-        if expanded {
-            let height = compactFrame.height + IslandDropModeControl.hoverPanelHeight
-            result = NSRect(
-                x: compactFrame.minX,
-                y: compactFrame.maxY - height,
-                width: compactFrame.width,
-                height: height
-            )
-        }
-        if agentActive {
-            let addedHeight = agentWingGap + agentAnswerZoneHeight
-            result.size.width += rightAgentZoneWidth
-            result.size.height += addedHeight
-            result.origin.y -= addedHeight
-        }
-        return result
+        screen.edge.compactFrame(in: screen.visibleFrame)
     }
 
     static func hostPanelFrame(
@@ -445,108 +305,31 @@ enum IslandFrameLayout {
         expanded: Bool = true,
         agentActive: Bool = false
     ) -> NSRect {
-        hostPanelFrame(
-            frame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            safeAreaTopInset: screen.safeAreaTopInset,
-            auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: screen.auxiliaryTopRightArea,
-            expanded: expanded,
-            agentActive: agentActive
-        )
+        var rect = islandFrame(on: screen)
+        let extra = (expanded ? IslandDropModeControl.hoverPanelHeight : 0)
+            + (agentActive ? agentWingGap + agentAnswerZoneHeight : 0)
+        rect.origin.y -= extra
+        rect.size.height += extra
+        if agentActive { rect.size.width += rightAgentZoneWidth }
+        return rect
     }
 
-    /// Frame for the left-side notification surface that morphs the island
-    /// LEFTWARD. The notification reads as one joined surface with the island:
-    /// its right edge stays pinned to the compact frame's right edge, its top
-    /// edge stays flush with the screen top, and its height stays exactly the
-    /// compact island height.
-    ///
-    /// - When `expanded` is `false` the compact island frame is returned
-    ///   unchanged, so callers can drive the morph by toggling the flag.
-    static func leftNotificationFrame(
-        frame: NSRect,
-        visibleFrame: NSRect,
-        safeAreaTopInset: CGFloat,
-        auxiliaryTopLeftArea: NSRect?,
-        auxiliaryTopRightArea: NSRect?,
-        expanded: Bool = true
-    ) -> NSRect {
-        let compactFrame = islandFrame(
-            frame: frame,
-            visibleFrame: visibleFrame,
-            safeAreaTopInset: safeAreaTopInset,
-            auxiliaryTopLeftArea: auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: auxiliaryTopRightArea
-        )
-        guard expanded else {
-            return compactFrame
-        }
-        let width = compactFrame.width + leftNotificationWidth
-        let height = compactFrame.height
-        let originX = compactFrame.minX - leftNotificationWidth
-        let originY = compactFrame.maxY - height
-
-        return NSRect(
-            x: originX,
-            y: originY,
-            width: width,
-            height: height
-        )
-    }
-
+    /// Leave room for previews on either side of the command panel.
     static func leftNotificationFrame(
         on screen: IslandScreenDescriptor,
         expanded: Bool = true
     ) -> NSRect {
-        leftNotificationFrame(
-            frame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            safeAreaTopInset: screen.safeAreaTopInset,
-            auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: screen.auxiliaryTopRightArea,
-            expanded: expanded
-        )
+        let rect = islandFrame(on: screen)
+        return expanded ? rect.union(rect.offsetBy(dx: -leftNotificationWidth, dy: 0)) : rect
     }
-    /// Frame for the STANDALONE notification window that sits to the LEFT of
-    /// the island. Unlike `leftNotificationFrame` (island + slot as one rect),
-    /// this is the slot plus transparent hover overflow, so it can back a `NSPanel` whose
-    /// screenshot capture behavior is user-toggleable. Right edge abuts the
-    /// island's left edge; top matches the compact island and height fits the grown card. The 8pt
-    /// visual gap is applied inside the window by the pill, exactly as the
-    /// in-island slot did.
+
     static func notificationPanelFrame(
-        frame: NSRect,
-        visibleFrame: NSRect,
-        safeAreaTopInset: CGFloat,
-        auxiliaryTopLeftArea: NSRect?,
-        auxiliaryTopRightArea: NSRect?
+        on screen: IslandScreenDescriptor, pillWidth: CGFloat = IslandNotificationPill.pillMaxWidth,
+        companions: EdgePopupLayout? = nil
     ) -> NSRect {
-        let island = islandFrame(
-            frame: frame,
-            visibleFrame: visibleFrame,
-            safeAreaTopInset: safeAreaTopInset,
-            auxiliaryTopLeftArea: auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: auxiliaryTopRightArea
-        )
-        let height = max(island.height, IslandNotificationPill.pillHeight)
-        let leading = IslandNotificationPill.panelLeadingOverflow
-        let bottom = IslandNotificationPill.panelBottomOverflow
-        return NSRect(
-            x: island.minX - leftNotificationWidth - leading,
-            y: island.maxY - height - bottom,
-            width: leftNotificationWidth + leading,
-            height: height + bottom
-        )
-    }
-
-    static func notificationPanelFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        notificationPanelFrame(
-            frame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            safeAreaTopInset: screen.safeAreaTopInset,
-            auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea,
-            auxiliaryTopRightArea: screen.auxiliaryTopRightArea
-        )
+        let layout = companions ?? EdgePopupLayout(anchor: screen.edge)
+        let pill = layout.place(CGSize(width: ceil(pillWidth), height: IslandNotificationPill.pillHeight),
+                                in: screen.visibleFrame)
+        return IslandNotificationPill.panelFrame(around: pill, side: screen.edge.side)
     }
 }

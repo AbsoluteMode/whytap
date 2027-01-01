@@ -133,6 +133,37 @@ final class SettingsSyncTests: XCTestCase {
 
     // MARK: Scenarios
 
+    func testExplicitEdgeOrderIncludingAnEmptyListSurvivesLegacyToolboxEdits() async throws {
+        let first = mac(), second = mac(at: 10)
+        let key = HoverLayoutStore.edgeKey
+        let legacy = HoverLayoutStore.defaultsKey
+        first.defaults.set(["notes", "settings"], forKey: legacy)
+        first.defaults.set([String](), forKey: key)
+        first.defaults.set("left", forKey: "sidekey.dynamicIsland.position")
+        first.defaults.set(0.07, forKey: "sidekey.dynamicIsland.edgeFraction")
+        second.defaults.set("top", forKey: "sidekey.dynamicIsland.position")
+        second.defaults.set(0.82, forKey: "sidekey.dynamicIsland.edgeFraction")
+        await first.turnOn()
+        await second.turnOn()
+        XCTAssertEqual(second.defaults.stringArray(forKey: key), [])
+        XCTAssertTrue(second.reloaded.contains { $0.contains(SettingsSyncItem.preference(key)) })
+        second.defaults.set(["monitor", "settings"], forKey: legacy)
+        await second.sync()
+        await first.sync(after: 20)
+        XCTAssertEqual(first.defaults.stringArray(forKey: legacy), ["monitor", "settings"])
+        XCTAssertEqual(HoverLayoutStore(defaults: first.defaults).edgeTools, [])
+        first.defaults.set(["settings", "notes"], forKey: key)
+        await first.sync()
+        await second.sync()
+        XCTAssertEqual(HoverLayoutStore(defaults: second.defaults).edgeTools, [.settings, .notes])
+        let position = EdgeFanPreferences(defaults: second.defaults, center: NotificationCenter())
+        XCTAssertEqual(position.edge, EdgeAnchor(side: .top, fraction: 0.82))
+        first.defaults.removeObject(forKey: key)
+        await first.sync()
+        await second.sync()
+        XCTAssertEqual(HoverLayoutStore(defaults: second.defaults).edgeTools, [.monitor, .settings])
+    }
+
     func testFirstMacUploadsItsSettingsAndKeysButNotItsDisplay() async throws {
         let first = mac()
         first.defaults.set("smart", forKey: mode)
@@ -186,6 +217,94 @@ final class SettingsSyncTests: XCTestCase {
 
         XCTAssertEqual(first.defaults.stringArray(forKey: vocabulary), ["Whytap", "Soniox"])
         XCTAssertEqual(second.defaults.string(forKey: mode), "smart")
+    }
+
+    private final class SyncTap: SwitchKeyTapping {
+        let session = SwitchSession(switcher: LayoutSwitcher(
+            layouts: SwitchSessionTests.layouts, models: SwitchSessionTests.models, active: 0))
+        func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
+                   applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
+                   onFailure: @escaping @MainActor () -> Void) -> Bool { XCTFail(); return false }
+        func stop() {}
+        var eventCount: Int { 0 }
+        func withSession(_ body: (SwitchSession) -> Void) { body(session) }
+    }
+
+    @MainActor
+    func testSyncedSwitchShortcutYieldsToMeetingAndRecoversWhenRemoved() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let tap = SyncTap()
+        let controller = LayoutSwitchController(defaults: defaults, tap: tap)
+        let key = LayoutSwitchController.flipShortcutKey
+        let meeting = SwitchShortcut(keyCode: 46, option: true)
+        defaults.set(try JSONEncoder().encode(meeting), forKey: key)
+        controller.reloadSyncedPreferences()
+        XCTAssertEqual(tap.session.flipShortcut, meeting)
+        XCTAssertFalse(tap.session.flipEnabled)
+        controller.addException("example")
+        XCTAssertFalse(tap.session.flipEnabled)
+        defaults.removeObject(forKey: key)
+        controller.reloadSyncedPreferences()
+        XCTAssertEqual(tap.session.flipShortcut, .standard)
+        XCTAssertTrue(tap.session.flipEnabled)
+    }
+
+    func testIncomingListsReachOpenEditorsAndSwitchSessionBeforeALocalEditIsSyncedBack() async throws {
+        let first = mac(), second = mac(at: 60)
+        let cache = VocabularyCache(defaults: second.defaults)
+        let editor = IslandVocabularyViewModel(vocabulary: cache)
+        _ = await editor.loadIfNeeded()
+        let tap = SyncTap()
+        let controller = LayoutSwitchController(defaults: second.defaults, tap: tap)
+        second.onReload = { [unowned second] defaults in
+            SettingsSyncLiveReload.reload(items: second.reloaded.last!, defaults: defaults,
+                                          layoutSwitch: controller, vocabulary: cache)
+        }
+        let exceptions = LayoutSwitchController.exceptionsKey, always = LayoutSwitchController.alwaysKey
+        let flip = LayoutSwitchController.flipShortcutKey
+        let shortcut = SwitchShortcut(keyCode: 42, command: true)
+        let neverWords = (0..<1_000).map { "never\($0)" }
+        let alwaysWords = (0..<1_000).map { "always\($0)" }
+        let terms = (0..<257).map { "term\($0)" }
+        first.defaults.set(true, forKey: LayoutSwitchController.defaultsKey)
+        first.defaults.set("uk", forKey: LayoutSwitchController.languageKey)
+        first.defaults.set(neverWords, forKey: exceptions)
+        first.defaults.set(alwaysWords, forKey: always)
+        first.defaults.set(try JSONEncoder().encode(shortcut), forKey: flip)
+        first.defaults.set(terms, forKey: vocabulary)
+        await first.turnOn()
+        await second.turnOn()
+
+        XCTAssertEqual(editor.terms, terms)
+        XCTAssertEqual(controller.exceptions, neverWords)
+        XCTAssertEqual(controller.always, alwaysWords)
+        XCTAssertEqual(controller.flipShortcut, shortcut)
+        XCTAssertFalse(controller.isEnabled)
+        XCTAssertNil(controller.language)
+        XCTAssertEqual(tap.session.exceptions, Set(neverWords))
+        XCTAssertEqual(tap.session.forced, Set(alwaysWords))
+        XCTAssertEqual(tap.session.flipShortcut, shortcut)
+
+        controller.addException("local")
+        editor.query = "local"
+        await editor.submitCurrentQuery()
+        await second.sync()
+        await first.sync()
+        XCTAssertEqual(first.defaults.stringArray(forKey: exceptions), neverWords + ["local"])
+        XCTAssertEqual(first.defaults.stringArray(forKey: always), alwaysWords)
+        XCTAssertEqual(first.defaults.stringArray(forKey: vocabulary), terms + ["local"])
+
+        first.defaults.removeObject(forKey: flip)
+        first.defaults.removeObject(forKey: always)
+        await first.sync(after: 120)
+        await second.sync()
+        XCTAssertEqual(controller.flipShortcut, .standard)
+        XCTAssertEqual(tap.session.flipShortcut, .standard)
+        XCTAssertTrue(tap.session.forced.isEmpty)
+        XCTAssertNil(second.defaults.object(forKey: flip))
+        XCTAssertNil(second.defaults.object(forKey: always))
     }
 
     func testTheLaterEditOfOneSettingWins() async throws {
@@ -897,6 +1016,24 @@ final class SettingsSyncLiveReloadTests: XCTestCase {
         XCTAssertEqual(preferences.meetingRecordShortcut, replacement)
         XCTAssertEqual(published, 0, "an unchanged shortcut is not reassigned, so its hotkey is not rebuilt")
         subscription.cancel()
+    }
+
+    func testLiveReloadReadsBothToolListsWithExplicitEdgeFirst() {
+        let store = HoverLayoutStore(defaults: defaults)
+        let vocabulary = VocabularyCache(defaults: defaults)
+        func reload(_ key: String) {
+            SettingsSyncLiveReload.reload(items: [SettingsSyncItem.preference(key)], defaults: defaults,
+                                          vocabulary: vocabulary, hoverStore: store)
+        }
+        defaults.set([String](), forKey: HoverLayoutStore.edgeKey)
+        reload(HoverLayoutStore.edgeKey)
+        XCTAssertEqual(store.edgeTools, [])
+        defaults.set(["monitor", "notes"], forKey: HoverLayoutStore.defaultsKey)
+        reload(HoverLayoutStore.defaultsKey)
+        XCTAssertEqual(store.edgeTools, [])
+        defaults.removeObject(forKey: HoverLayoutStore.edgeKey)
+        reload(HoverLayoutStore.edgeKey)
+        XCTAssertEqual(store.edgeTools, [.monitor, .notes, .settings])
     }
 
     func testToolboxLayoutReloads() {

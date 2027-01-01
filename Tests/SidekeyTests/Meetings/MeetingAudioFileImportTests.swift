@@ -475,16 +475,14 @@ final class MeetingAudioFileImportTests: XCTestCase {
             processStaged: { await coordinator.processStagedAudioFile($0) },
             publish: { [weak self] in self?.islandStatuses.append($0) }
         )
-        let island = NSRect(x: 600, y: 900, width: 340, height: 32)
         let zone = MeetingFileDropZone(
-            islandFrame: { island },
             isEnabled: { !eyeClosed() && coordinator.canImportAudioFiles },
             refusal: { await coordinator.audioFilesRefusal($0) },
             onDrop: { controller.accept($0, mode: $1) }
         )
         let area = zone.areaView
         area.reduceMotion = { true }
-        area.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(islandFrame: island).size)
+        area.frame = Self.dropBounds
         return (area, controller, zone)
     }
 
@@ -598,7 +596,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(manifestChoice, .some(.some(true)))
     }
 
-    /// The island's eye is closed ("Hide Hover and Music"): the destination
+    /// The island's eye is closed ("Hide Hover"): the destination
     /// takes nothing, even if a drop reaches it, and no meeting is made. The
     /// eye opened again, the same drop is taken.
     func testWithTheEyeClosedADropIsNotTakenAndNothingIsMade() async throws {
@@ -721,11 +719,18 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertFalse(prompt.contains("Ended at:"))
     }
 
+    private static var dropBounds: CGRect {
+        let margin = MeetingFileDropZone.motionMargin
+        return CGRect(origin: .zero, size: MeetingFileDropZone.areaSize)
+            .insetBy(dx: -margin, dy: -margin).offsetBy(dx: margin, dy: margin)
+    }
+
     /// The dragged files are counted once per drag, not on every move.
     func testTheDraggedFilesAreReadOncePerDrag() throws {
         let file = root.appendingPathComponent("Call.wav")
         try AudioFixture.write(to: file, seconds: 1, sampleRate: 16_000, channels: 1)
         let area = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
+        area.frame = Self.dropBounds
         let drag = FakeDrag(files: [file])
 
         XCTAssertEqual(area.draggingEntered(drag), .copy)
@@ -740,6 +745,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
         try Data("text".utf8).write(to: file)
         var dropped = false
         let area = MeetingFileDropAreaView(onDrop: { _, _ in dropped = true; return true }, onEnd: {})
+        area.frame = Self.dropBounds
         let drag = FakeDrag(files: [file])
 
         XCTAssertEqual(area.draggingEntered(drag), [])

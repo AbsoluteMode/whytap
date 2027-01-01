@@ -36,9 +36,10 @@ final class MonitorStore: ObservableObject {
     private var lastServerRefresh: Date?
     private var refreshRequested = false
     private var generation: UInt64 = 0
-    /// Every dashboard file by the ID it decodes to, duplicates included, so
-    /// Delete removes each copy of the board it lists.
-    private var dashboardFiles: [String: [URL]] = [:]
+    /// Monotonic within this store. Ignore late reads after a close, a
+    /// deletion on either surface, or a more recent completed reload.
+    private var startedRead: UInt64 = 0
+    private var appliedRead: UInt64 = 0
     /// The server poll in flight; cancelled as soon as polling is no longer
     /// allowed, so a poll still preparing its connection never reaches SSH.
     private var refreshTask: Task<Void, Never>?
@@ -56,18 +57,20 @@ final class MonitorStore: ObservableObject {
          }) {
         self.root = root
         self.collector = collector
-        let ownRoot = root.standardizedFileURL
+        // The first store may predate the directory. Standardizing its URL
+        // after creation can add a trailing slash without changing the path.
+        let ownRootPath = root.standardizedFileURL.path
         // Posted synchronously on the main thread by deleteDashboard.
         removedListObserver = NotificationCenter.default.publisher(for: Self.removedDashboardsChanged)
-            .filter { ($0.object as? URL)?.standardizedFileURL == ownRoot }
+            .filter { ($0.object as? URL)?.standardizedFileURL.path == ownRootPath }
             .sink { [weak self] _ in
-                MainActor.assumeIsolated { self?.reloadFiles() }
+                MainActor.assumeIsolated { self?.applyRemoval() }
             }
     }
 
     var dashboardsDirectory: URL { root.appendingPathComponent("dashboards", isDirectory: true) }
 
-    func start() {
+    func start(pollServers: Bool = true) {
         guard task == nil else { return }
         try? FileManager.default.createDirectory(at: dashboardsDirectory, withIntermediateDirectories: true)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
@@ -76,9 +79,10 @@ final class MonitorStore: ObservableObject {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, self.generation == runGeneration else { break }
-                self.reloadFiles()
+                await self.reloadFiles()
+                guard !Task.isCancelled, self.generation == runGeneration else { break }
                 let due = self.lastServerRefresh.map { Date().timeIntervalSince($0) >= self.refreshSeconds } ?? true
-                if due || self.refreshRequested {
+                if pollServers && (due || self.refreshRequested) {
                     self.refreshRequested = false
                     let finished = await self.refreshServers(generation: runGeneration)
                     guard !Task.isCancelled, self.generation == runGeneration else { break }
@@ -93,6 +97,7 @@ final class MonitorStore: ObservableObject {
     }
 
     func stop() {
+        appliedRead = startedRead
         generation &+= 1
         task?.cancel()
         task = nil
@@ -108,11 +113,15 @@ final class MonitorStore: ObservableObject {
         refreshRequested = true
     }
 
-    func reloadFiles() {
-        defer {
-            let count = dashboards.count + (serverStatusListed && serverError == nil ? 1 : 0)
-            if count != availableDashboardCount { availableDashboardCount = count }
-        }
+    private struct DashboardFiles: Sendable {
+        let dashboards: [MonitorDashboard]
+        let filesByID: [String: [URL]]
+        let error: String?
+    }
+
+    /// Include duplicates so Delete can remove every file with the same ID.
+    private nonisolated static func readDashboards(in dashboardsDirectory: URL,
+                                                  removed: MonitorRemovedDashboards?) -> DashboardFiles {
         let fm = FileManager.default
         let files = (try? fm.contentsOfDirectory(at: dashboardsDirectory,
                                                 includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
@@ -122,8 +131,8 @@ final class MonitorStore: ObservableObject {
         var ids = Set<String>()
         var filesByID: [String: [URL]] = [:]
         // WHY: .project-docs/decisions/2026-11-21-monitor-dashboard-delete.md
-        let removed = try? MonitorRemovedDashboards.load(root: root)
         for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where file.pathExtension == "json" {
+            if Task.isCancelled { break }
             do {
                 let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                 guard values.isRegularFile == true, values.isSymbolicLink != true,
@@ -138,16 +147,71 @@ final class MonitorStore: ObservableObject {
                 decoded.append(dashboard)
             } catch { rejected += 1 }
         }
-        dashboardFiles = filesByID
-        dashboards = decoded.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        decoded.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        let error: String?
         if removed == nil {
-            dashboardError = "The list of deleted dashboards could not be read. Ask your agent to validate removed-dashboards.json."
+            error = "The list of deleted dashboards could not be read. Ask your agent to validate removed-dashboards.json."
         } else {
-            dashboardError = rejected > 0 ? "\(rejected) dashboard file(s) could not be loaded. Ask your agent to validate them." : nil
+            error = rejected > 0 ? "\(rejected) dashboard file(s) could not be loaded. Ask your agent to validate them." : nil
         }
+        return DashboardFiles(dashboards: decoded, filesByID: filesByID, error: error)
+    }
 
+    /// Decoding and comparing large arrays of points must both happen off
+    /// the main actor. Only return changed arrays for publication.
+    @concurrent
+    private nonisolated static func readChanges(in directory: URL, removed: MonitorRemovedDashboards?,
+                                               previous: [MonitorDashboard]) async -> ([MonitorDashboard]?, String?) {
+        let files = readDashboards(in: directory, removed: removed)
+        return (files.dashboards == previous ? nil : files.dashboards, files.error)
+    }
+
+    func reloadFiles() async {
+        startedRead &+= 1
+        let request = startedRead
+        let comparedTo = appliedRead
+        let removed = try? MonitorRemovedDashboards.load(root: root)
+        let previous = dashboards
+        let (changed, error) = await Self.readChanges(in: dashboardsDirectory, removed: removed, previous: previous)
+        guard !Task.isCancelled, request > appliedRead else { return }
+        // A concurrent earlier read may have published during our comparison.
+        let overlapped = comparedTo != appliedRead
+        appliedRead = request
+        if overlapped {
+            let latest = changed ?? previous
+            if dashboards != latest { dashboards = latest }
+        } else if let changed {
+            dashboards = changed
+        }
+        if dashboardError != error { dashboardError = error }
+        // Check the small polling controls after the asynchronous chart read,
+        // immediately before the caller can start a server refresh.
+        reloadServers(removed: try? MonitorRemovedDashboards.load(root: root))
+        updateCount()
+    }
+
+    /// Deletion is synchronous across surfaces. Revoke a preparing SSH poll
+    /// and invalidate older snapshots before returning to the event loop.
+    private func applyRemoval() {
+        appliedRead = startedRead
+        let removed = try? MonitorRemovedDashboards.load(root: root)
+        if let removed, dashboards.contains(where: { removed.contains($0.id) }) {
+            dashboards.removeAll { removed.contains($0.id) }
+        }
+        reloadServers(removed: removed)
+        updateCount()
+    }
+
+    private func updateCount() {
+        let count = dashboards.count + (serverStatusListed && serverError == nil ? 1 : 0)
+        if count != availableDashboardCount { availableDashboardCount = count }
+    }
+
+    private func reloadServers(removed: MonitorRemovedDashboards?) {
+        let fm = FileManager.default
         // WHY: .project-docs/decisions/2026-11-21-monitor-dashboard-delete.md
-        serverStatusRemoved = removed?.contains(Self.serverStatusID) == true
+        let hidden = removed?.contains(Self.serverStatusID) == true
+        if serverStatusRemoved != hidden { serverStatusRemoved = hidden }
         // Servers are polled only while the list is readable and does not
         // hold server-status: an unreadable list may hide a deletion, so it
         // pauses polling instead of resuming it.
@@ -157,10 +221,10 @@ final class MonitorStore: ObservableObject {
         // A deleted Server status reads no configuration, so refreshServers
         // has nothing to connect to; servers.json itself stays as it is.
         guard !serverStatusRemoved, fm.fileExists(atPath: configFile.path) else {
-            serverStatusListed = false
+            if serverStatusListed { serverStatusListed = false }
             configuration = nil
-            readings = []
-            serverError = nil
+            if !readings.isEmpty { readings = [] }
+            if serverError != nil { serverError = nil }
             return
         }
         do {
@@ -172,17 +236,18 @@ final class MonitorStore: ObservableObject {
             let newConfiguration = try MonitorServerConfiguration.decode(Data(contentsOf: configFile))
             // No servers named: nothing was set up, so there is no board.
             guard !newConfiguration.servers.isEmpty else {
-                serverStatusListed = false
+                if serverStatusListed { serverStatusListed = false }
                 configuration = nil
-                readings = []
-                serverError = nil
+                if !readings.isEmpty { readings = [] }
+                if serverError != nil { serverError = nil }
                 return
             }
-            serverStatusListed = true
+            if !serverStatusListed { serverStatusListed = true }
             guard pollingAllowed else {
                 configuration = nil
-                readings = []
-                serverError = "Server status is paused until the list of deleted dashboards can be read. Ask your agent to validate removed-dashboards.json."
+                if !readings.isEmpty { readings = [] }
+                let message = "Server status is paused until the list of deleted dashboards can be read. Ask your agent to validate removed-dashboards.json."
+                if serverError != message { serverError = message }
                 return
             }
             if newConfiguration != configuration {
@@ -195,13 +260,15 @@ final class MonitorStore: ObservableObject {
                 refreshSeconds = newConfiguration.refreshSeconds
                 lastServerRefresh = nil
             }
-            serverError = nil
+            if serverError != nil { serverError = nil }
         } catch {
             // A file that is there but unreadable is a setup attempt: the
             // board stays listed and says what is wrong.
-            serverStatusListed = true
+            if !serverStatusListed { serverStatusListed = true }
             configuration = nil
-            serverError = "Server configuration could not be loaded. Ask your agent to validate servers.json."
+            let message = "Server configuration could not be loaded. Ask your agent to validate servers.json."
+            if serverError != message { serverError = message }
+            guard readings.contains(where: { !$0.refreshFailed }) else { return }
             readings = readings.map { reading in
                 var stale = reading
                 stale.refreshFailed = true
@@ -219,37 +286,52 @@ final class MonitorStore: ObservableObject {
     /// deleted it); its ID is still recorded.
     /// WHY: .project-docs/decisions/2026-11-21-monitor-dashboard-delete.md
     @discardableResult
-    func deleteDashboard(id: String) throws -> Bool {
+    func deleteDashboard(id: String) async throws -> Bool {
         guard MonitorDashboard.validID(id) else {
             throw MonitorValidationError.invalidDashboard
         }
-        // The whole change runs under the list's lock, which install-dashboard
-        // also takes, so a reinstall cannot land between hiding the ID and
-        // removing the files (and lose its fresh snapshot).
-        let wasListed = try MonitorRemovedDashboards.withLock(root: root, timeout: removedListLockTimeout) {
-            reloadFiles()
-            let wasListed = id == Self.serverStatusID
-                ? serverStatusListed : dashboards.contains { $0.id == id }
-            var removed = try MonitorRemovedDashboards.load(root: root)
-            if !removed.contains(id) {
-                removed.insert(id)
-                try removed.save(root: root)
+        let wasListed: Bool
+        if id == Self.serverStatusID {
+            // No dashboard can use this reserved ID. Do not delay cancellation
+            // of a preparing server poll behind a large chart decode.
+            wasListed = try MonitorRemovedDashboards.withLock(root: root, timeout: removedListLockTimeout) {
+                var removed = try MonitorRemovedDashboards.load(root: root)
+                reloadServers(removed: removed)
+                if !removed.contains(id) {
+                    removed.insert(id)
+                    try removed.save(root: root)
+                }
+                return serverStatusListed
             }
-            let fm = FileManager.default
-            for file in dashboardFiles[id] ?? [] {
-                // Only regular files inside dashboards/ that decoded to this ID.
-                guard file.deletingLastPathComponent().standardizedFileURL
-                        == dashboardsDirectory.standardizedFileURL else { continue }
-                // The ID is already hidden; a file that cannot be removed is
-                // simply rewritten or left by its collector.
-                try? fm.removeItem(at: file)
-            }
-            return wasListed
+        } else {
+            wasListed = try await Self.deleteFiles(id: id, root: root, directory: dashboardsDirectory,
+                                                   timeout: removedListLockTimeout)
         }
-        reloadFiles()
-        // Every other live Monitor surface over this folder reloads now.
         NotificationCenter.default.post(name: Self.removedDashboardsChanged, object: root.standardizedFileURL)
+        await reloadFiles()
         return wasListed
+    }
+
+    /// Keep discovery and unlinking together under the same lock as
+    /// install-dashboard, even when the user dismisses the initiating view.
+    private nonisolated static func deleteFiles(id: String, root: URL, directory: URL,
+                                               timeout: TimeInterval) async throws -> Bool {
+        try await Task.detached {
+            try MonitorRemovedDashboards.withLock(root: root, timeout: timeout) {
+                var removed = try MonitorRemovedDashboards.load(root: root)
+                let files = readDashboards(in: directory, removed: removed)
+                if !removed.contains(id) {
+                    removed.insert(id)
+                    try removed.save(root: root)
+                }
+                for file in files.filesByID[id] ?? [] {
+                    guard file.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL
+                    else { continue }
+                    try? FileManager.default.removeItem(at: file)
+                }
+                return files.dashboards.contains { $0.id == id }
+            }
+        }.value
     }
 
     /// Returns false when the poll was cancelled before it finished.

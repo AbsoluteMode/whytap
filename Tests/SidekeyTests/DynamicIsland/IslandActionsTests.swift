@@ -28,7 +28,7 @@ final class IslandActionsTests: XCTestCase {
         actions.openUsefulLinks()
         actions.openMeetings()
         actions.openSettings()
-        actions.openHelp()
+        actions.openHelpCenter()
         actions.openHotkeys()
         actions.quitApplication()
         actions.stopMeetingRecording()
@@ -69,8 +69,8 @@ final class IslandActionsTests: XCTestCase {
             },
             openUsefulLinks: { fired.append("openUsefulLinks") },
             openMeetings:    { fired.append("openMeetings") },
+            openHelpCenter:  { fired.append("openHelpCenter") },
             openSettings:    { fired.append("openSettings") },
-            openHelp:        { fired.append("openHelp") },
             openHotkeys:     { fired.append("openHotkeys") },
             quitApplication: { fired.append("quitApplication") },
             stopMeetingRecording: { fired.append("stopMeetingRecording") },
@@ -94,7 +94,7 @@ final class IslandActionsTests: XCTestCase {
         actions.openUsefulLinks()
         actions.openMeetings()
         actions.openSettings()
-        actions.openHelp()
+        actions.openHelpCenter()
         actions.openHotkeys()
         actions.quitApplication()
         actions.stopMeetingRecording()
@@ -115,7 +115,7 @@ final class IslandActionsTests: XCTestCase {
                 "openUsefulLinks",
                 "openMeetings",
                 "openSettings",
-                "openHelp",
+                "openHelpCenter",
                 "openHotkeys",
                 "quitApplication",
                 "stopMeetingRecording",
@@ -138,8 +138,8 @@ final class IslandActionsTests: XCTestCase {
             },
             openUsefulLinks: { fired.append("openUsefulLinks") },
             openMeetings:    { fired.append("openMeetings") },
+            openHelpCenter:  { fired.append("openHelpCenter") },
             openSettings:    { fired.append("openSettings") },
-            openHelp:        { fired.append("openHelp") },
             openHotkeys:     { fired.append("openHotkeys") },
             quitApplication: { fired.append("quitApplication") },
             stopMeetingRecording: { fired.append("stopMeetingRecording") },

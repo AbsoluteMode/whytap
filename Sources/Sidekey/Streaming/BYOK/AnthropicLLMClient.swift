@@ -27,10 +27,12 @@ extension OpenRouterLLMClient {
         for (name, value) in ModelCatalogFetcher.anthropicHeaders(apiKey: key) {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        // Drop Smart asks for the least thinking this model accepts.
+        // Only Auto can minimize thinking or retry without its reasoning fields.
         // WHY: .project-docs/decisions/2026-11-24-smart-minimal-reasoning.md
         var reasoning: SmartDirectReasoning.Anthropic? = nil
-        if profile == .smart, !reasoningRefusals.contains(.anthropic, model: model) {
+        if let level = endpoint.reasoningEffort {
+            reasoning = .init(effort: level, thinking: nil)
+        } else if profile == .smart, !reasoningRefusals.contains(.anthropic, model: model) {
             reasoning = SmartDirectReasoning.anthropic(model: model)
         }
         func body(_ fields: SmartDirectReasoning.Anthropic?) throws -> Data {
@@ -46,7 +48,8 @@ extension OpenRouterLLMClient {
         var (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         var refused = false
-        if reasoning != nil, let status = (response as? HTTPURLResponse)?.statusCode, status == 400 || status == 422 {
+        if endpoint.reasoningEffort == nil, reasoning != nil,
+           let status = (response as? HTTPURLResponse)?.statusCode, status == 400 || status == 422 {
             // The request goes once more exactly as before this policy. The
             // model is marked below, only once that repeat returns an answer;
             // an input refused both ways says nothing about the fields.

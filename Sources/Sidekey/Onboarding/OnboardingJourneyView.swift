@@ -1,17 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// The onboarding's one small window: a fixed Back slot, the grouped progress
-/// rail and the step count; one step on a stage; a footer with Skip or Set up
-/// later on the left and Next on the right only when nothing moves on by
-/// itself. A successful action moves on by itself, with no chip; Return goes
-/// on at once.
+/// One window, four feature pages with their own Continue button. Optional
+/// setup uses the same Back slot and keeps the current feature highlighted.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 @MainActor
 struct OnboardingJourneyView: View {
     @ObservedObject var model: OnboardingJourneyModel
     @ObservedObject var dwell: OnboardingDwellController
     @ObservedObject var hotkeys: HotkeyPreferences
+    @ObservedObject private var onDevice: OnDeviceSpeechModelController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Steps 1 and 2 share one scene, so the chosen key flies between them.
     @State private var wireScene = OnboardingWireScene()
@@ -22,6 +20,7 @@ struct OnboardingJourneyView: View {
         self.model = model
         self.dwell = model.dwell
         self.hotkeys = model.hotkeys
+        self.onDevice = model.onDevice
     }
 
     var body: some View {
@@ -40,7 +39,8 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            footer
+            if !model.step.isTaskStage, ![.microphone, .tryDrop, .thanks].contains(model.step),
+               model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
         .overlay {
@@ -64,21 +64,21 @@ struct OnboardingJourneyView: View {
     /// a seam.
     static func isWireframe(_ step: OnboardingStep) -> Bool { true }
 
-    /// The steps with their own capsule (Continue, Finish) and Skip: the
+    /// The steps with their own buttons (Continue, Finish) and Skip: the
     /// footer adds no Next or Skip of its own there.
     static func hasOwnActions(_ step: OnboardingStep) -> Bool {
-        [.tryDrop, .toolbox, .thanks].contains(step)
+        step.isTaskStage || [.tryDrop, .thanks].contains(step)
     }
 
     /// Between wireframe steps the key stays on the page (it flies from step 1
     /// to its lock, and the lock closes again for the language model key); the
     /// rest of the page flows under it as one slow dissolve, not a slide.
     private var flowsWithTheKey: Bool {
-        guard Self.isWireframe(model.step) else { return false }
+        guard Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
         let from = model.direction == .forward
             ? OnboardingJourney.previous(before: model.step, in: model.steps)
             : OnboardingJourney.next(after: model.step, in: model.steps)
-        return from.map(Self.isWireframe) ?? false
+        return from.map { !$0.isTaskStage && Self.isWireframe($0) } ?? false
     }
 
     /// Both key steps show the same key over the same padlock.
@@ -113,7 +113,7 @@ struct OnboardingJourneyView: View {
             OnboardingProgressRail(segments: model.segments, dwellFraction: dwell.fraction, isLatched: dwell.isLatched)
             Text(counter)
                 .font(OnboardingTheme.mono(10.5, weight: .medium))
-                .foregroundColor(OnboardingTheme.faint)
+                .foregroundColor(OnboardingTheme.muted)
                 .monospacedDigit()
                 .frame(minWidth: 40, alignment: .trailing)
                 .accessibilityHidden(true)
@@ -141,9 +141,10 @@ struct OnboardingJourneyView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(model.notes.joined(separator: "\n"))
-            } else if model.progress.source == .onThisMac, model.step != .source {
+            } else if model.handlesDropSetup, model.progress.source == .onThisMac, model.step != .source,
+                      model.step != .keyboard || onDevice.status != .ready {
                 // On the source step the laptop's caption says the same.
-                OnboardingModelProgressStrip(onDevice: model.onDevice)
+                OnboardingModelProgressStrip(onDevice: model.onDevice, dropAccessMissing: model.dropAccessMissing)
             }
             Spacer(minLength: 0)
             rightAction
@@ -157,8 +158,6 @@ struct OnboardingJourneyView: View {
 
     @ViewBuilder private var leftAction: some View {
         let outcome = model.outcome(model.step)
-        // Toolbox names its Settings tab in the lede; a second "Open …"
-        // button here said it twice.
         if model.step != .language, model.step != .source, model.step != .screenRecording, !Self.hasOwnActions(model.step),
                   !model.step.isInformational, !outcome.isDone, dwell.state == .idle {
             // Step 1 has no skip: its two figures are the choice. Screen
@@ -201,6 +200,12 @@ struct OnboardingJourneyView: View {
     @ViewBuilder
     private func stage(_ step: OnboardingStep) -> some View {
         switch step {
+        case .meetingSample, .callSample:
+            OnboardingConversationStage(model: model, models: model.models, agent: model.models.agentModel, step: step)
+        case .meetingOutput, .meetingReady, .callContext, .callQuestion:
+            OnboardingTaskStage(model: model, step: step)
+        case .meetingModels, .agentSetup, .callSubtitles:
+            OnboardingTaskSetup(model: model, models: model.models, agent: model.models.agentModel, step: step)
         case .source:
             OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
         case .speechKey:
@@ -216,10 +221,12 @@ struct OnboardingJourneyView: View {
         case .tryDrop:
             OnboardingTryDropStage(model: model, shortcut: hotkeys.configuration.dropVoiceShortcut,
                                    gesture: hotkeys.configuration.normalizedDropGesture)
-        case .toolbox:
-            OnboardingToolboxStage(model: model)
         case .thanks:
-            OnboardingFinishStage(model: model)
+            if model.taskActions != nil {
+                OnboardingToolsStage(model: model, placement: model.edgePlacement)
+            } else {
+                OnboardingFinishStage(model: model)
+            }
         }
     }
 

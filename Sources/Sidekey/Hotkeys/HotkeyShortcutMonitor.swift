@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import os.log
@@ -21,13 +22,11 @@ final class HotkeyShortcutMonitor: HotkeyShortcutMonitoring {
     ///     registrations routed to the `SpaceHoldMonitor` tap must pass it — a
     ///     nil release leaves the Drop mic stoppable only via Escape (asserted
     ///     on the Drop-only hold-combo route).
-    ///   - onCancel: discard hook used **only** by the CGEventTap-backed
+    ///   - onCancel: discard hook used by the CGEventTap-backed
     ///     `SpaceHoldMonitor` path — both `.holdSpace` and a swallowed hold-combo
     ///     Drop (Escape while recording → drop the take without transcribing).
-    ///     The Carbon/modifier monitors have no cancel gesture, so it is ignored
-    ///     for them. Threaded as an extra parameter here rather than on
-    ///     `HotkeyShortcutMonitoring` so the generic protocol (`start()`/`stop()`)
-    ///     stays unchanged. When `nil`, cancel is a no-op.
+    ///     A standalone modifier hold also cancels when another key joins.
+    ///     Carbon does not use this callback.
     ///   - dropHoldSwallow: set **only** by the Drop registration when Drop is a
     ///     hold-combo (`.combo` + gesture `.hold`). It routes the combo through
     ///     the generalized `SpaceHoldMonitor` CGEventTap (which swallows the
@@ -79,6 +78,7 @@ final class HotkeyShortcutMonitor: HotkeyShortcutMonitoring {
                 key: key,
                 onHotkey: onHotkey,
                 onHotkeyReleased: onHotkeyReleased,
+                onCancel: onCancel,
                 shouldSuppress: shouldSuppress
             )
         case .holdSpace:
@@ -155,7 +155,9 @@ final class ModifierOnlyHotkeyMonitor: HotkeyShortcutMonitoring {
     typealias SuppressionGate = () -> Bool
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "hotkey")
-    private static let monitoredEvents: NSEvent.EventTypeMask = [.flagsChanged]
+    private static let monitoredEvents: NSEvent.EventTypeMask = [
+        .flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown
+    ]
 
     private let key: HotkeyModifierKey
     private let onHotkey: Callback
@@ -163,15 +165,21 @@ final class ModifierOnlyHotkeyMonitor: HotkeyShortcutMonitoring {
     private let shouldSuppress: SuppressionGate?
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var isHeld = false
+    private let onCancel: Callback?
+    private var timer: Timer?
+    private var generation: UInt64?
+    private var chord: UInt64 = 0
+    private var holding = false
 
     init(
         key: HotkeyModifierKey,
         onHotkey: @escaping Callback,
         onHotkeyReleased: Callback? = nil,
+        onCancel: Callback? = nil,
         shouldSuppress: SuppressionGate? = nil
     ) {
         self.key = key
+        self.onCancel = onCancel
         self.onHotkey = onHotkey
         self.onHotkeyReleased = onHotkeyReleased
         self.shouldSuppress = shouldSuppress
@@ -205,23 +213,61 @@ final class ModifierOnlyHotkeyMonitor: HotkeyShortcutMonitoring {
         }
         globalMonitor = nil
         localMonitor = nil
-        isHeld = false
+        finish(cancelled: true)
     }
 
-    private func handle(_ event: NSEvent) {
-        guard !HotkeyRecordingCapture.isActive else { return }
-        let rawFlags = event.cgEvent?.flags.rawValue ?? UInt64(event.modifierFlags.rawValue)
-        let held = HotkeyFlags.isHeld(key, rawFlags)
-        if held && !isHeld && HotkeyFlags.isOnly(key, rawFlags) {
-            isHeld = true
-            HotkeyFireRecorder.noteFired()
-            guard shouldSuppress?() != true else { return }
-            DispatchQueue.main.async(execute: onHotkey)
-        } else if !held && isHeld {
-            isHeld = false
-            if let onHotkeyReleased {
-                DispatchQueue.main.async(execute: onHotkeyReleased)
+    /// NSEvent callbacks and the hold timer run on main. Only a standalone
+    /// release fires a tap. A chord aborts a pending or already-started hold.
+    func handle(_ event: NSEvent) {
+        let flags = event.cgEvent?.flags.rawValue ?? UInt64(event.modifierFlags.rawValue)
+        let held = HotkeyFlags.isHeld(key, flags)
+        if generation != nil && generation != HotkeyRecordingCapture.actionGeneration {
+            finish(cancelled: true)
+        }
+        if generation != nil {
+            if !valid || event.type != .flagsChanged || (held && !HotkeyFlags.isOnly(key, flags)) {
+                finish(cancelled: true)
+            } else if !held {
+                finish(cancelled: false)
             }
+            return
+        }
+        guard event.type == .flagsChanged, HotkeyFlags.isOnly(key, flags),
+              Int(event.keyCode) == (key == .rightCommand ? kVK_RightCommand : kVK_RightOption),
+              let generation = HotkeyRecordingCapture.actionGeneration else { return }
+        self.generation = generation
+        chord = HotkeyFlags.chordGeneration
+        if onHotkeyReleased != nil {
+            timer = Timer.scheduledTimer(withTimeInterval: RightCmdGestureMonitor.gestureThresholdMs,
+                                         repeats: false) { [weak self] _ in self?.thresholdElapsed() }
+        }
+    }
+
+    private var valid: Bool {
+        generation != nil && generation == HotkeyRecordingCapture.actionGeneration && chord == HotkeyFlags.chordGeneration
+    }
+
+    func thresholdElapsed() {
+        guard valid, !holding, onHotkeyReleased != nil, shouldSuppress?() != true else { return }
+        holding = true
+        HotkeyFlags.noteConsumedChord()
+        chord = HotkeyFlags.chordGeneration
+        HotkeyFireRecorder.noteFired()
+        onHotkey()
+    }
+
+    private func finish(cancelled: Bool) {
+        timer?.invalidate()
+        timer = nil
+        let wasHolding = holding
+        let fireTap = !cancelled && valid && onHotkeyReleased == nil
+        generation = nil
+        holding = false
+        if wasHolding {
+            (cancelled ? onCancel ?? onHotkeyReleased : onHotkeyReleased)?()
+        } else if fireTap && shouldSuppress?() != true {
+            HotkeyFireRecorder.noteFired()
+            onHotkey()
         }
     }
 }

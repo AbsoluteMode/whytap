@@ -1,9 +1,12 @@
-# Whytap Planner
+# To Do and Calendar
 
-**Settings → Features → To-do** shows its shortcut and opens it in the island.
+**To Do** was previously called **Tasks**. Both names still work in tool search.
 
-Open **Search all tools → To-do** for a compact list inside hover.
-**Calendar** opens today inside Hover as an hour grid, with a visible **Connect** button (**Calendars** once connected).
+**Settings → Overview → To Do** shows its shortcut and opens it in Edge.
+
+Find **Tasks** in Edge search to open a compact list.
+Your projects, history and shortcuts stay in place. The command line still uses `whytap todo`, and the MCP tools keep their `whytap_todo_*` names.
+**Calendar** opens today's hourly schedule in Edge. After you connect, a calendar icon replaces **Connect**.
 Calendar shows the calendars of this Mac: allow access once, and every account
 in **System Settings → Internet Accounts** (iCloud, Google, Outlook/Exchange and
 others) appears, with a tick per calendar.
@@ -15,48 +18,83 @@ description and attendees as they fit; hovering a block that cuts anything shows
 a bubble beside Hover with every detail (time, calendar, location, meeting link,
 description, attendees). Every ticked calendar is shown. Clicking one joins its meeting link, or opens it in its
 own calendar (Calendar on this Mac; Google or Outlook on the web for an account connected directly by an earlier build).
-The tools can also be added from Settings → Toolbox; adding this
+The tools can also be added from Settings → Overview → Edge tools; adding this
 feature does not change existing saved tool layouts or positional shortcuts.
 
-## Tasks and Whytap events
+## To Do
 
-In Meeting Notes, choose **Add to-do** on a task to save it locally. The
+Enter a title in **Add a task** and press Return. Click the circle to
+finish a task or reopen it. Click its title to rename it. Return saves
+the change and Escape cancels it. Hover over a truncated title to read it in full.
+
+To Do shows top-level titles from all projects. Your existing projects, steps,
+statuses and service details remain available to integrations. Completing
+a task also completes its open steps. Reopening it restores those steps.
+
+In Meeting Notes, choose **Add to To Do** on a task to save it locally. The
 task becomes the title. Its assignee, deadline and comment appear in the
 summary when present, up to 1,000 characters in total. **✓ Added** stays
 visible when you reopen the meeting, even if you completed or renamed the
-To-do. Clicking **Add to-do** twice on the same card creates just one task,
+task. Clicking **Add to To Do** twice on the same card creates just one task,
 even across two windows. Nothing else from the meeting is added automatically.
 
-In Hover, type a task and press Return. Click its circle to complete or
-reopen it. Click a task from a service to see its details and the original
-link. **Ask agent** is no longer in the task row or menu. **Check my
-services** is still available in [Connectors](#checking-your-services).
-Completed rows move below active tasks for this opening; reopening To-do hides
-them from the active list. **History** shows completed tasks with their local
-completion date and time; click one to reopen it. Older completed tasks show
-“Completion time unknown”. Hover a truncated row to read its full native tooltip.
+Completed tasks move below active tasks until you close the list.
+Click the clock to open **History** and see completion times. Select
+a completed task there to reopen it. Older tasks may lack a recorded time.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
-Back returns to tools. Like other inline tools, To-do follows Hover visibility and
-meeting/agent priority: temporarily unavailable Hover does not open a second window,
-and interrupted input is retained for the next opening. Existing local tasks and
+Back returns to the tools. If Edge cannot show Tasks immediately, it keeps
+the draft for the next opening without creating a second window. Existing local tasks and
 Whytap events retain their archive format. This change does not delete local
-content or existing calendar connections. The former Planner editor remains an
-internal compatibility surface; normal Calendar entry points no longer open it.
+content or existing calendar connections.
 
-## Keep To-do above windows
+## Keep To Do above windows
 
-Drag the title between Back and History to pull the list out of the island.
+Drag the title or any empty space to pull the list out of Edge.
+The same areas move the detached panel.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
-Drag the title again to move the panel between displays. Drag an edge to
-resize. Click a field to type. The list stays on that display across desktops
-and ordinary full-screen apps. Opening To-do again brings the same panel forward.
+Drag the title again to move the panel between displays. Move the pointer
+to an edge or corner. A short white handle lights up where you can drag to
+resize the panel. Resizing keeps the cursor and selection in your current
+editor. The panel fits the list as you add tasks, rename them
+or switch to History. Longer lists scroll at the height you chose.
+Checking a task or collapsing the panel
+keeps keyboard input in your other app. Click a field to type in To Do.
+Saving the edit returns keyboard input to the other app. You can still
+use Tab and collapse the list from the keyboard while working in To Do.
+The list stays on that display across desktops and ordinary full-screen apps.
+Opening To Do again brings the same panel forward.
 
-Pulling out the list closes Hover. Hover over the island again to use another
-tool. Click × to close the panel without opening the island or dismissing a
-different tool. Next time you open To-do, it resumes inside the island.
+Pulling out the list closes the inline view. Edge stays available for other
+tools. Click × to close the panel without dismissing another tool. Next
+time you open Tasks, it resumes in Edge.
 The draft, expanded task, edits and History view stay with
-the list. The panel remembers its size and location on this Mac.
+the list. The panel remembers its width, height limit and location on this Mac.
+
+### Collapse To Do
+
+In the floating window, click − beside × in the header. The outlined
+bubble counts tasks that need your action, the checkmark counts tasks
+ready for review, and the progress arc counts tasks in progress. When
+a task moves into a group, that counter briefly fills and drains.
+Orange means action, green means review and blue means work.
+
+Drag anywhere on the strip to move it. The list opens there at its
+previous size and stays within the screen.
+
+While Tasks is collapsed, a status change shows one Notify banner
+beside Edge for three seconds. The new status appears above the
+task title. Changes appear in order while the counts update immediately.
+Click the banner to open To Do with the new group first. Notify → History
+keeps the original and new statuses.
+
+Use a status such as `Needs your action`, `Ready for review` or `In progress`.
+You can add a colon and a short explanation. The counters cover active
+top-level tasks with a recognized status. A checkmark here means review
+is pending. Completing a task removes it from the counters.
+
+Click a count to put that group first. Click the arrow to return
+to the usual order. Both actions keep your draft and saved window size.
 
 ## Adding tasks from agents and scripts
 
@@ -71,10 +109,10 @@ printf '%s\n' "First task" "Second task" | /Applications/Whytap.app/Contents/Hel
 ```
 
 Each call prints one JSON object. Exit code 0 means the tasks are saved:
-`delivery` is `app` when the running Whytap saved them (they appear in To-do at
+`delivery` is `app` when the running Whytap saved them (they appear in To Do at
 once) or `file` when Whytap was closed and the helper wrote the planner file
 (they appear on the next launch). `tasks` lists each title with its ID and
-`added` or `existing`. An active task with the same title is not duplicated,
+`added` or `existing`. An active sibling with the same title in the same project is reused,
 so retrying is safe. One batch takes 1–100 tasks of 1–500 characters each;
 line breaks inside a task become spaces, and one invalid task rejects the whole
 batch (exit 2). Exit 1 reports `code`/`message`: `unconfirmed` (check with
@@ -84,12 +122,26 @@ The helper never launches Whytap. `open whytap://tool/tasks` shows the list.
 It also works while the screen is locked, once the Mac has been unlocked
 since startup.
 
+### Projects in Codex and scripts
+
+Use the optional `project` name with `whytap_todo_add` or `whytap_todo_update`.
+The first write creates the named project. `whytap_todo_list` returns the
+`projects` array including empty projects, plus each task's `project`.
+An update without `project` preserves the assignment. Send `project: null`
+to remove it. Project names match without regard to case. Subtasks inherit
+their parent's project. Use `parentID: null` as well to move a subtask out
+of its tree. The helper accepts the same changes.
+
+```sh
+W=/Applications/Whytap.app/Contents/Helpers/whytap
+$W todo add --project Whytap "Check export"
+$W todo set 1A2B3C4D --project Whytap --status "Testing"
+$W todo set 1A2B3C4D --no-project
+```
+
 ### Subtasks and statuses
 
-To-do is a tree, like folders: a task can hold subtasks up to five levels deep,
-and each task can carry a one-line status (up to 300 characters) shown under its
-title. Completing a task completes all its open subtasks; reopening it restores
-the ones completed with it.
+Scripts can store up to five levels of subtasks and a one-line status of up to 300 characters. The app shows the top-level title only.
 
 ```sh
 W=/Applications/Whytap.app/Contents/Helpers/whytap
@@ -106,10 +158,8 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. In Hover the list shows top-level tasks, each with its status and the
-number of its steps. Click a task's title to open it in place: its subtasks appear
-under it, with Add a step. The circle completes a task. "+" on a subtask adds a
-deeper one; a row's context menu edits the status and title.
+nothing. The list shows only titles and completion circles.
+Use the helper or MCP to read and edit metadata and nested items.
 
 ### Tasks from your services
 
@@ -136,8 +186,8 @@ nothing. `todo list` returns these fields under `details`.
 
 ### Checking your services
 
-Settings → Features → To-do → **Connectors** lets To-do look into your services
-by itself. It is off until you switch on **Check my services**. The list shows
+Open **Settings → Integrations → To Do** and turn on **Check my services**
+to look for tasks automatically. This is off by default. The list shows
 the integrations of Claude Code or Codex, whichever you choose under **Checking**.
 Switch on the ones To-do should read. You can write a
 rule for each in plain words, for example "mail that asks me to answer or
@@ -154,7 +204,7 @@ second one. **Check now** runs it at once; the line beside it says when the last
 check ran and what it did.
 
 A check can only read. It may call the tools a service marks as read-only and
-To-do's own four tools; sending, answering, changing, deleting, files, shell
+the four To Do tools; sending, answering, changing, deleting, files, shell
 commands and the web are refused by the harness itself, and it never closes a
 task. A service with no read-only tools, one that needs sign-in or one that
 does not connect cannot be switched on (they sit behind "can’t be checked").
@@ -205,7 +255,7 @@ class, so it stays readable while the screen is locked; a file saved by Whytap 2
 moves to that class on its first read.
 Local tasks and events are not uploaded by calendar connections.
 Encrypted backups include the Planner archive, calendar account settings and saved
-OAuth credentials. The local content has its own To-do & calendar archive section;
+OAuth credentials. The local content has its own To Do & Calendar archive section;
 connection metadata travels with settings and sign-in travels with credentials.
 Token rotation alone does not create settings versions or full archive uploads;
 the next ordinary or manual backup captures the current refresh token. A restored
@@ -216,10 +266,12 @@ Planner support preserve connections already configured on the target Mac.
 
 ## Unified calendar
 
-Calendar opens on **today** inside Hover. The header’s **Connect** (or
-**Calendars** once connected) opens the Calendars page, the same choice as
-Settings → Features → Calendar → Calendars. It does not create a Whytap account. Previous/next day and Today stay in the panel;
-opening Calendar again always returns to today. Hover an event whose block cuts
+Calendar opens on **today** in Edge. Use **Connect** or, once connected,
+the calendar icon at the top right to open the Calendars page. The same choice is in
+**Settings → Integrations → Calendars**. This controls the calendar in Edge.
+The [Agent’s Google Calendar connector](agent.md#connectors) has separate access.
+Previous/next day and Today stay in the panel.
+Opening Calendar again always returns to today. Hover an event whose block cuts
 something for its full details; clicking it joins the meeting or opens the
 original. A meeting/original link opens only when explicitly clicked.
 Attendees come from Calendar on this Mac and Microsoft, stay in memory and are
@@ -235,20 +287,20 @@ external iCalendar UIDs with identical occurrence bounds collapse into one agend
 item; unrelated events are never merged by title. Events spanning midnight and
 all-day events appear on each applicable day with an exclusive end boundary.
 
-Events are read-only in Hover. Whytap fetches the selected day on opening, day
+Events are read-only in Edge. Whytap fetches the selected day on opening, day
 changes, account changes and every minute while visible; there is no Refresh
 button. Native calendar-change notifications update EventKit feeds at once.
 How fast Google or Outlook events reach this Mac is up to macOS (iCloud and
 Exchange push changes; Google over CalDAV is fetched every few minutes). Accounts
-connected directly by an earlier build are polled every minute. Errors retain the last loaded data and are listed on Connect. Closing Hover stops
+connected directly by an earlier build are polled every minute. Errors retain the last loaded data and are listed on Connect. Closing Calendar stops
 polling; there is no background sync or persistent external-event cache.
 
 The explicitly opened panel survives pointer exit; Escape/outside click closes
 it. During provider authorization the panel stays open so clicking the browser
 or macOS prompt does not cancel the connection. Meeting/agent priority may
-hide Hover, while the connection continues. Opening Calendar again resumes the
-active connection; completion activates Hover only if it is visible. Failures
-retain a retry path. Connections begun in Settings do not pin Hover.
+hide the inline panel while the connection continues. Opening Calendar again resumes the
+active connection. Completion activates the panel only if it is visible. Failures
+retain a retry path. Connections begun in Settings do not pin the panel.
 Explicit Cancel/Back cancels the operation.
 A visible Calendar defers restore and update restart; ordinary backups still run.
 Disconnect removes local credentials/events, keeping the original provider data.
@@ -287,8 +339,9 @@ unrelated identifiers cannot be matched.
 **Direct connections (earlier builds, no longer offered).** Google, Outlook and
 Zoom sign-in stays in the code but has no button: Google requires OAuth
 verification and Microsoft shows an unverified publisher. Accounts already
-connected keep working, are listed in Settings → Features → Calendar under **Connected
-directly** with Disconnect, and an expired sign-in points to Internet Accounts.
+connected keep working. To disconnect one, open **Settings → Integrations →
+Calendars** and find it under **Connected directly**. If a sign-in expires,
+Whytap points you to Internet Accounts.
 
 **Google:** connected directly to Google Calendar API using a Desktop OAuth
 client, `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and
@@ -393,13 +446,12 @@ Native macOS compositor effects and real pointer/keyboard behavior still need
 acceptance in the one shared installed application.
 
 ```sh
-swift test --filter 'Planner|CalendarProviderTests|CalendarConnectionTests'
-EXODIA_PLANNER_RENDER_DIR=/tmp/exodia-planner-preview swift test --filter PlannerRenderTests
+swift test --filter 'Planner|Todo|Calendar'
+WHYTap_TODO_RENDER_DIR=/tmp/whytap-tasks-preview swift test --filter 'TodoHoverTests|TodoTreeHoverTests'
 ```
 
 Implementation entry points: `Sources/Sidekey/Planner/PlannerStore.swift`,
-`PlannerWindowController.swift`, `PlannerView.swift`, `PlannerCalendarView.swift`,
-`CalendarConnectView.swift`, `CalendarConnections.swift`, `CalendarRemoteClient.swift`,
+`TodoHoverView.swift`, `CalendarHoverView.swift`, `CalendarConnectionFlow.swift`, `CalendarConnections.swift`, `CalendarRemoteClient.swift`,
 `CalendarOAuth.swift`, `CalendarProvider.swift` and `CalendarHTTP.swift`.
 
 Provider contracts checked on 2026-10-19:
@@ -432,16 +484,15 @@ Discovery is relative to the helper's source checkout, independent of the shell'
 current directory. A source ZIP without Git metadata can build with custom client
 setup or an explicit configuration; `--require-all` still fails without registration.
 
-Closing Planner stops calendar polling. Reopening refreshes the visible range.
+Closing Calendar stops polling. Reopening refreshes the selected day.
 EventKit change notifications are debounced and refresh only Apple calendars;
 they do not restart remote-account requests. Disconnecting an account or removing
 a calendar prunes its hidden-feed IDs. Hover no longer reads them; the saved
 list stays for backups and older builds, with up to 256 hidden calendars and
 the same bound in settings backup validation.
-An open editor keeps its draft when another tool hotkey brings Planner forward.
-An active calendar connection flow also defers Sparkle restart and backup restore,
-even if its Settings window closes. Planner or inline To-do being visible, or a retained new-task draft, defers Sparkle
-restart and backup restore. Ordinary backups continue to capture saved content while Planner is open.
+An active calendar connection, an open Calendar or Tasks panel, and a retained
+task draft each defer update restart and backup restore.
+Ordinary backups continue to capture saved content.
 Backup work, a staged restore and pending backup maintenance also block new
 calendar connection changes with an explanation until that work finishes.
 

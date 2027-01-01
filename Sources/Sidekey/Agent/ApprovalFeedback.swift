@@ -5,6 +5,8 @@ import SwiftUI
 struct ApprovalFeedback {
     let id = UUID()
     let allow: Bool
+    var inline = false
+    var voice = false
     private let start = SuspendingClock.now
     // Only the two animated intervals need a running timeline. Anchor
     // the exit to the actual end of the hold, even after a main-thread stall.
@@ -46,23 +48,25 @@ struct ApprovalFeedback {
         case .holding: elapsed = Self.drawn
         case .leaving(let exit): elapsed = Self.fade + seconds(since: exit)
         }
-        return Frame(allow: allow, elapsed: elapsed)
+        return Frame(allow: allow, elapsed: elapsed, inline: inline, voice: voice)
     }
 
     struct Frame {
         let allow: Bool
         let elapsed: Double
+        var inline = false
+        var voice = false
 
         private func ease(_ from: Double, _ to: Double) -> Double {
             let t = min(1, max(0, (elapsed - from) / (to - from)))
             return t * t * (3 - 2 * t)
         }
 
-        var card: Double { 1 - ease(0.06, 0.40) }
-        var controls: Double { 1 - ease(0, 0.18) }
+        var card: Double { inline ? 1 - ease(0.18, 0.36) : 1 - ease(0.06, 0.40) }
+        var controls: Double { inline ? 1 : 1 - ease(0, 0.18) }
 
         func opacity(reduceMotion: Bool) -> Double {
-            ease(0.19, reduceMotion ? 0.50 : 0.47) * (1 - ease(fade, duration))
+            inline ? 0 : ease(0.19, reduceMotion ? 0.50 : 0.47) * (1 - ease(fade, duration))
         }
 
         func stroke(_ index: Int, reduceMotion: Bool) -> Double {
@@ -73,9 +77,28 @@ struct ApprovalFeedback {
     }
 }
 
-struct ApprovalMark: View {
-    let frame: ApprovalFeedback.Frame
+/// Case and Agent share one result glyph. The caller owns the slot and
+/// lifetime, and supplies the event so VoiceOver can distinguish the two.
+struct ActionResultMark: View {
+    enum Event {
+        case decision(ApprovalFeedback.Frame)
+        case completed
+    }
+
+    private let frame: ApprovalFeedback.Frame
+    private let label: LocalizedStringKey
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(_ event: Event) {
+        switch event {
+        case .decision(let frame):
+            self.frame = frame
+            label = frame.allow ? "You allowed this action" : "You declined this action"
+        case .completed:
+            frame = .init(allow: true, elapsed: ApprovalFeedback.drawn)
+            label = "Action completed"
+        }
+    }
 
     var body: some View {
         Canvas { context, size in
@@ -85,13 +108,15 @@ struct ApprovalMark: View {
             let ink = frame.allow
                 ? Color(.sRGB, red: 96/255, green: 188/255, blue: 98/255)
                 : Color(.sRGB, red: 226/255, green: 91/255, blue: 81/255)
-            let ring = Path(ellipseIn: CGRect(x: 7, y: 7, width: 86, height: 86))
-            context.stroke(ring, with: .color(ink), lineWidth: 6.8)
+            if !frame.allow {
+                let ring = Path(ellipseIn: CGRect(x: 7, y: 7, width: 86, height: 86))
+                context.stroke(ring, with: .color(ink), lineWidth: 6.8)
+            }
             drawSymbol(in: &context, ink: ink)
         }
         .opacity(frame.opacity(reduceMotion: reduceMotion))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(frame.allow ? "You allowed this action" : "You declined this action")
+        .accessibilityLabel(label)
     }
 
     private func drawSymbol(in context: inout GraphicsContext, ink: Color) {

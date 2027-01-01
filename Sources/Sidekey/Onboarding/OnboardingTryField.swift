@@ -14,6 +14,9 @@ struct OnboardingTryField: NSViewRepresentable {
     /// The standalone preview's pretend take: typed in as Drop would, then
     /// reported like Drop's own insertion.
     var take: String? = nil
+    /// A confirmed take restored on Back is not a new insertion.
+    var previousText: String? = nil
+    var remember: ((String) -> Void)? = nil
     var onDictated: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -47,6 +50,7 @@ struct OnboardingTryField: NSViewRepresentable {
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.autoresizingMask = [.width]
         textView.setAccessibilityLabel("Try Drop here")
+        if let previousText { textView.string = previousText }
         scrollView.documentView = textView
         context.coordinator.observe(textView)
         return scrollView
@@ -60,16 +64,24 @@ struct OnboardingTryField: NSViewRepresentable {
         if let take, take != context.coordinator.lastTake {
             context.coordinator.lastTake = take
             textView.string = take
-            DispatchQueue.main.async { context.coordinator.onDictated() }
+            DispatchQueue.main.async {
+                context.coordinator.remember?(take)
+                context.coordinator.onDictated()
+            }
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onDictated: onDictated) }
+    func makeCoordinator() -> Coordinator {
+        let coordinator = Coordinator(onDictated: onDictated)
+        coordinator.remember = remember
+        return coordinator
+    }
 
     @MainActor
     final class Coordinator {
         var onDictated: () -> Void
         var lastTake: String?
+        var remember: ((String) -> Void)?
         private var observation: NSObjectProtocol?
 
         init(onDictated: @escaping () -> Void) { self.onDictated = onDictated }
@@ -77,8 +89,11 @@ struct OnboardingTryField: NSViewRepresentable {
         func observe(_ textView: NSTextView) {
             observation = NotificationCenter.default.addObserver(
                 forName: .sidekeyDropInsertedIntoLocalEditor, object: textView, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.onDictated() }
+            ) { [weak self, weak textView] _ in
+                MainActor.assumeIsolated {
+                    if let textView { self?.remember?(textView.string) }
+                    self?.onDictated()
+                }
             }
         }
 

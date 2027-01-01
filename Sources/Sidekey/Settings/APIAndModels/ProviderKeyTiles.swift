@@ -11,7 +11,7 @@ struct ProviderKeyTiles: View {
 
     @ObservedObject var viewModel: APIAndModelsViewModel
     let onSaveResult: (Bool) -> Void
-    /// Why a key was not saved, after `onSaveResult(false)`.
+    /// The reason a key could not be saved or removed.
     let onSaveFailure: (String) -> Void
     @State private var expanded: Target?
     /// A server opens its own window instead of an inline form.
@@ -270,8 +270,8 @@ struct ProviderKeyForm: View {
                 if showsRemove {
                     APIModelAction(title: "Remove", style: .danger, isEnabled: chip != nil && account != nil && !busy) {
                         guard let account, !busy else { return }
-                        viewModel.remove(account)
-                        onClose()
+                        if let failure = viewModel.remove(account) { onSaveFailure(failure) }
+                        else { onClose() }
                     }
                 }
                 Spacer(minLength: 0)

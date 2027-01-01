@@ -4,7 +4,7 @@ import Foundation
 /// What the app last learned about one account's model catalog. Model metadata
 /// only: no keys, no URLs, no response bodies.
 struct CatalogSnapshot: Codable, Equatable {
-    static let currentMetadataVersion = 6
+    static let currentMetadataVersion = 7
     var models: [CatalogModel]
     /// Last successful load.
     var fetchedAt: Date?
@@ -15,7 +15,8 @@ struct CatalogSnapshot: Codable, Equatable {
     var limited: Bool
     /// Older caches remain readable offline, but refresh once for dates,
     /// capabilities and OpenRouter prices (version 4), OpenAI's speech
-    /// models (version 5) and their narrowing to two (version 6).
+    /// models (version 5), their narrowing to two (version 6) and whether a
+    /// model accepts images (version 7).
     var metadataVersion: Int?
     /// For a user's server: a digest of the base URL the list came from (not
     /// the URL), so a list is never shown for another address. `nil` for
@@ -105,9 +106,10 @@ final class ModelCatalogStore: ObservableObject {
     func refresh(_ account: ProviderAccount, apiKey: String?, server: ServerEndpoint?) async {
         let id = account.storageID
         guard inFlight.insert(id).inserted else { return }
-        defer { inFlight.remove(id) }
-
         let generation = generations[id, default: 0]
+        defer {
+            if generations[id, default: 0] == generation { inFlight.remove(id) }
+        }
         let source = server.map(Self.source(of:))
         var snapshot = snapshots[id] ?? CatalogSnapshot()
         if snapshot.source != source {
@@ -145,6 +147,7 @@ final class ModelCatalogStore: ObservableObject {
 
     func forget(_ account: ProviderAccount) {
         generations[account.storageID, default: 0] += 1
+        inFlight.remove(account.storageID)
         guard snapshots.removeValue(forKey: account.storageID) != nil else { return }
         persist()
     }

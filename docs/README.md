@@ -7,9 +7,22 @@
 - [Set up Whytap Agent](agent.md), review actions and manage Case access
 - [Translation and subtitles](translation.md)
 - [Screenshots](screenshots.md): Shot editor, Blur and Copy text
-- [Planner](planner.md): To-do and Calendar
+- [To Do and Calendar](planner.md)
 - [Backup and recovery](backup.md): encrypted backups to your own GitHub repository
 - [Troubleshooting](troubleshooting.md): ask on whytap.ai, and the most common problems
+
+## Settings → Integrations
+
+| Section | What you can do |
+| --- | --- |
+| [Connectors](agent.md#connectors) | Connect services to Whytap Agent and review setup requests. |
+| [Plugins](customization/app-control.md#meetings-and-access) | Let Claude Code or Codex use Whytap and review access for other apps. |
+| [Calendars](planner.md#unified-calendar) | Choose which calendars from your Mac appear in Edge. |
+| [To Do](planner.md#checking-your-services) | Choose the services to check for new tasks and how often to check. |
+| [GitHub Backup](backup.md) | Connect the GitHub account that stores encrypted backups. |
+
+To manage access to saved keys, choose **Plugins → Case → Open Case**, then
+[Connect](customization/app-control.md#which-client-can-use-what).
 
 ## Customizing and building
 

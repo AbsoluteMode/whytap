@@ -32,6 +32,14 @@ final class ScreenshotTests: XCTestCase {
         return bytes
     }
 
+    private func redacted(_ source: CGImage, boxes: [CGRect]) throws -> CGImage {
+        let bounds = CGRect(x: 0, y: 0, width: source.width, height: source.height)
+        let regions = try ScreenshotRenderer.redactionRects(in: source, boxes: boxes, crop: bounds,
+                                                             size: bounds.size, source: source)
+        let mask = ScreenshotAnnotation(tool: .blur, points: [.zero, CGPoint(x: bounds.maxX, y: bounds.maxY)], redactions: regions)
+        return try ScreenshotRenderer.image(source: source, size: bounds.size, annotations: [mask], crop: bounds)
+    }
+
     func testRetinaCropClipsToImageAndFlipsOnlyTheCropOrigin() {
         let size = CGSize(width: 1000, height: 500), pixels = CGSize(width: 2000, height: 1000)
         XCTAssertEqual(ScreenshotGeometry.pixelRect(CGRect(x: 100, y: 300, width: 200, height: 100), size: size, pixels: pixels),
@@ -74,12 +82,33 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(CGRect(x: 0, y: 0, width: 400, height: 300).contains(narrow))
     }
 
-    func testBlurDetectionFindsWordsAndStandaloneNumbers() throws {
-        let boxes = try ScreenshotTextDetector.boxes(fixture())
+    func testCancellationReachesEveryVisionRequestWhilePerformIsRunning() async throws {
+        final class Request: VNRequest {
+            var didCancel = false
+            override func cancel() { didCancel = true }
+        }
+        final class Handler: VNImageRequestHandler {
+            override func perform(_ requests: [VNRequest]) throws {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        let handler = try Handler(cgImage: fixture(text: false))
+        let requests = [Request(), Request()]
+        let task = Task { try await handler.performCancellable(requests) }
+        do {
+            try await task.value
+            XCTFail("An interrupted Vision batch must not return results")
+        } catch is CancellationError {}
+        XCTAssertTrue(requests.allSatisfy(\.didCancel))
+    }
+
+    func testRedactionDetectionFindsWordsAndStandaloneNumbers() async throws {
+        let boxes = try await ScreenshotTextDetector.boxes(fixture())
         for point in [CGPoint(x: 0.2, y: 0.8), CGPoint(x: 0.775, y: 0.54), CGPoint(x: 0.17, y: 0.25)] {
             XCTAssertTrue(boxes.contains { $0.contains(point) }, "Missing text or standalone digits near \(point)")
         }
-        XCTAssertTrue(try ScreenshotTextDetector.boxes(fixture(text: false)).isEmpty)
+        let empty = try await ScreenshotTextDetector.boxes(fixture(text: false))
+        XCTAssertTrue(empty.isEmpty)
     }
 
     func testCopyTextRecognizesEnglishCyrillicAndCodesOnLightAndDarkRetinaImages() async throws {
@@ -109,18 +138,17 @@ final class ScreenshotTests: XCTestCase {
         let selected = try ScreenshotRenderer.image(source: source, size: size, annotations: [], crop: crop)
         let text = try await ScreenshotTextDetector.text(selected)
         XCTAssertTrue(text.contains("123456")); XCTAssertFalse(text.contains("Invoice")); XCTAssertFalse(text.contains("401"))
-        let cover = ScreenshotAnnotation(tool: .blur, points: [crop.origin, CGPoint(x: crop.maxX, y: crop.maxY)],
-                                         patch: try fixture(width: 400, height: 160, text: false))
+        let cover = ScreenshotAnnotation(tool: .blur, points: [crop.origin, CGPoint(x: crop.maxX, y: crop.maxY)])
         let covered = try ScreenshotRenderer.image(source: source, size: size, annotations: [cover], crop: crop)
         let coveredText = try await ScreenshotTextDetector.text(covered)
         XCTAssertTrue(coveredText.isEmpty)
-        let placed = ScreenshotAnnotation(tool: .text, points: [CGPoint(x: 40, y: 60)], color: .black, width: 5, text: "PLACED 902")
+        let placed = ScreenshotAnnotation(tool: .text, points: [CGPoint(x: 40, y: 60)], color: .white, width: 5, text: "PLACED 902")
         let edited = try ScreenshotRenderer.image(source: source, size: size, annotations: [cover, placed], crop: crop)
         let editedText = try await ScreenshotTextDetector.text(edited)
         XCTAssertTrue(editedText.contains("PLACED 902"))
     }
 
-    func testBlurDetectionIncludesSmallDigitsAndCyrillicInBothAppearances() throws {
+    func testRedactionDetectionIncludesSmallDigitsAndCyrillicInBothAppearances() async throws {
         for scale in [1, 2] {
             for dark in [false, true] {
                 let context = try XCTUnwrap(CGContext(data: nil, width: 500 * scale, height: 180 * scale, bitsPerComponent: 8,
@@ -136,7 +164,7 @@ final class ScreenshotTests: XCTestCase {
                     (text as NSString).draw(at: CGPoint(x: x, y: 80), withAttributes: attributes)
                 }
                 NSGraphicsContext.current = previous
-                let boxes = try ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
+                let boxes = try await ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
                 for x in [24.0, 108, 220, 370] {
                     let point = CGPoint(x: x / 500, y: 88.0 / 180)
                     XCTAssertTrue(boxes.contains { $0.insetBy(dx: -0.005, dy: -0.01).contains(point) }, "Missing \(x) at \(scale)x, dark=\(dark)")
@@ -160,7 +188,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(try pixels(actual), try pixels(expected))
     }
 
-    func testIsolatedDigitsAcrossFontSizesAndRetinaScales() throws {
+    func testIsolatedDigitsAcrossFontSizesAndRetinaScales() async throws {
         for scale in [1, 2] { for fontSize: CGFloat in [11, 14, 18] { for dark in [false, true] {
             let context = try XCTUnwrap(CGContext(data: nil, width: 500 * scale, height: 100 * scale, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -174,7 +202,7 @@ final class ScreenshotTests: XCTestCase {
                     .foregroundColor: dark ? NSColor.white : NSColor.black])
             }
             NSGraphicsContext.current = previous
-            let boxes = try ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
+            let boxes = try await ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
             for x: CGFloat in [40, 150, 260, 370] {
                 let point = CGPoint(x: (x + fontSize * 0.3) / 500, y: (40 + fontSize * 0.6) / 100)
                 XCTAssertTrue(boxes.contains { $0.insetBy(dx: -0.005, dy: -0.01).contains(point) }, "Missing digit at \(x), \(fontSize)pt, \(scale)x, dark=\(dark)")
@@ -182,7 +210,7 @@ final class ScreenshotTests: XCTestCase {
         } } }
     }
 
-    func testLargeTextGetsItsOwnBlurStrengthBesideSmallLabels() throws {
+    func testLargeTextIsRedactedBesideSmallLabels() async throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 1400, height: 640, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(NSColor.white.cgColor); context.fill(CGRect(x: 0, y: 0, width: 1400, height: 640))
@@ -195,11 +223,12 @@ final class ScreenshotTests: XCTestCase {
         }
         NSGraphicsContext.current = previous
         let source = try XCTUnwrap(context.makeImage())
-        let result = try ScreenshotRenderer.blurred(source, boxes: ScreenshotTextDetector.boxes(source))
+        let boxes = try await ScreenshotTextDetector.boxes(source)
+        let result = try redacted(source, boxes: boxes)
         let readable = try ScreenshotTextDetector.analyze(result, detectAdditionalBoxes: false).text.filter(\.isNumber)
         XCTAssertFalse(readable.contains("4821307"), "Small labels must not weaken the large amount's mask")
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_TEST_RENDER_DIR"] {
-            try ScreenshotDownload.png(result).write(to: URL(fileURLWithPath: directory).appendingPathComponent("blur-mixed-font-sizes.png"))
+            try ScreenshotDownload.png(result).write(to: URL(fileURLWithPath: directory).appendingPathComponent("redact-mixed-font-sizes.png"))
         }
     }
 
@@ -229,10 +258,10 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertFalse(description.contains("context"))
     }
 
-    func testTextBlurChangesOnlyDetectedRegionsAndLeavesBackgroundUntouched() throws {
+    func testTextRedactionChangesOnlyDetectedRegionsAndLeavesBackgroundUntouched() throws {
         let source = try fixture(), result = try ScreenshotTextDetector.analyze(source)
-        let blurred = try ScreenshotRenderer.blurred(source, boxes: result.boxes)
-        let before = try pixels(source), after = try pixels(blurred)
+        let masked = try redacted(source, boxes: result.boxes)
+        let before = try pixels(source), after = try pixels(masked)
         XCTAssertNotEqual(before, after)
         // Icon / separator stand-ins outside all recognized text remain pixel-identical.
         for y in [10, 350, 390] {
@@ -241,13 +270,13 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertEqual(Array(before[offset..<offset+4]), Array(after[offset..<offset+4]))
             }
         }
-        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: blurred).representation(using: .png, properties: [:]))
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: masked).representation(using: .png, properties: [:]))
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: png)?.cgImage)
         XCTAssertEqual(try pixels(decoded), after, "Export must contain the modified pixels")
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_TEST_RENDER_DIR"] {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            try ScreenshotDownload.png(source).write(to: URL(fileURLWithPath: directory).appendingPathComponent("blur-before.png"))
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("blur-after.png"))
+            try ScreenshotDownload.png(source).write(to: URL(fileURLWithPath: directory).appendingPathComponent("redact-before.png"))
+            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("redact-after.png"))
         }
     }
 
@@ -257,8 +286,10 @@ final class ScreenshotTests: XCTestCase {
         let patch = try ScreenshotRenderer.image(source: source, size: size, annotations: [], crop: crop)
         let text = try ScreenshotTextDetector.analyze(patch).text
         XCTAssertTrue(text.contains("401"))
-        let blurred = try ScreenshotRenderer.blurred(patch, boxes: [CGRect(x: 0, y: 0, width: 1, height: 1)])
-        let annotation = ScreenshotAnnotation(tool: .blur, points: [crop.origin, CGPoint(x: crop.maxX, y: crop.maxY)], patch: blurred)
+        let regions = try ScreenshotRenderer.redactionRects(in: patch, boxes: [CGRect(x: 0, y: 0, width: 1, height: 1)],
+                                                             crop: crop, size: size, source: source)
+        XCTAssertEqual(regions, [crop])
+        let annotation = ScreenshotAnnotation(tool: .blur, points: [crop.origin, CGPoint(x: crop.maxX, y: crop.maxY)], redactions: regions)
         let rendered = try ScreenshotRenderer.image(source: source, size: size, annotations: [annotation], crop: crop)
         XCTAssertEqual(rendered.width, patch.width); XCTAssertEqual(rendered.height, patch.height)
         XCTAssertNotEqual(try pixels(rendered), try pixels(patch))
@@ -268,16 +299,16 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(try pixels(before), try pixels(after))
     }
 
-    func testUndoRedoRetainsBlurPixelsAndSelection() throws {
+    func testUndoRedoRetainsRedactionsAndSelection() throws {
         let source = try fixture(), canvas = ScreenshotCanvas(image: source, size: CGSize(width: 800, height: 400))
         canvas.selection = canvas.bounds
-        let blurred = try ScreenshotRenderer.blurred(source, boxes: [CGRect(x: 0, y: 0, width: 1, height: 1)])
-        canvas.commit(ScreenshotAnnotation(tool: .blur, points: [.zero, CGPoint(x: 800, y: 400)], patch: blurred))
+        let regions = [CGRect(x: 10, y: 50, width: 120, height: 30)]
+        canvas.commit(ScreenshotAnnotation(tool: .blur, points: [.zero, CGPoint(x: 800, y: 400)], redactions: regions))
         XCTAssertTrue(canvas.canUndo); XCTAssertEqual(canvas.annotations.count, 1)
         canvas.undo(); XCTAssertTrue(canvas.annotations.isEmpty); XCTAssertTrue(canvas.canRedo)
         canvas.redo(); XCTAssertEqual(canvas.annotations.count, 1)
         XCTAssertEqual(canvas.selection, canvas.bounds)
-        XCTAssertTrue(canvas.annotations[0].patch === blurred)
+        XCTAssertEqual(canvas.annotations[0].redactions, regions)
         canvas.busy = true; canvas.undo(); XCTAssertEqual(canvas.annotations.count, 1)
     }
 
@@ -292,7 +323,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
-    func testRealCanvasGesturesSelectCropAndRequestTextAndNumberBlur() throws {
+    func testRealCanvasGesturesRequestEntireAreaByDefaultAndTextWhenSelected() throws {
         let canvas = ScreenshotCanvas(image: try fixture(), size: CGSize(width: 800, height: 400))
         let window = ScreenshotCapturePanel(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 400),
                                              styleMask: [.borderless], backing: .buffered, defer: true)
@@ -315,10 +346,14 @@ final class ScreenshotTests: XCTestCase {
         try drag(CGPoint(x: 540, y: 180), CGPoint(x: 700, y: 250))
         XCTAssertEqual(requests.count, 1)
         XCTAssertEqual(requests[0].0, CGRect(x: 540, y: 180, width: 160, height: 70))
-        XCTAssertEqual(requests[0].1, .textAndNumbers)
+        XCTAssertEqual(requests[0].1, .entireArea)
+        canvas.blurMode = .textAndNumbers
+        try drag(CGPoint(x: 540, y: 180), CGPoint(x: 700, y: 250))
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.last?.1, .textAndNumbers)
         canvas.busy = true
         try drag(CGPoint(x: 540, y: 180), CGPoint(x: 700, y: 250))
-        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.count, 2)
         canvas.busy = false; canvas.undo()
         XCTAssertTrue(canvas.selection.isEmpty); XCTAssertEqual(canvas.tool, .select)
         try drag(CGPoint(x: 40, y: 50), CGPoint(x: 300, y: 200))
@@ -335,7 +370,7 @@ final class ScreenshotTests: XCTestCase {
         canvas.keyDown(with: enter)
         XCTAssertTrue(canvas.selection.isEmpty); XCTAssertEqual(copiesWithoutSelection, 0)
         XCTAssertTrue(canvas.message.isEmpty, "The passive instruction banner is removed")
-        XCTAssertFalse(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — full display" })
+        XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — copy and close" && $0.detail.contains("twice") })
         let crop = CGRect(x: 50, y: 50, width: 400, height: 200)
         canvas.selection = crop
         for entry in ScreenshotEditorKeys.tools {
@@ -344,7 +379,7 @@ final class ScreenshotTests: XCTestCase {
                                                        charactersIgnoringModifiers: entry.key, isARepeat: false, keyCode: 0))
             canvas.keyDown(with: event)
             XCTAssertEqual(canvas.tool, entry.tool)
-            XCTAssertTrue(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — \(entry.title)" })
+            XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — \(entry.title)" })
         }
         canvas.selectTool(.arrow)
         for key in ["v", "m"] {
@@ -354,12 +389,12 @@ final class ScreenshotTests: XCTestCase {
             canvas.keyDown(with: event)
             XCTAssertEqual(canvas.tool, .arrow, "Removed shortcuts must not select hidden tools")
         }
-        XCTAssertFalse(HelpWindowContent.hotkeyRows.contains { ["Screenshot — Select & crop", "Screenshot — Highlighter"].contains($0.title) })
+        XCTAssertFalse(HotkeyReference.hotkeyRows.contains { ["Screenshot — Select & crop", "Screenshot — Highlighter"].contains($0.title) })
         var copyRequests = 0
         canvas.onCommand = { command in if case .copy = command { copyRequests += 1 } }
         let copy = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
                                                  windowNumber: 0, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
-        // The coordinator queues Copy during Blur and refuses unfinished pixels.
+        // The coordinator queues Copy during automatic redaction and refuses unfinished pixels.
         canvas.busy = true; XCTAssertTrue(canvas.performKeyEquivalent(with: copy)); XCTAssertEqual(copyRequests, 1)
         canvas.busy = false; XCTAssertTrue(canvas.performKeyEquivalent(with: copy)); XCTAssertEqual(copyRequests, 2)
         canvas.keyDown(with: enter); XCTAssertEqual(copyRequests, 3)
@@ -383,10 +418,10 @@ final class ScreenshotTests: XCTestCase {
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let buttons = descendants(toolbar).compactMap { $0 as? NSButton }
         let settings = descendants(toolbar.toolSettings)
-        XCTAssertTrue(buttons.contains { $0.title == "Blur" && $0.state == .on && $0.image == nil })
+        XCTAssertTrue(buttons.contains { $0.title == "Redact" && $0.state == .on && $0.image == nil })
         XCTAssertTrue(buttons.contains { $0.toolTip?.hasPrefix("Download to Downloads") == true && $0.title.isEmpty && $0.image != nil })
         XCTAssertFalse(buttons.contains { $0.toolTip == "More tools" })
-        XCTAssertEqual(buttons.count, 16, "Twelve tools/actions including Copy text plus four inline arrow assignment controls")
+        XCTAssertEqual(buttons.count, 17, "Thirteen tools/actions including Scroll plus four inline arrow assignment controls")
         for removed in ["Select & crop", "Highlighter", "Spotlight", "Pin above windows", "Output size", "Share"] {
             XCTAssertFalse(buttons.contains { $0.toolTip?.hasPrefix(removed) == true }, removed)
         }
@@ -410,8 +445,8 @@ final class ScreenshotTests: XCTestCase {
         canvas.selectTool(.blur); toolbar.refresh()
         XCTAssertFalse(descendants(toolbar).contains { $0 is NSColorWell || $0 is NSPopUpButton || $0 is NSTextField })
         let mode = try XCTUnwrap(settings.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("Text and numbers") })
-        XCTAssertEqual(mode.titleOfSelectedItem, "Text and numbers")
-        XCTAssertEqual(mode.itemTitles, ["Text and numbers", "Entire area"])
+        XCTAssertEqual(mode.titleOfSelectedItem, "Entire area")
+        XCTAssertEqual(mode.itemTitles, ["Entire area", "Text and numbers"])
         let copy = try XCTUnwrap(buttons.first { $0.title == "Copy & exit" })
         XCTAssertEqual(copy.accessibilityLabel(), "Copy screenshot and exit")
         let download = try XCTUnwrap(buttons.first { $0.toolTip?.hasPrefix("Download to Downloads") == true })
@@ -473,7 +508,7 @@ final class ScreenshotTests: XCTestCase {
     }
 }
 
-// Independent accurate-OCR oracle for Blur regressions.
+// Independent accurate-OCR oracle for redaction regressions.
 private struct ScreenshotTextAnalysis {
     let boxes: [CGRect]
     let text: String
@@ -498,7 +533,7 @@ private extension ScreenshotTextDetector {
         try useCPU(recognition)
         if detectAdditionalBoxes { try useCPU(detection) }
         // Dark UI crops use the same geometry with light-background OCR input only.
-        // Export and blur always keep the original screenshot colors.
+        // Export keeps the original colors outside the masks.
         try VNImageRequestHandler(cgImage: recognitionImage(image), options: [:]).perform(detectAdditionalBoxes ? [recognition, detection] : [recognition])
         let observations = recognition.results ?? []
         var boxes = observations.map(\.boundingBox)

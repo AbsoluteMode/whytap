@@ -31,7 +31,7 @@ struct ToolboxTranslationPane: View {
         .onAppear {
             presentation.mode = mode
             controller = deps.translationController()
-            embeddingID = controller?.beginEmbedding()
+            embeddingID = controller?.beginEmbedding(mode)
         }
         .onDisappear { if let embeddingID { controller?.endEmbedding(embeddingID) } }
     }

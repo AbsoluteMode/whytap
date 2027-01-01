@@ -10,7 +10,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case agent
     case meetings
     case googleSearch
-    /// Switch: retypes a word typed in the wrong keyboard layout.
+    /// Type Helper retains the layoutSwitch identifier for saved links.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     case layoutSwitch
     case translateSubtitles
@@ -33,8 +33,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The island tool whose icon the feature shows, so the list and the
-    /// island read as one thing.
+    /// The matching island tool supplies the fallback system symbol.
     var islandTool: HoverTool? {
         switch self {
         case .translateSubtitles: return .translate
@@ -50,15 +49,13 @@ enum AppFeature: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The feature's icon: its island tool's, or the one its shortcuts carry
-    /// in Hotkeys (Drop's mic, the Agent's sparkles, Record, Google's
-    /// magnifying glass); Hover, the tools' grid.
-    // WHY: .project-docs/decisions/2026-11-25-feature-icons.md
+    /// System symbol for surfaces without the Settings artwork.
+    // WHY: docs/decisions/2026-12-29-settings-icons.md
     var symbol: String {
         if let islandTool { return HoverToolRegistry.info(for: islandTool).sfSymbol }
         switch self {
         case .drop: return "mic"
-        case .agent: return "sparkles"
+        case .agent: return "waveform.circle"
         case .meetings: return "record.circle"
         case .googleSearch: return "magnifyingglass"
         case .layoutSwitch: return "arrow.left.arrow.right"
@@ -71,7 +68,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
 /// How a feature is turned on. A switch is listed only where the app really
 /// has one: Drop always waits for its shortcut, and the island tools are
-/// shown or hidden in Toolbox, which is not an on/off state of the feature.
+/// shown or hidden in Hover, which is not an on/off state of the feature.
 enum FeatureActivation: Equatable {
     case alwaysOn
     case userSwitch
@@ -84,7 +81,7 @@ enum FeaturePlace: Equatable {
     case screen
     /// A row of an older tab, until the feature gets its own screen.
     case tab(SettingsWindowTab)
-    /// A tool pane in Toolbox.
+    /// The settings of an island tool.
     case tool(HoverTool)
 }
 
@@ -99,6 +96,7 @@ enum FeatureHotkey: Hashable {
     case googleText
     case googleVoice
     case meetingRecord
+    case openEdge
     /// The links under an Agent answer: paste, open, next, previous.
     case agentLinkInsert
     case agentLinkOpen
@@ -109,22 +107,23 @@ enum FeatureHotkey: Hashable {
     var label: String {
         switch self {
         case .dropVoice: return "Dictate"
-        case .agentText: return "Type to the Agent"
-        case .agentVoice: return "Talk to the Agent"
+        case .agentText: return "Type a question"
+        case .agentVoice: return "Speak to Whytap"
         case .agentClose: return "Close the answer"
         case .googleText: return "Type a search"
         case .googleVoice: return "Say a search"
         case .meetingRecord: return "Start or stop taking notes"
+        case .openEdge: return "Open or close Edge tool search"
         case .agentLinkInsert: return "Paste the chosen link"
         case .agentLinkOpen: return "Open the chosen link"
         case .agentLinkNext: return "Next link"
         case .agentLinkPrevious: return "Previous link"
         case .tool(.translate): return "Open Translate"
         case .tool(.subtitles): return "Start Subtitles"
-        case .tool(.screenshot): return "Capture an area"
+        case .tool(.screenshot): return "Capture an area or press twice for the full screen"
         case .tool(.notifs): return "Open Notify"
-        case .tool(.monitor): return "Open Monitor"
-        case .tool(.tasks): return "Open To-do"
+        case .tool(.monitor): return "Open Dash"
+        case .tool(.tasks): return "Open To Do"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
         case .tool(.brightness): return "Open Display"
@@ -133,7 +132,7 @@ enum FeatureHotkey: Hashable {
         }
     }
 
-    /// The keys now assigned, or nil for a tool without a shortcut.
+    /// The keys now assigned, or nil for an unassigned action.
     func shortcut(in configuration: HotkeyConfiguration) -> HotkeyShortcut? {
         switch self {
         case .dropVoice: return configuration.dropVoiceShortcut
@@ -143,6 +142,7 @@ enum FeatureHotkey: Hashable {
         case .googleText: return configuration.googleSearchTextShortcut
         case .googleVoice: return configuration.googleSearchVoiceShortcut
         case .meetingRecord: return configuration.meetingRecordShortcut
+        case .openEdge: return configuration.openEdgeShortcut
         case .agentLinkInsert: return configuration.usefulLinksInsertShortcut
         case .agentLinkOpen: return configuration.usefulLinksOpenShortcut
         case .agentLinkNext: return configuration.usefulLinksNextShortcut
@@ -159,7 +159,7 @@ enum FeatureHotkey: Hashable {
                 shortcut: configuration.dropVoiceShortcut, gesture: configuration.dropVoiceGesture)
         case .agentVoice: return configuration.agentVoiceGesture
         case .googleVoice: return configuration.googleSearchVoiceGesture
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return .tap
         }
     }
@@ -168,7 +168,7 @@ enum FeatureHotkey: Hashable {
     var isVoice: Bool {
         switch self {
         case .dropVoice, .agentVoice, .googleVoice: return true
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return false
         }
     }
@@ -368,6 +368,9 @@ struct FeatureSetupSnapshot: Equatable {
     var keyboardNeedsRestart = false
     /// macOS 27.3: the current step of keyboard control; nil on older macOS.
     var keyboardSetup: PermissionsSettingsViewModel.KeyboardSetup?
+    var outputLanguageSet = false
+    var brightnessKeysUnavailable = false
+    var microphoneDenied = false
     var microphoneGranted = false
     var screenRecordingGranted = false
     var screenNeedsRestart = false
@@ -470,7 +473,7 @@ enum FeatureCatalog {
                     "Convert the PNG on my desktop to JPG",
                     "What’s on my screen? Sum it up",
                     "Search the web for today’s euro to dollar rate",
-                    "Add “call the bank” to my To-do",
+                    "Add “call the bank” to To Do",
                     "Switch Drop to Smart mode",
                 ],
                 examplesTitle: "Things to ask")
@@ -494,19 +497,17 @@ enum FeatureCatalog {
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
         case .layoutSwitch:
             return FeatureInfo(
-                feature: feature, name: "Switch", kind: "Keyboard layout, beta",
-                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                feature: feature, name: "Type Helper", kind: "Typing, beta",
+                line: "Switch keyboard layouts automatically and fix common typos and punctuation as you type.",
                 video: .layoutSwitch, hotkeys: [], activation: .userSwitch, place: .screen,
-                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
-                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
-                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
-                    + "What you type is not saved or sent anywhere.",
-                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”; Backspace takes a change back.",
+                about: "Whytap checks words when you type a space and removes extra spaces as you type punctuation. "
+                    + "Spelling and punctuation work in English and Russian. Everything runs on this Mac.",
+                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”. Press Backspace to undo.",
                 examples: [
-                    "ghbdtn rfr ltkf → привет как дела",
-                    "туче пут → next gen",
-                    "ддь → llm",
+                    "ghbdtn → привет",
+                    "teh → the",
+                    "Првет как дела → Привет, как дела",
+                    "Hello ? → Hello?",
                 ])
         case .translateSubtitles:
             return FeatureInfo(
@@ -524,12 +525,13 @@ enum FeatureCatalog {
         case .screenshots:
             return FeatureInfo(
                 feature: feature, name: "Screenshots", kind: "Island tool Shot",
-                line: "Capture an area, annotate it, blur text and numbers.",
+                line: "Capture an area, a full screen or a scrolling page.",
                 video: .screenshot, hotkeys: [.tool(.screenshot)],
                 activation: .islandTools([.screenshot]), place: .screen,
-                about: "Pick an area of the screen, draw arrows and text on it, blur anything private, "
-                    + "then copy or save it. In the island it is called Shot.",
-                clipCaption: "Shot, drag over an area, blur the private details, add an arrow, copy.")
+                about: "In Shot, drag to select an area or press the shortcut twice for the screen under the pointer. "
+                    + "For a long or wide image, select an area, click Scroll, move along one axis and click Done. "
+                    + "Add labels and arrows or use Redact to cover private details in black. Press Return to copy.",
+                clipCaption: "Select an area in Shot, hide private details, add an arrow and copy.")
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
         case .history:
             return FeatureInfo(
@@ -552,15 +554,15 @@ enum FeatureCatalog {
                 clipCaption: "Display in the island, the slider up to the top, then Extra.")
         case .todo:
             return FeatureInfo(
-                feature: feature, name: "To-do", kind: "Island tool",
-                line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
+                feature: feature, name: HoverToolRegistry.info(for: .tasks).title, kind: "Island tool",
+                line: "A simple checklist with completed items in History.",
                 video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
-                about: "A short task list in the island. Type a task and press Return; click one to finish it. "
+                about: "Type a task and press Return. Click a circle to finish a task or a title to rename it. "
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
-                clipCaption: "Add a subtask, see its status, then finish the whole branch.",
+                clipCaption: "Add a task and mark it complete.",
                 examples: [
-                    "Ask the Agent: “Add ‘renew the passport’ to my To-do”",
+                    "Ask the Agent: “Add ‘renew the passport’ to To Do”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
                 ],
                 examplesTitle: "Ways to add tasks")
@@ -590,10 +592,10 @@ enum FeatureCatalog {
         // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
         case .hover:
             return FeatureInfo(
-                feature: feature, name: "Hover", kind: "Island tools",
-                line: "Small tools that open when you hover the notch. Choose them and put them in order.",
+                feature: feature, name: "Hover", kind: "Edge tools",
+                line: "Choose which tools appear when you hover over the edge light and set their order.",
                 video: .hover, hotkeys: [], activation: .alwaysOn, place: .screen,
-                clipCaption: "Hold a tool in the island and drag it to change its place.")
+                clipCaption: "Drag a tool in Edge to change its place.")
         case .notify:
             return FeatureInfo(
                 feature: feature, name: "Notify", kind: "Your own notifications",
@@ -602,10 +604,10 @@ enum FeatureCatalog {
                 clipCaption: "A build finishes and its notification appears beside the island.")
         case .monitor:
             return FeatureInfo(
-                feature: feature, name: "Monitor", kind: "Dashboards in the island",
-                line: "Numbers from your servers or anything you watch, kept up to date by your coding agent's collector.",
+                feature: feature, name: "Dash", kind: "Custom dashboards",
+                line: "Track live metrics and charts on a dashboard with its own layout.",
                 video: .monitor, hotkeys: [.tool(.monitor)], activation: .islandTools([.monitor]), place: .screen,
-                clipCaption: "Open Monitor in the island and pick a dashboard to see its numbers.")
+                clipCaption: "Open Dash in the island and pick a board.")
         }
     }
 

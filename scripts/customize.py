@@ -239,7 +239,10 @@ def validate_dashboard(path: Path) -> tuple[dict, bytes]:
     require(isinstance(snapshot, dict), "Dashboard must be a JSON object")
     require(valid_id(snapshot.get("id")) and snapshot["id"] != "server-status", "Invalid or reserved dashboard ID")
     require(text_value(snapshot.get("title"), 200) and bool(snapshot["title"].strip()), "Invalid dashboard title")
-    for field, default, minimum, maximum in (("preferredWidth", 440, 320, 1200), ("preferredHeight", 560, 360, 1200), ("staleAfterSeconds", 60, 5, 86400)):
+    html = snapshot.get("html")
+    sizes = (("preferredWidth", 760, 160, 10000), ("preferredHeight", 440, 160, 10000)) if html is not None else (
+        ("preferredWidth", 440, 320, 1200), ("preferredHeight", 560, 360, 1200))
+    for field, default, minimum, maximum in (*sizes, ("staleAfterSeconds", 60, 5, 86400)):
         value = snapshot.get(field)
         value = default if value is None else value
         require(numeric(value) and minimum <= value <= maximum, f"Invalid {field}")
@@ -253,6 +256,10 @@ def validate_dashboard(path: Path) -> tuple[dict, bytes]:
             datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
         except ValueError as error:
             raise ValueError("Invalid updatedAt timestamp") from error
+    if html is not None:
+        require(text_value(html) and bool(html.strip()), "Use a non-empty HTML document")
+        require(snapshot.get("widgets", []) == [], "Choose HTML or widgets for a Dash")
+        return snapshot, data
     widgets = snapshot.get("widgets")
     require(isinstance(widgets, list) and 1 <= len(widgets) <= 128, "Use 1–128 widgets")
     ids = set()
@@ -282,7 +289,8 @@ def validate_dashboard(path: Path) -> tuple[dict, bytes]:
 def dashboard_command(args: argparse.Namespace) -> int:
     snapshot, data = validate_dashboard(Path(args.path).expanduser())
     if args.command == "validate-dashboard":
-        print(f"Valid dashboard: {snapshot['id']} ({len(snapshot['widgets'])} widgets)")
+        layout = "HTML" if snapshot.get("html") is not None else f"{len(snapshot['widgets'])} widgets"
+        print(f"Valid dashboard: {snapshot['id']} ({layout})")
         return 0
     bundle_id = "com.rootwise.sidekey" + (".beta" if args.flavor == "beta" else "")
     directory = Path.home() / "Library/Application Support" / bundle_id / "Monitor/dashboards"
@@ -298,13 +306,13 @@ def dashboard_command(args: argparse.Namespace) -> int:
     if args.dry_run:
         relist = snapshot["id"] in read_removed_dashboards(monitor)
         print(f"Would install {snapshot['id']} to {args.flavor} Monitor/dashboards/{destination.name}"
-              + ("; it was deleted in Monitor earlier and would be listed again" if relist else ""))
+              + ("; it was deleted in Dash earlier and would be listed again" if relist else ""))
         return 0
     directory.mkdir(parents=True, mode=0o700, exist_ok=True)
     relisted = install_dashboard_snapshot(monitor, destination, snapshot["id"], data, replace=args.replace)
     if relisted:
-        print(f"{snapshot['id']} was deleted in Monitor earlier; it is listed again")
-    print(f"Installed dashboard {snapshot['id']} for {args.flavor}; open Monitor to view it")
+        print(f"{snapshot['id']} was deleted in Dash earlier; it is listed again")
+    print(f"Installed dashboard {snapshot['id']} for {args.flavor}; open Dash to view it")
     return 0
 
 
@@ -314,7 +322,7 @@ REMOVED_DASHBOARDS_LOCK_SECONDS = 5.0
 
 
 def read_removed_dashboards(monitor: Path) -> list[str]:
-    """IDs deleted in Monitor; a missing list is empty, a broken one is an error."""
+    """IDs deleted in Dash; a missing list is empty, a broken one is an error."""
     path = monitor / REMOVED_DASHBOARDS
     if not path.exists() and not path.is_symlink():
         return []
@@ -347,7 +355,7 @@ def removed_dashboards_lock(monitor: Path):
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise ValueError("Monitor is changing its deleted dashboards; try again in a moment") from None
+                    raise ValueError("Dash is changing its deleted dashboards; try again in a moment") from None
                 time.sleep(0.02)
         yield
     finally:
@@ -435,7 +443,7 @@ def monitor_directory(flavor: str) -> Path:
 
 
 def restore_dashboard_command(args: argparse.Namespace) -> int:
-    """Lists a dashboard deleted in Monitor again, Server status included.
+    """Lists a dashboard deleted in Dash again, Server status included.
 
     Only the ID leaves the deleted list, under the same lock Whytap takes. A
     custom board appears when its collector next writes its snapshot (or after
@@ -449,16 +457,16 @@ def restore_dashboard_command(args: argparse.Namespace) -> int:
     monitor = monitor_directory(args.flavor)
     if args.dry_run:
         deleted = dashboard_id in read_removed_dashboards(monitor)
-        print(f"Would list {dashboard_id} again in {args.flavor} Monitor" if deleted
-              else f"{dashboard_id} is not deleted in {args.flavor} Monitor; nothing to restore")
+        print(f"Would list {dashboard_id} again in {args.flavor} Dash" if deleted
+              else f"{dashboard_id} is not deleted in {args.flavor} Dash; nothing to restore")
         return 0
     if not monitor.is_dir():
-        print(f"{dashboard_id} is not deleted in {args.flavor} Monitor; nothing to restore")
+        print(f"{dashboard_id} is not deleted in {args.flavor} Dash; nothing to restore")
         return 0
     with removed_dashboards_lock(monitor):
         removed = read_removed_dashboards(monitor)
         if dashboard_id not in removed:
-            print(f"{dashboard_id} is not deleted in {args.flavor} Monitor; nothing to restore")
+            print(f"{dashboard_id} is not deleted in {args.flavor} Dash; nothing to restore")
             return 0
         document = {"removed": sorted(set(removed) - {dashboard_id})}
         temporary = _private_temporary(
@@ -469,7 +477,7 @@ def restore_dashboard_command(args: argparse.Namespace) -> int:
             temporary.unlink(missing_ok=True)
             raise
     if dashboard_id == "server-status":
-        print("Server status is no longer deleted; Monitor lists it while servers.json names a server "
+        print("Server status is no longer deleted; Dash lists it while servers.json names a server "
               "and Whytap reconnects to those servers")
     else:
         print(f"{dashboard_id} is listed again; it appears when its collector next writes its snapshot")
@@ -512,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
             child.add_argument("--replace", action="store_true", help="Replace an existing dashboard with the same ID")
             child.add_argument("--dry-run", action="store_true")
         child.set_defaults(function=dashboard_command)
-    child = subparsers.add_parser("restore-dashboard", help="List a dashboard deleted in Monitor again")
+    child = subparsers.add_parser("restore-dashboard", help="List a dashboard deleted in Dash again")
     child.add_argument("id", help="Dashboard ID, or server-status")
     child.add_argument("--flavor", choices=("prod", "beta"), default="beta")
     child.add_argument("--dry-run", action="store_true")

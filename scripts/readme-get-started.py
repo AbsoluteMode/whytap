@@ -140,7 +140,7 @@ def requirement_mark(x, y, needed):
 
 def requirements(compact):
     w = 315 if compact else 690
-    columns = (212, 272) if compact else (475, 615)
+    columns = (168, 213) if compact else (440, 576)
     parts = ["""<style>
   .strong {fill:var(--ink);font-weight:600}
   .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
@@ -159,22 +159,19 @@ def requirements(compact):
     def model_row(y, label, speech, llm, detail=None, llm_tasks=None):
         stacked = compact and detail is not None
         row_height = (50 if stacked else 34) if compact else 36
-        if llm_tasks:
-            row_height = 54 if compact else 56
         parts.append(rule(20, y, w-40))
         center = y + row_height//2
-        mark_y = center-9 if llm_tasks else center
-        label_y = center-4 if stacked else mark_y+5
-        note_y = center+16 if llm_tasks else center+13
+        mark_y = center-9 if stacked else center
+        label_y = mark_y + 5
         parts.append(line(20, label_y, label, 13.5 if compact else 15, "mode"))
         if detail:
-            parts.append(line(20 if stacked else 166, note_y if stacked else label_y,
+            parts.append(line(20 if stacked else 166, center+15 if stacked else label_y,
                               detail, 12 if compact else 14, "note"))
         parts.append(requirement_mark(columns[0], mark_y, speech))
         parts.append(requirement_mark(columns[1], mark_y, llm))
         if llm_tasks:
-            parts.append(line(columns[1], note_y, " · ".join(llm_tasks),
-                              11.5 if compact else 13, "scope", "middle"))
+            parts.append(line(columns[1] + 16, mark_y + (4 if compact else 5),
+                              " · ".join(llm_tasks), 11.5 if compact else 13, "scope"))
         return y + row_height
 
     y = section(0, "What you need", MODELS)

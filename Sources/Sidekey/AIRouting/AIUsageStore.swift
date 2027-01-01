@@ -41,6 +41,33 @@ struct AIUsageContext: Equatable, Sendable {
     var currency: AIUsageCurrency { account == .elevenLabs ? .elevenLabsCredits : .usd }
 }
 
+/// Pay-as-you-go, https://deepgram.com/pricing (2027-01-01). Take the
+/// options from the request. Only the rate survives, never its URL or terms.
+struct DeepgramSpeechRate: Sendable {
+    let usdPerMinute: Double
+
+    init?(_ url: URL?) {
+        guard let url, url.host == "api.deepgram.com", url.path == "/v1/listen",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.first(where: { $0.name == "model" })?.value == "nova-3",
+              let language = items.first(where: { $0.name == "language" })?.value, !language.isEmpty else { return nil }
+        let use: ModelUse
+        switch url.scheme {
+        case "wss": use = .realtimeSTT
+        case "https": use = .asyncSTT
+        default: return nil
+        }
+        guard let list = ModelRegistry.speechListPrice("nova-3", kind: .deepgram, use: use) else { return nil }
+        let multilingual = use == .realtimeSTT ? 0.0058 : 0.0052
+        let base = language == "multi" ? multilingual : list.usdPerMinute
+        // Keyterms are billed once per audio minute. Recorded meetings
+        // include diarization. Whytap streams single-channel audio.
+        let keyterms = items.contains { $0.name == "keyterm" && $0.value?.isEmpty == false }
+        let diarize = items.contains { $0.name == "diarize" && $0.value == "true" }
+        usdPerMinute = base + (keyterms ? 0.0013 : 0) + (diarize && url.scheme == "wss" ? 0.002 : 0)
+    }
+}
+
 struct AIUsageEvent: Equatable, Sendable {
     static let maximumIDBytes = 1024
     static let maximumModelBytes = 2048
@@ -55,14 +82,16 @@ struct AIUsageEvent: Equatable, Sendable {
     var audioSeconds: Double = 0
 
     static func speech(_ context: AIUsageContext, seconds: Double, id: String = UUID().uuidString,
-                       at date: Date = Date()) -> Self {
+                       at date: Date = Date(), deepgram: DeepgramSpeechRate? = nil) -> Self {
         // Public Soniox equivalent hourly rates, verified 2026-11-20 (the same
         // for v5 and v6): https://soniox.com/pricing. These are estimates, not
         // account debits.
         // Do not convert ElevenLabs USD prices to credits: the plan/product
         // conversion is not supplied by the streaming API.
         let rate: Double?
-        if context.account == .soniox, ["stt-rt-v5", "stt-rt-v6"].contains(context.model) {
+        if context.account == .deepgram, context.model == "nova-3", seconds.isFinite, seconds > 0 {
+            rate = deepgram.map { $0.usdPerMinute * 60 }
+        } else if context.account == .soniox, ["stt-rt-v5", "stt-rt-v6"].contains(context.model) {
             rate = 0.12
         } else if context.account == .soniox, ["stt-async-v5", "stt-async-v6"].contains(context.model) {
             rate = 0.10

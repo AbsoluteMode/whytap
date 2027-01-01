@@ -2,8 +2,8 @@ import Foundation
 
 /// The Anthropic API reports tokens, never a charge. Estimate USD from the
 /// response's `usage` with the published per-token prices. An unknown model,
-/// fast mode or missing usage stays unavailable: never a guessed or zero price.
-/// Prices verified 2026-10-27: https://platform.claude.com/docs/en/about-claude/pricing
+/// unsupported tier or missing usage stays unavailable.
+/// Prices verified 2027-01-01: https://platform.claude.com/docs/en/about-claude/pricing
 /// WHY: .project-docs/decisions/2026-10-27-anthropic-token-costs.md
 enum AnthropicUsagePrices {
     /// USD per million tokens.
@@ -18,19 +18,22 @@ enum AnthropicUsagePrices {
     /// Exact model IDs. A dated snapshot (`claude-sonnet-4-5-20250929`) or
     /// `-latest` alias resolves to its family; any other variant is unknown.
     private static let table: [String: Rates] = [
+        "claude-fable-5-2": rates(8, 0.20, 40), "claude-mythos-5-2": rates(8, 0.20, 40),
         "claude-fable-5-1": rates(10, 0.25, 50), "claude-mythos-5-1": rates(10, 0.25, 50),
         "claude-fable-5": rates(10, 1, 50), "claude-mythos-5": rates(10, 1, 50),
+        "claude-opus-5-6": rates(4, 0.20, 20),
         "claude-opus-5-5": rates(4, 0.20, 20), "claude-opus-5": rates(5, 0.50, 25),
         "claude-opus-4-8": rates(5, 0.50, 25), "claude-opus-4-7": rates(5, 0.50, 25),
         "claude-opus-4-6": rates(5, 0.50, 25), "claude-opus-4-5": rates(5, 0.50, 25),
         "claude-opus-4-1": rates(15, 1.50, 75), "claude-opus-4": rates(15, 1.50, 75),
+        "claude-sonnet-5-6": rates(2, 0.10, 10),
         "claude-sonnet-5-5": rates(2, 0.10, 10), "claude-sonnet-5": rates(2, 0.20, 10),
         "claude-sonnet-4-6": rates(3, 0.30, 15), "claude-sonnet-4-5": rates(3, 0.30, 15),
         "claude-sonnet-4": rates(3, 0.30, 15),
         "claude-haiku-5-5": rates(0.10, 0.01, 0.50), "claude-haiku-4-5": rates(1, 0.10, 5),
         "claude-3-5-haiku": rates(0.80, 0.08, 4),
     ]
-    /// USD per web search: $10 per 1,000 searches, verified 2026-11-22 at
+    /// USD per web search: $10 per 1,000 searches, verified 2027-01-01 at
     /// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
     static let webSearchFee = 0.01
     /// Claude Haiku 5.5 prompts over 100,000 tokens (cache reads/writes included).
@@ -53,8 +56,9 @@ enum AnthropicUsagePrices {
         do {
             let input = try tokens(usage["input_tokens"], required: true)
             let output = try tokens(usage["output_tokens"], required: true)
-            // Fast mode has its own model-specific premium; do not guess it.
+            // Only standard synchronous Messages calls use this table.
             if let speed = present(usage["speed"]) { guard speed as? String == "standard" else { return nil } }
+            if let tier = present(usage["service_tier"]) { guard tier as? String == "standard" else { return nil } }
             let read = try tokens(usage["cache_read_input_tokens"])
             let written = try tokens(usage["cache_creation_input_tokens"])
             var write1h = 0
@@ -71,7 +75,7 @@ enum AnthropicUsagePrices {
             // US-only inference costs 1.1x on every token category.
             var geo = 1.0
             if let region = present(usage["inference_geo"]) {
-                guard let region = region as? String else { return nil }
+                guard let region = region as? String, region == "global" || region == "us" else { return nil }
                 if region == "us" { geo = 1.1 }
             }
             // Built-in web search: a flat fee per search on top of tokens

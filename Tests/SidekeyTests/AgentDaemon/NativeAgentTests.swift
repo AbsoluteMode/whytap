@@ -707,7 +707,9 @@ final class NativeAgentTests: XCTestCase {
                     "tool_calls": [["id": "r", "type": "function", "function": [
                         "name": "read_file", "arguments": #"{"path":"sample.txt"}"#]]]], finish: "tool_calls"))
             }
-            return self.serve(self.completion("Answer"))
+            var reply = self.completion("Answer")
+            reply["usage"] = ["cost_usd": "0.004"]
+            return self.serve(reply)
         }
         func ask(_ options: AgentRunOptions, resume: String? = nil) async -> [AgentSSEEvent] {
             var events: [AgentSSEEvent] = []
@@ -725,6 +727,8 @@ final class NativeAgentTests: XCTestCase {
             XCTAssertNil(request.value(forHTTPHeaderField: "X-Title"))
         }
         XCTAssertEqual(usage.map(\.context.account), [.server(server.id), .server(server.id)])
+        XCTAssertEqual(usage.map(\.amount), [nil, 0.004], "A bare server cost has no currency")
+        XCTAssertEqual(usage.map(\.basis), [.unavailable, .reported])
         let request = try body(1)
         XCTAssertEqual(request["model"] as? String, model)
         XCTAssertEqual(request["tool_choice"] as? String, "required")

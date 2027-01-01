@@ -7,13 +7,22 @@ enum LLMServiceTier: String, CaseIterable {
     init?(response: [String: Any]) {
         switch response["service_tier"] as? String {
         case "default", "standard": self = .standard
-        case "priority", "fast": self = .priority
+        case "priority", "fast", "fast-tier": self = .priority
         default: return nil
         }
     }
 
     var title: String { self == .priority ? "Priority" : "Standard" }
     var eventPrefix: String { "llm:\(rawValue):" }
+}
+
+extension AIUsageNumber {
+    /// Compatible servers can charge in arbitrary units. Require explicit USD.
+    static func serverUSD(_ usage: [String: Any]?) -> Double? {
+        if let usd = usage?["cost_usd"] { return decimal(usd) }
+        guard (usage?["currency"] as? String)?.uppercased() == "USD" else { return nil }
+        return decimal(usage?["cost"])
+    }
 }
 
 extension AIUsageEvent {
@@ -27,34 +36,63 @@ extension AIUsageEvent {
 
     static func textCompletion(context: AIUsageContext, endpoint: OpenAICompatibleLLMEndpoint,
                                response: [String: Any]) -> Self {
-        let actual = (response["model"] as? String).flatMap { !$0.isEmpty && $0.count <= 512 ? $0 : nil }
-        let model = actual ?? context.model
+        switch (endpoint.textAPI, endpoint.sendsOpenRouterHeaders, context.account) {
+        case (.openAI, false, .openAI), (.anthropic, false, .anthropic),
+             (.chatCompletions, true, .openRouter), (.chatCompletions, false, .server):
+            return modelResponse(context: context, response: response)
+        default:
+            return Self(context: context, currency: .usd, amount: nil, basis: .unavailable)
+        }
+    }
+
+    // One event per processed response, even when a single Agent turn has
+    // several model calls. Only metadata and the resulting charge survive.
+    // WHY: docs/decisions/2027-01-01-agent-provider-costs.md
+    static func modelResponse(context: AIUsageContext, response: [String: Any]) -> Self {
         let usage = response["usage"] as? [String: Any]
+        var served = context
         let tier: LLMServiceTier?
         let amount: Double?
         let basis: AIUsageBasis
-        if endpoint.sendsOpenRouterHeaders, context.account == .openRouter {
-            tier = LLMServiceTier(response: response)
-            // The reported charge already includes the service tier.
-            amount = AIUsageNumber.nonnegative(usage?["cost"])
-            basis = .reported
-        } else if endpoint.textAPI == .openAI, context.account == .openAI {
-            tier = LLMServiceTier(response: response)
-            amount = OpenAITextPrices.cost(model: model, tier: tier, usage: usage)
-            basis = .estimated
-        } else {
-            tier = nil
-            amount = nil
-            basis = .unavailable
+
+        // Avoid recording file paths that a custom server may use as model IDs.
+        if case .server = context.account {
+            let usd = AIUsageNumber.serverUSD(usage)
+            return Self(context: context, currency: .usd, amount: usd, basis: usd == nil ? .unavailable : .reported)
         }
-        return Self(id: (tier?.eventPrefix ?? "") + UUID().uuidString,
-                    context: context.replacingModel(model),
+        if let raw = response["model"] {
+            if let model = raw as? String, !model.isEmpty, !model.contains("\0"),
+               model.count <= maximumModelCharacters, model.utf8.count <= maximumModelBytes {
+                served = context.replacingModel(model)
+            } else if context.account != .openRouter {
+                // A malformed model prevents a rate lookup, but cannot
+                // invalidate an inclusive charge already reported in USD.
+                return Self(context: context, currency: .usd, amount: nil, basis: .unavailable)
+            }
+        }
+        switch context.account {
+        case .openRouter:
+            tier = LLMServiceTier(response: response)
+            amount = AIUsageNumber.decimal(usage?["cost"])
+            basis = .reported
+        case .openAI:
+            tier = LLMServiceTier(response: response)
+            amount = OpenAITextPrices.cost(model: served.model, tier: tier, usage: usage, outputItems: response["output"])
+            basis = .estimated
+        case .anthropic:
+            tier = nil
+            amount = AnthropicUsagePrices.cost(model: served.model, usage: usage)
+            basis = .estimated
+        default:
+            return Self(context: context, currency: .usd, amount: nil, basis: .unavailable)
+        }
+        return Self(id: (tier?.eventPrefix ?? "") + UUID().uuidString, context: served,
                     currency: .usd, amount: amount, basis: amount == nil ? .unavailable : basis)
     }
 }
 
-/// OpenAI Chat Completions, USD per million text tokens, checked 2026-12-24.
-/// https://developers.openai.com/api/docs/pricing/ (Standard and Fast)
+/// OpenAI Responses and Chat Completions, USD per million text tokens.
+/// https://developers.openai.com/api/docs/pricing/ (Standard and Fast, 2027-01-01)
 enum OpenAITextPrices {
     private struct Rates {
         let input, cached, output: Double
@@ -107,22 +145,60 @@ enum OpenAITextPrices {
 
     static func supportsPriority(_ model: String) -> Bool { prices[baseModel(model)] != nil }
 
-    static func cost(model: String, tier: LLMServiceTier?, usage: [String: Any]?) -> Double? {
-        guard let price = prices[baseModel(model)], let tier, let usage,
-              let input = tokens(usage["prompt_tokens"]), let output = tokens(usage["completion_tokens"]) else { return nil }
-        guard let details = (usage["prompt_tokens_details"] ?? [:]) as? [String: Any],
+    static func cost(model: String, tier: LLMServiceTier?, usage: [String: Any]?, outputItems: Any? = nil) -> Double? {
+        let family = baseModel(model)
+        guard let price = prices[family], let tier, let usage,
+              let searches = searchCount(outputItems) else { return nil }
+        let responses = usage["input_tokens"] != nil
+        let inputKey = responses ? "input_tokens" : "prompt_tokens"
+        guard let input = tokens(usage[inputKey]),
+              let output = tokens(usage[responses ? "output_tokens" : "completion_tokens"]),
+              let details = (usage[inputKey + "_details"] ?? [:]) as? [String: Any],
               let cached = tokens(details["cached_tokens"] ?? 0),
               let written = tokens(details["cache_write_tokens"] ?? 0),
               cached + written <= input, written == 0 || price.cacheWrites else { return nil }
+
+        // https://developers.openai.com/api/docs/guides/prompt-caching/
+        // Whytap requests the default lifetime unless the API breaks it down.
+        var longWrites = 0.0
+        if let breakdown = details["cache_write_tokens_details"], !(breakdown is NSNull) {
+            guard let breakdown = breakdown as? [String: Any],
+                  let short = tokens(breakdown["ttl_30m_tokens"]),
+                  let extended = tokens(breakdown["ttl_12h_tokens"]),
+                  short + extended == written else { return nil }
+            longWrites = extended
+        }
 
         let rates = tier == .priority ? price.priority : price.standard
         let long = price.longContext != .none && input > 272_000
         // No published long-context Fast rate for GPT-5.4 / GPT-5.5.
         guard !(long && tier == .priority && price.longContext == .standardOnly) else { return nil }
-        // Chat Completions uses the default 30-minute cache lifetime. Reads
-        // and writes are part of prompt_tokens, reasoning of completion_tokens.
-        let prompt = (input - cached - written) * rates.input + cached * rates.cached + written * 1.25 * rates.input
-        return (prompt * (long ? 2 : 1) + output * rates.output * (long ? 1.5 : 1)) / 1_000_000
+        // Reads and writes partition input. Output already includes reasoning.
+        let writes = (written - longWrites) * 1.25 + longWrites * 2.5
+        let fixedSearchInput = family == "gpt-4o-mini" || family == "gpt-4.1-mini" ? 8_000 * searches : 0
+        let prompt = (input - cached - written + writes + fixedSearchInput) * rates.input + cached * rates.cached
+        let tokenCost = prompt * (long ? 2 : 1) + output * rates.output * (long ? 1.5 : 1)
+        return tokenCost / 1_000_000 + searches * 0.01
+    }
+
+    // https://developers.openai.com/api/docs/guides/tools-web-search/
+    // A search action is billed once, irrespective of queries or citations.
+    // Only inspect new output, never the input replayed in a continuation.
+    private static func searchCount(_ output: Any?) -> Double? {
+        guard let output else { return 0 }
+        guard let items = output as? [[String: Any]] else { return nil }
+        var count = 0.0
+        for item in items where item["type"] as? String == "web_search_call" {
+            guard let action = item["action"] as? [String: Any] else { return nil }
+            switch action["type"] as? String {
+            case "search":
+                if let status = item["status"], status as? String != "completed" { return nil }
+                count += 1
+            case "open_page", "find_in_page": continue
+            default: return nil
+            }
+        }
+        return count
     }
 
     private static func tokens(_ value: Any?) -> Double? {

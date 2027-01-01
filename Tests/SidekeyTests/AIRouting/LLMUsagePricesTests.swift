@@ -71,6 +71,76 @@ final class LLMUsagePricesTests: XCTestCase {
         XCTAssertEqual(server.basis, .unavailable)
     }
 
+    func testResponsesCacheLifetimesAndSearchActions() throws {
+        let details: [String: Any] = ["cached_tokens": 4_000, "cache_write_tokens": 7_000,
+            "cache_write_tokens_details": ["ttl_30m_tokens": 3_000, "ttl_12h_tokens": 4_000]]
+        let counters: [String: Any] = ["input_tokens": 12_000, "input_tokens_details": details,
+            "output_tokens": 100, "output_tokens_details": ["reasoning_tokens": 80]]
+        let items: [[String: Any]] = [
+            ["type": "web_search_call", "action": ["type": "search", "queries": ["a", "b"]]],
+            ["type": "web_search_call", "action": ["type": "open_page"]],
+            ["type": "web_search_call", "action": ["type": "find_in_page"]],
+            ["type": "function_call", "name": "web_search"],
+            ["type": "web_search_call", "action": ["type": "search"]]
+        ]
+        let context = AIUsageContext(feature: .agent, account: .openAI, model: "requested")
+        let event = AIUsageEvent.modelResponse(context: context, response: [
+            "model": sol, "service_tier": "fast-tier", "usage": counters, "output": items])
+        // Fast applies to tokens only. 1k ordinary, 4k reads, 3k short and 4k extended writes.
+        XCTAssertEqual(try XCTUnwrap(event.amount), 0.0618 + 0.02, accuracy: 1e-12)
+        XCTAssertEqual(event.llmTier, .priority)
+        let mini = OpenAITextPrices.cost(model: "gpt-4o-mini", tier: .standard,
+            usage: ["input_tokens": 100, "output_tokens": 10], outputItems: items)
+        XCTAssertEqual(try XCTUnwrap(mini), 0.022421, accuracy: 1e-12)
+    }
+
+    func testResponsesRejectAmbiguousUsageOrSearchFees() {
+        let context = AIUsageContext(feature: .agent, account: .openAI, model: sol)
+        let valid: [String: Any] = ["input_tokens": 1000, "output_tokens": 100]
+        let cases: [[String: Any]] = [
+            ["model": "unknown"], ["model": String(repeating: "a", count: 513)], ["model": "bad\0name"],
+            ["service_tier": "auto"], ["usage": ["input_tokens": 1, "completion_tokens": 2]],
+            ["usage": ["input_tokens": 1000, "output_tokens": 100, "input_tokens_details": [
+                "cache_write_tokens": 10, "cache_write_tokens_details": ["ttl_30m_tokens": 9, "ttl_12h_tokens": 0]]]],
+            ["output": [["type": "web_search_call", "status": "failed", "action": ["type": "search"]]]],
+            ["output": [["type": "web_search_call"]]]
+        ]
+        for changes in cases {
+            let response: [String: Any] = ["usage": valid, "service_tier": "default"]
+            let event = AIUsageEvent.modelResponse(context: context, response: response.merging(changes) { $1 })
+            XCTAssertNil(event.amount)
+            XCTAssertEqual(event.basis, .unavailable)
+        }
+    }
+
+    func testCustomUSDIsExplicitAndTheProviderIdentityCannotBeSwapped() {
+        let context = AIUsageContext(feature: .translation, account: .server(UUID()), model: "local-model")
+        let server = OpenAICompatibleLLMEndpoint.custom(baseURL: URL(string: "https://fixture.invalid")!, apiKey: nil)
+        let data: [String: Any] = ["usage": ["cost": 0.013, "currency": "USD"], "model": "/private/file"]
+        let priced = AIUsageEvent.textCompletion(context: context, endpoint: server, response: data)
+        XCTAssertEqual(priced.amount, 0.013)
+        XCTAssertEqual(priced.basis, .reported)
+        XCTAssertEqual(priced.context, context)
+        XCTAssertNil(AIUsageEvent.textCompletion(context: context, endpoint: .openRouter(apiKey: nil), response: data).amount)
+        let cases: [[String: Any]] = [["cost": 1, "currency": "EUR"], ["cost_usd": true], ["cost_usd": -1]]
+        for evidence in cases {
+            XCTAssertNil(AIUsageEvent.modelResponse(context: context, response: ["usage": evidence]).amount)
+        }
+    }
+
+    func testAnthropicUsesTheServedModelAndOpenRouterIncludesToolFees() throws {
+        let response: [String: Any] = ["model": "claude-sonnet-5-6", "usage": [
+            "input_tokens": 1000, "output_tokens": 100, "server_tool_use": ["web_search_requests": 1], "cost": "0.021"]]
+        let claude = AIUsageEvent.textCompletion(context: .init(feature: .translation, account: .anthropic, model: "alias"),
+            endpoint: .anthropic(apiKey: nil), response: response)
+        XCTAssertEqual(try XCTUnwrap(claude.amount), 0.013, accuracy: 1e-12)
+        XCTAssertEqual(claude.context.model, "claude-sonnet-5-6")
+        let router = AIUsageEvent.modelResponse(context: .init(feature: .agent, account: .openRouter, model: "routed"),
+                                                response: response)
+        XCTAssertEqual(router.amount, 0.021)
+        XCTAssertEqual(router.basis, .reported)
+    }
+
     func testReasoningRetryChargesOnlyTheProcessedReplyEvenIfContentIsEmpty() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubURLProtocol.self]

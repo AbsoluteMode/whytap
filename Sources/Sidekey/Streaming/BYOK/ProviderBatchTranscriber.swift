@@ -232,7 +232,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             }
             return .speech(context, seconds: AIUsageAudio.wavSeconds(wav) ?? 0, id: id, at: usageStartedAt)
         }
-        do {
+        func request() async throws -> String {
             let result: String
             switch route {
             case .soniox(let apiKey, let model):
@@ -250,8 +250,19 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             case .onDevice:
                 result = try await onDevice.transcribe(audio: audio, language: language)
             }
+            return result
+        }
+        // These providers record 2xx before decoding, while request options
+        // or the reported USD charge are available. Probes have no context.
+        let recordsOnResponse: Bool
+        switch route {
+        case .deepgram, .selfHosted: recordsOnResponse = true
+        default: recordsOnResponse = false
+        }
+        do {
+            let result = try await AIUsageTaskScope.$context.withValue(selection.usage, operation: request)
             let text = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let context = selection.usage {
+            if let context = selection.usage, !recordsOnResponse {
                 usageSink(usageEvent(context, failed: false))
             }
             os_log("batch transcription provider=%{public}@ audio_bytes=%{public}d ms=%{public}d chars=%{public}d",
@@ -259,7 +270,8 @@ struct ProviderBatchTranscriber: BatchTranscribing {
                    route.providerName, wav.count, Self.milliseconds(since: started), text.count)
             return text
         } catch {
-            if let context = selection.usage {
+            let recorded = recordsOnResponse && (error as? ProviderBatchTranscriptionError) == .malformedResponse
+            if let context = selection.usage, !recorded {
                 usageSink(usageEvent(context, failed: true))
             }
             os_log("batch transcription failed provider=%{public}@ ms=%{public}d reason=%{public}@",
@@ -292,7 +304,12 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         request.httpMethod = "POST"
         request.setValue("Token \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("audio/wav", forHTTPHeaderField: "Content-Type")
+        let startedAt = Date()
         let data = try await send(request, body: wav)
+        if let context = AIUsageTaskScope.context, context.account == .deepgram {
+            usageSink(.speech(context, seconds: AIUsageAudio.wavSeconds(wav) ?? 0, at: startedAt,
+                              deepgram: DeepgramSpeechRate(request.url)))
+        }
         struct Response: Decodable {
             struct Results: Decodable { let channels: [Channel] }
             struct Channel: Decodable { let alternatives: [Alternative] }
@@ -343,7 +360,15 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }
         request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
+        let startedAt = Date()
         let data = try await send(request, body: form.finished(), openAI: openAI)
+        if !openAI, let context = AIUsageTaskScope.context, case .server = context.account {
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let amount = AIUsageNumber.serverUSD(object?["usage"] as? [String: Any])
+            usageSink(.init(createdAt: startedAt, context: context, currency: .usd, amount: amount,
+                            basis: amount == nil ? .unavailable : .reported,
+                            audioSeconds: AIUsageAudio.wavSeconds(wav) ?? 0))
+        }
         return try Self.text(in: data)
     }
 

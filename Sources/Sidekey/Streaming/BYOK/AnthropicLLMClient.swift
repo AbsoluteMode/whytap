@@ -63,7 +63,8 @@ extension OpenRouterLLMClient {
         guard let http = response as? HTTPURLResponse else {
             throw OpenRouterLLMError.unexpectedStatus(-1, nil)
         }
-        let usage = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["usage"] as? [String: Any]
+        let object = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        let usage = object["usage"] as? [String: Any]
         if profile != .standard {
             // A verified family name and numbers only; no prompt, reply, key
             // or error body.
@@ -81,10 +82,7 @@ extension OpenRouterLLMClient {
             throw OpenRouterLLMError.unexpectedStatus(http.statusCode, nil)
         }
         if let context = AIUsageTaskScope.context {
-            // The API reports tokens rather than an actual dollar charge: estimate it.
-            let amount = AnthropicUsagePrices.cost(model: model, usage: usage)
-            usageSink(AIUsageEvent(context: context, currency: .usd, amount: amount,
-                                   basis: amount == nil ? .unavailable : .estimated))
+            usageSink(.textCompletion(context: context, endpoint: endpoint, response: object))
         }
         struct Reply: Decodable {
             struct Block: Decodable { let type: String; let text: String? }

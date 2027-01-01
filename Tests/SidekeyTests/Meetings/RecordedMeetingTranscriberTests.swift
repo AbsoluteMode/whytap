@@ -186,6 +186,24 @@ final class RecordedMeetingTranscriberTests: XCTestCase {
         XCTAssertThrowsError(try RecordedMeetingTranscriber.decodeDeepgram(Data("{\"results\":{}}".utf8)))
     }
 
+    func testUnreadableSuccessStillCountsTheUploadedAudioOnce() async throws {
+        let input = try chunk()
+        StubURLProtocol.handler = { _ in (200, ["request-id": "receipt"], Data("{}".utf8)) }
+        var usage: [AIUsageEvent] = []
+        for route: RecordedMeetingRoute in [.elevenLabs(apiKey: "k", model: "scribe_v3"),
+                                             .deepgram(apiKey: "k", model: "nova-3")] {
+            let client = RecordedMeetingTranscriber(route: route, session: session, usageSink: { usage.append($0) })
+            do {
+                _ = try await client.transcribe(chunkURLs: [input], language: "en", terms: [])
+                XCTFail("Expected an unreadable response")
+            } catch MeetingBYOKProcessingError.upstreamError {}
+        }
+        XCTAssertEqual(usage.map(\.context.account), [.elevenLabs, .deepgram])
+        XCTAssertEqual(usage.first?.id, "elevenlabs:receipt")
+        XCTAssertTrue(usage.allSatisfy { $0.audioSeconds > 0 })
+        XCTAssertEqual(usage.last?.basis, .estimated)
+    }
+
     func test_speaker_labels_follow_soniox_numbering() {
         XCTAssertEqual(RecordedMeetingTranscriber.speakerLabel("speaker_0"), "Speaker 1")
         XCTAssertEqual(RecordedMeetingTranscriber.speakerLabel("speaker_11"), "Speaker 12")

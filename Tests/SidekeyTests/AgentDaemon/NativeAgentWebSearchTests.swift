@@ -282,7 +282,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
 
     // MARK: - OpenAI and OpenRouter
 
-    func testOpenAIBuiltInSearchSendsItsToolAndUsesCitationsWhileCostStaysUnknown() async throws {
+    func testOpenAIBuiltInSearchUsesCitationsAndLeavesMissingTierUnpriced() async throws {
         let (directory, keys, http) = try fixture()
         try keys.save("openai-key", account: ProviderAccount.openAIKeychainAccount)
         StubURLProtocol.handler = { _ in
@@ -305,7 +305,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
         XCTAssertEqual(finalText(events), "It is cold.")
         XCTAssertEqual(links(events).map { if case .link(let url, _, _) = $0 { return url.absoluteString }; return "" },
                        ["https://cited.example/b", "https://source.example/a"])
-        XCTAssertNil(usage.first?.amount, "OpenAI reports no charge: never shown as 0")
+        XCTAssertNil(usage.first?.amount, "OpenAI omitted the service tier")
         XCTAssertEqual(usage.first?.basis, .unavailable)
     }
 
@@ -316,17 +316,31 @@ final class NativeAgentWebSearchTests: XCTestCase {
         StubURLProtocol.handler = { _ in
             calls += 1
             if calls == 1 {
-                return self.serve(["status": "completed", "output": [
+                return self.serve(["status": "completed", "model": "gpt-6.2-sol-2026-12-01",
+                    "service_tier": "priority", "usage": ["input_tokens": 1000, "output_tokens": 100,
+                        "input_tokens_details": ["cached_tokens": 400, "cache_write_tokens": 200]], "output": [
                     ["type": "web_search_call", "id": "ws_1", "status": "completed", "action": ["type": "search", "query": "q"]],
                     ["type": "message", "role": "assistant", "content": [["type": "output_text", "text": "Found it."]]]
                 ]])
             }
-            return self.serve(["status": "completed", "output": [
+            return self.serve(["status": "completed", "model": "gpt-6.2-sol",
+                "service_tier": "default", "usage": ["input_tokens": 1000, "output_tokens": 100], "output": [
                 ["type": "function_call", "call_id": "c", "name": "finish_answer", "arguments": self.arguments(self.final("Done."))]]])
         }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        var usage: [AIUsageEvent] = []
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { usage.append($0) })
         let events = await run(provider, "q", .init(model: "gpt-6.2-astra", openCodeProvider: .openAI))
         XCTAssertEqual(calls, 2)
+        XCTAssertEqual(usage.count, 2)
+        XCTAssertEqual(usage.map(\.llmTier), [.priority, .standard])
+        XCTAssertEqual(usage.map(\.context.model), ["gpt-6.2-sol-2026-12-01", "gpt-6.2-sol"])
+        XCTAssertTrue(usage.allSatisfy { $0.context.account == .openAI && $0.context.feature == .agent && $0.basis == .estimated })
+        let row = try XCTUnwrap(AIUsageCostRow.grouped(usage).first)
+        XCTAssertEqual(row.title, "Agent")
+        XCTAssertEqual(row.models.count, 2)
+        let total = AIUsageTotal(events: row.events, currency: .usd)
+        XCTAssertEqual(total.amount, 0.00468 + 0.01 + 0.003, accuracy: 1e-12, "Replaying the search incurs no second fee")
+        XCTAssertEqual(total.unpricedCount, 0)
         XCTAssertEqual(finalText(events), "Done.")
         XCTAssertEqual(try body(0)["max_tool_calls"] as? Int, 2)
         XCTAssertEqual(try body(1)["max_tool_calls"] as? Int, 1, "One search left in the turn")

@@ -41,7 +41,11 @@ extension NativeAgentWebSearchTests {
                       "OpenAI's built-in search ran")
         XCTAssertFalse(finalText(events)?.unicodeScalars.contains { (0xE000...0xF8FF).contains($0.value) } ?? true,
                        "No internal citation marks in the answer")
-        XCTAssertTrue(usage.allSatisfy { $0.amount == nil }, "OpenAI reports no cost; unknown is never 0")
+        XCTAssertFalse(usage.isEmpty)
+        if OpenAITextPrices.supportsPriority(liveModel) {
+            let total = AIUsageTotal(events: usage, currency: .usd)
+            XCTAssertGreaterThanOrEqual(total.amount, 0.01, "The search fee is included in the Agent estimate")
+        }
         print("live answer:", finalText(events) ?? "-", "links:", links(events).count)
     }
 

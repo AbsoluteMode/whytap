@@ -64,7 +64,7 @@ final class AIUsageTests: XCTestCase {
     func test_partial_unknown_cost_and_small_nonzero_cost_are_not_free() {
         let events = [event(0.02), event(nil)]
         XCTAssertEqual(AIUsageTotal(events: events, currency: .usd).text, "$0.02")
-        XCTAssertEqual(AIUsageTotal(events: events, currency: .usd).detail, "1 unpriced call")
+        XCTAssertEqual(AIUsageTotal(events: events, currency: .usd).detail, "Subtotal · 1 unpriced call")
         XCTAssertEqual(AIUsageTotal(events: [event(0.000001)], currency: .usd).text, "< $0.0001")
         XCTAssertEqual(AIUsageTotal(events: [event(0)], currency: .usd).text, "$0.00")
         XCTAssertEqual(AIUsageTotal(events: [event(0.01, account: .elevenLabs)], currency: .elevenLabsCredits).text, "< 0.1")
@@ -74,7 +74,7 @@ final class AIUsageTests: XCTestCase {
         let events = [event(0.02), event(1234, account: .elevenLabs)]
         XCTAssertEqual(AIUsagePrice(events: events).text, "$0.02\n\(1234.formatted()) credits")
         XCTAssertEqual(AIUsagePrice(events: [event(nil, account: .elevenLabs)]).text, "Credits unavailable. 1 unpriced call")
-        XCTAssertEqual(AIUsagePrice(events: [event(0.02), event(nil)]).text, "$0.02. 1 unpriced call")
+        XCTAssertEqual(AIUsagePrice(events: [event(0.02), event(nil)]).text, "$0.02. Subtotal · 1 unpriced call")
     }
 
     func test_each_currency_explains_its_own_estimates_and_excluded_calls() {
@@ -84,7 +84,7 @@ final class AIUsageTests: XCTestCase {
                                         estimatedCredits, event(nil, account: .elevenLabs)])
         XCTAssertEqual(price.lines.map(\.currency), [.usd, .elevenLabsCredits])
         XCTAssertEqual(price.lines.map(\.value), ["$6.22", 1776.5.formatted(.number.precision(.fractionLength(0...1))) + " credits"])
-        XCTAssertEqual(price.lines.map(\.detail), ["2 unpriced calls", "Estimated · 1 unpriced call"])
+        XCTAssertEqual(price.lines.map(\.detail), ["Subtotal · 2 unpriced calls", "Estimated subtotal · 1 unpriced call"])
         XCTAssertTrue(AIUsagePrice(events: []).lines.isEmpty)
         XCTAssertNil(AIUsagePrice(events: [event(0)]).lines.first?.detail)
     }
@@ -104,7 +104,7 @@ final class AIUsageTests: XCTestCase {
         let complete = AIUsageModelRow(id: "fixture", events: [known])
         XCTAssertNil(complete.pricingExplanation)
         let partial = AIUsageModelRow(id: "fixture", events: [missingDuration, known])
-        XCTAssertEqual(partial.total, "18 credits. Estimated · 1 unpriced call")
+        XCTAssertEqual(partial.total, "18 credits. Estimated subtotal · 1 unpriced call")
         XCTAssertEqual(partial.recordedMinutes, 1)
         XCTAssertEqual(partial.pricingExplanation, unknown.pricingExplanation)
         XCTAssertNil(AIUsageModelRow(id: "usd", events: [event(nil)]).pricingExplanation)
@@ -188,7 +188,7 @@ final class AIUsageTests: XCTestCase {
             meter.consume(#"{"type":"step_finish","part":{"id":"one","cost":0.02}}"#)
             meter.consume(tail); meter.finish(); meter.finish()
             XCTAssertEqual(events.count, 2)
-            XCTAssertEqual(AIUsagePrice(events: events).text, "$0.02. Estimated · 1 unpriced call")
+            XCTAssertEqual(AIUsagePrice(events: events).text, "$0.02. Estimated subtotal · 1 unpriced call")
         }
     }
 
@@ -198,7 +198,7 @@ final class AIUsageTests: XCTestCase {
         meter.consume(#"{"type":"step_finish","part":{"id":"parent","cost":0.02}}"#)
         meter.finish(interrupted: true); meter.finish(interrupted: true)
         XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(AIUsagePrice(events: events).text, "$0.02. Estimated · 1 unpriced call")
+        XCTAssertEqual(AIUsagePrice(events: events).text, "$0.02. Estimated subtotal · 1 unpriced call")
     }
 
     func test_agent_missing_pricing_and_early_exit_remain_unknown() {

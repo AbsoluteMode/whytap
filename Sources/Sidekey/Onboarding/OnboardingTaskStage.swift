@@ -81,7 +81,7 @@ struct OnboardingTaskRow: View {
         .onHover { hover = $0 }
     }
 
-    private struct OnboardingRowFeedback: ButtonStyle {
+    struct OnboardingRowFeedback: ButtonStyle {
         let hover: Bool
         let focused: Bool
         @Environment(\.isEnabled) private var enabled

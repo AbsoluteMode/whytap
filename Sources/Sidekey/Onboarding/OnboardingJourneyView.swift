@@ -40,12 +40,11 @@ struct OnboardingJourneyView: View {
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
             if !model.step.isTaskStage, ![.microphone, .tryDrop, .thanks].contains(model.step),
-               model.step != .source || model.route == nil,
                model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
         .overlay {
-            if let sceneStep = Self.wireSceneStep(model.step), model.route == nil || model.step != .source {
+            if let sceneStep = Self.wireSceneStep(model.step) {
                 OnboardingWireSceneLayer(scene: wireScene, step: sceneStep, compactKey: model.route != nil)
                     .transition(.opacity)
             }
@@ -75,7 +74,7 @@ struct OnboardingJourneyView: View {
     /// to its lock, and the lock closes again for the language model key); the
     /// rest of the page flows under it as one slow dissolve, not a slide.
     private var flowsWithTheKey: Bool {
-        guard model.route == nil, Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
+        guard Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
         let from = model.direction == .forward
             ? OnboardingJourney.previous(before: model.step, in: model.steps)
             : OnboardingJourney.next(after: model.step, in: model.steps)
@@ -242,11 +241,7 @@ struct OnboardingJourneyView: View {
         case .meetingModels, .agentSetup, .callSubtitles:
             OnboardingTaskSetup(model: model, models: model.models, agent: model.models.agentModel, step: step)
         case .source:
-            if model.route != nil {
-                OnboardingSpeechChoice(model: model, onDevice: onDevice)
-            } else {
-                OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
-            }
+            OnboardingSourceStage(model: model, onDevice: onDevice, scene: wireScene)
         case .speechKey:
             OnboardingKeyStage(kind: .speech, model: model, scene: wireScene)
         case .llmKey:

@@ -2344,9 +2344,12 @@ rose accents and keyboard-accessible progress header.
 
 - Choose the language before local speech setup. Show microphone and
   keyboard status together so switching to System Settings keeps the
-  next action in view. Each row changes in place as permissions change.
-- Use matching rows for speech and feature choices. A single progress bar
-  keeps key entry together with the corresponding choice. Fast Drop goes straight to practice and Edge.
+  next action in view. Keep the animated microphone, keycap, speaker and
+  display beside their controls. Mark system audio and screen recording
+  as optional. Each row changes in place as permissions change.
+- Keep the animated key and laptop for speech, then offer two illustrated
+  paths. A single progress bar keeps key entry together with its choice.
+  Fast Drop goes straight to practice and Edge.
   The full path offers LLM setup once to explain what a model adds before
   asking for a provider. A deferral carries through the rest of the tour.
 - Use the same centered rose control for primary navigation, with a 46 pt

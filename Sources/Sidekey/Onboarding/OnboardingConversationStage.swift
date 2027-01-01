@@ -77,7 +77,7 @@ struct OnboardingConversationStage: View {
 }
 
 /// A small line illustration, with no live microphone or connector data.
-private struct OnboardingConversationArt: View {
+struct OnboardingConversationArt: View {
     let meeting: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()

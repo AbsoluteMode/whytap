@@ -257,7 +257,7 @@ final class OnboardingJourneyModel: ObservableObject {
     private let dropSpeech: OnboardingDropSpeech
     private let openScreenRecordingSettings: () -> Void
     /// The screen request is out and its answer not yet seen.
-    private var screenAsking = false
+    @Published private(set) var screenAsking = false
     /// The pending restart after a 27.3 grant; leaving the step cancels it.
     private var restartTask: Task<Void, Never>?
     /// Steps whose one automatic restart has been tried since their last
@@ -280,6 +280,11 @@ final class OnboardingJourneyModel: ObservableObject {
     /// The step shows the system audio ask (or that it was asked), whatever
     /// the screen's own state: the two are separate consents in macOS.
     var offersSystemAudio: Bool { systemAudioPending || systemAudioAsked }
+
+    /// A prompt alone does not prove access. Only a received audio signal does.
+    var heardSystemAudio: Bool {
+        !isPreview && requests == nil && SystemAudioAccess.heard(defaults: resumeDefaults ?? .standard)
+    }
     /// The pause after a success, which the person can hold (Dwell Latch).
     let dwell: OnboardingDwellController
     /// Step 1's own beat: the chosen figure's click motion plays, then the
@@ -1366,6 +1371,7 @@ final class OnboardingJourneyModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     func askSystemAudio() {
         guard !systemAudioAsked else { return }
+        if step == .permissions { dwell.cancel() }
         systemAudioAsked = true
         resumeDefaults?.set(true, forKey: Self.systemAudioAskedKey)
         let probe = systemAudioProbe
@@ -1403,6 +1409,7 @@ final class OnboardingJourneyModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-22-shot-single-permission-prompt.md
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     func requestScreenRecording() {
+        if step == .permissions { dwell.cancel() }
         asking(.screenRecording)
         // 27.3: the request shows nothing; the pane with + is the way.
         if permissions.settingsOnly { return openScreenRecordingSettings() }

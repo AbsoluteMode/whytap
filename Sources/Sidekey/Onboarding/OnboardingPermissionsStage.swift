@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Keep both grants visible while macOS takes the user to a prompt or a settings pane.
+/// Only microphone and keyboard gate dictation. Keep optional requests
+/// on this page, out of shortcut repair and subsequent Drop setup.
 struct OnboardingPermissionsStage: View {
     @ObservedObject var model: OnboardingJourneyModel
     @ObservedObject private var permissions: PermissionsSettingsViewModel
@@ -25,16 +26,36 @@ struct OnboardingPermissionsStage: View {
                          state: model.accessState(.keyboard), opensSettings: permissions.keyboardOpensSettings)
     }
 
+    private var opening: Bool { model.route?.goal == nil }
+    private var screenReady: Bool { permissions.screenRecordingGranted && !permissions.screenNeedsRestart }
+    private var screenSettings: Bool { permissions.settingsOnly || model.screenRecording.requested }
+
     var body: some View {
-        OnboardingTaskPage(title: "Permissions.",
-                           detail: keyboardOnly ? "Use your shortcut to ask Whytap in any app."
-                                                : "Let Whytap type what you say in any app.") {
+        OnboardingTaskPage(title: "Permissions.") {
             VStack(spacing: 0) {
                 if !keyboardOnly {
-                    row("Microphone", icon: "mic", action: microphone, detail: microphoneDetail)
-                    Divider()
+                    row("Microphone", .microphone, detail: microphoneDetail) {
+                        control(microphone, title: "Microphone")
+                    }
                 }
-                row("Keyboard control", icon: "keyboard", action: keyboard, detail: keyboardDetail)
+                row("Keyboard control", .keyboard, detail: keyboardDetail) {
+                    control(keyboard, title: "Keyboard control")
+                }
+                if opening {
+                    Divider().padding(.vertical, 4)
+                    VStack(spacing: 0) {
+                        if model.offersSystemAudio {
+                            row("System audio", nil, detail: "Meeting Notes and live subtitles.", optional: true) {
+                                systemAudioControl
+                            }
+                        }
+                        row("Screen recording", .screenRecording, detail: screenDetail, optional: true) {
+                            screenControl
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onHover { if $0 { dwell.latch() } }
+                }
             }
         } actions: {
             ZStack {
@@ -51,66 +72,136 @@ struct OnboardingPermissionsStage: View {
         }
     }
 
+    private var screenDetail: String {
+        if permissions.screenNeedsRestart { return model.restartNote ?? "Restart Whytap to use screen access." }
+        if permissions.settingsOnly && !screenReady && model.requested.contains(.screenRecording) {
+            return "Click +, add Whytap, then restart it."
+        }
+        return "Shot and sharing your screen with Agent."
+    }
+
+    @ViewBuilder private var screenControl: some View {
+        if screenReady {
+            allowed
+        } else if permissions.screenNeedsRestart {
+            restart
+        } else if model.screenAsking {
+            Text("Waiting…").foregroundStyle(OnboardingTheme.muted)
+        } else {
+            Button(screenSettings ? "Open Settings" : "Allow") { model.requestScreenRecording() }
+                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
+                .accessibilityLabel(screenSettings ? "Open Screen Recording settings" : "Allow Screen Recording")
+        }
+    }
+
+    @ViewBuilder private var systemAudioControl: some View {
+        if model.heardSystemAudio {
+            allowed
+        } else if model.systemAudioAsked, model.isPreview {
+            Text("Requested").foregroundStyle(OnboardingTheme.muted)
+        } else if model.systemAudioAsked {
+            // The audio-only switch is in the same macOS pane as screen capture.
+            Button("Open Settings") { model.openSystemSettings(for: .screenRecording) }
+                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
+                .accessibilityLabel("Open System Audio Recording settings")
+        } else {
+            Button("Allow") { model.askSystemAudio() }
+                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
+                .accessibilityLabel("Allow System Audio Recording")
+        }
+    }
+
+    private var allowed: some View {
+        Label("Allowed", systemImage: "checkmark").foregroundStyle(OnboardingWireframeInk.greenColor)
+    }
+
+    private var restart: some View {
+        Button(model.restartPending ? "Restarting…" : "Restart") {
+            guard !model.restartPending, !model.isPreview else { return }
+            model.restartWhytap()
+        }
+        .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
+        .disabled(model.restartPending || model.isPreview)
+    }
+
     private var microphoneDetail: String {
         switch microphone {
-        case .microphonePending: return "Choose Allow in the macOS prompt to dictate."
+        case .microphonePending: return "Choose Allow in the macOS prompt."
         case .openMicrophoneSettings: return "Turn on Whytap in Microphone to dictate."
         case .restricted: return "This Mac restricts microphone access."
-        default: return "Captures your voice while you dictate."
+        default: return "Your voice for dictation and calls."
         }
     }
 
     private var keyboardDetail: String {
         switch keyboard {
         case .next: return keyboardOnly ? "Use your shortcut to ask Whytap." : "Recognizes your shortcut and inserts text."
-        case .allowKeyboard: return keyboardOnly ? "Use your shortcut and paste answers." : "Recognize your shortcut and insert text."
+        case .allowKeyboard: return keyboardOnly ? "Use your shortcut and paste answers." : "Use your shortcut and insert text."
         case .restart: return model.restartNote ?? "Restart Whytap to apply keyboard access."
         default: return keyboard.instruction(for: model.route?.goal) ?? ""
         }
     }
 
-    private func row(_ title: String, icon: String, action: OnboardingAccessAction, detail: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(OnboardingWireframeInk.roseColor)
-                .frame(width: 24)
-                .accessibilityHidden(true)
+    private func row<Control: View>(_ title: String, _ kind: OnboardingAccessKind?, detail: String,
+                                    optional: Bool = false, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 10) {
+            if let kind {
+                PermissionFigure(kind: kind, state: model.accessState(kind.step))
+            } else {
+                Speaker(heard: model.heardSystemAudio)
+                    .frame(width: 128, height: 128)
+                    .scaleEffect(0.44)
+                    .frame(width: 48, height: 50)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(OnboardingTheme.sans(15, weight: .semibold))
-                    .foregroundStyle(OnboardingTheme.ink)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(title)
+                        .font(OnboardingTheme.sans(15, weight: .semibold))
+                        .foregroundStyle(OnboardingTheme.ink)
+                    if optional {
+                        Text("Optional").font(OnboardingTheme.sans(12)).foregroundStyle(OnboardingTheme.muted)
+                    }
+                }
                 Text(detail)
                     .font(OnboardingTheme.sans(12.5))
-                    .foregroundStyle(action == .restart && model.restartNote != nil
+                    .foregroundStyle(kind == .keyboard && keyboard == .restart && model.restartNote != nil
                                      ? OnboardingWireframeInk.amberColor : OnboardingTheme.ink2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            control(action, title: title)
+            control()
                 .font(OnboardingTheme.sans(13, weight: .medium))
                 .fixedSize()
         }
-        .frame(height: 90)
+        .frame(minHeight: opening ? 56 : 90)
+    }
+
+    private struct PermissionFigure: View {
+        let kind: OnboardingAccessKind
+        let state: OnboardingAccessState
+        @State private var motion = OnboardingAccessMotion()
+
+        var body: some View {
+            OnboardingAccessFigure(kind: kind, state: state, motion: motion)
+                .frame(width: 128, height: 128)
+                .scaleEffect(0.44)
+                .frame(width: 48, height: 50)
+        }
     }
 
     @ViewBuilder private func control(_ action: OnboardingAccessAction, title: String) -> some View {
         switch action {
         case .next:
-            Label("Allowed", systemImage: "checkmark")
-                .foregroundStyle(OnboardingWireframeInk.greenColor)
+            allowed
         case .microphonePending:
             Text("Waiting…").foregroundStyle(OnboardingTheme.muted)
         case .restricted:
             Text("Restricted").foregroundStyle(OnboardingWireframeInk.amberColor)
         case .restart:
-            Button(model.restartPending ? "Restarting…" : "Restart") {
-                if keyboard == .restart, !model.restartPending, !model.isPreview { model.restartWhytap() }
-            }
-            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
-            .disabled(model.restartPending || model.isPreview)
+            restart
         default:
             Button(action == .allowKeyboard ? "Allow" : "Open Settings") {
                 guard action == microphone || action == keyboard else { return }
@@ -126,6 +217,48 @@ struct OnboardingPermissionsStage: View {
             }
             .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
             .accessibilityLabel(action == .allowKeyboard ? action.title : "Open Settings for \(title)")
+        }
+    }
+}
+
+/// The same wire and light as the microphone. The sound waves are decorative.
+private struct Speaker: View {
+    let heard: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let solid: OnboardingWireSolid = {
+        var mesh = OnboardingAccessFigures.Builder(norm: 1, shift: 0)
+        let outline = [(-0.88, -0.29), (-0.56, -0.29), (-0.04, -0.74),
+                       (-0.04, 0.74), (-0.56, 0.29), (-0.88, 0.29)]
+        for z in [-0.25, 0.25] {
+            let face = outline.map { mesh.point($0.0, $0.1, z, dot: true) }
+            for i in face.indices {
+                mesh.edge(face[i], face[(i + 1) % face.count])
+                if z > 0 { mesh.edge(face[i], i) }
+            }
+            mesh.edge(face[1], face[4])
+        }
+        for radius in [0.32, 0.61, 0.9] {
+            let arc = (-5...5).map { i in
+                let a = Double(i) * 0.15
+                return mesh.point(radius * cos(a), radius * sin(a), 0, dot: abs(i) == 5)
+            }
+            for i in 1..<arc.count { mesh.edge(arc[i - 1], arc[i]) }
+        }
+        return mesh.solid
+    }()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion)) { tick in
+            Canvas { context, size in
+                let tilt = reduceMotion ? 0 : sin(tick.date.timeIntervalSinceReferenceDate * 0.54) * 0.11
+                let tint = heard ? OnboardingWireframeInk.green : OnboardingWireframeInk.rose
+                Self.solid.draw(in: &context, center: CGPoint(x: size.width / 2, y: size.height / 2),
+                                worldZ: 0, radius: OnboardingAccessFigure.radius,
+                                angles: (ax: -0.2, ay: -0.48 + tilt, az: 0.03),
+                                style: .init(specular: .init(rgb: tint, strength: 0.72,
+                                                             light: (0.44, -0.52, 0.72), dots: true), keyStage: true))
+            }
         }
     }
 }

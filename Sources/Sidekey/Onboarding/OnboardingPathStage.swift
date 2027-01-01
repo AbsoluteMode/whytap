@@ -1,35 +1,30 @@
 import SwiftUI
 
-/// The short path needs speech recognition alone. Advanced features keep
-/// their own opt-in even when a shared language model is configured here.
+/// A choice takes effect in one click. Neither path activates the Agent
+/// or starts recording a meeting.
 struct OnboardingPathStage: View {
     @ObservedObject var model: OnboardingJourneyModel
     let step: OnboardingStep
 
     var body: some View {
         if step == .usage {
-            OnboardingTaskPage(title: "How will you use Whytap?",
-                               detail: "You can add more features anytime in Settings.") {
-                VStack(spacing: 4) {
-                    OnboardingTaskRow(icon: "waveform", title: "Fast Drop only",
-                                      detail: "Dictate straight into any text field.", height: 76) {
-                        model.chooseFeatures(fastOnly: true)
-                    }
-                    Divider().padding(.horizontal, 14)
-                    OnboardingTaskRow(icon: "sparkles", title: "Drop, Agent and Meeting Notes",
-                                      detail: "Ask questions, summarize calls and edit text.", height: 76) {
-                        model.chooseFeatures(fastOnly: false)
-                    }
+            OnboardingTaskPage(title: "How will you use Whytap?") {
+                HStack(spacing: 0) {
+                    PathButton(fast: true) { model.chooseFeatures(fastOnly: true) }
+                    PathButton(fast: false) { model.chooseFeatures(fastOnly: false) }
                 }
             } actions: { EmptyView() }
         } else {
-            OnboardingTaskPage(title: "Add a language model?",
-                               detail: "Agent answers and meeting summaries need an LLM.") {
-                VStack(spacing: 4) {
-                    Label("Ask Whytap Agent about a project.", systemImage: "bubble.left.and.text.bubble.right")
-                    Label("Get decisions and tasks from your calls.", systemImage: "doc.text")
+            OnboardingTaskPage(title: "Add a language model?") {
+                VStack(spacing: 18) {
+                    OnboardingConversationArt(meeting: true)
+                    Text("Agent answers and meeting summaries need an LLM.\nYou can still dictate and transcribe calls without one.")
+                        .font(OnboardingTheme.sans(15))
+                        .foregroundStyle(OnboardingTheme.ink2)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(5)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .labelStyle(ModelUseLabel())
             } actions: {
                 OnboardingActions {
                     OnboardingNavigationButton(title: "Connect now") { model.chooseLanguageModel(now: true) }
@@ -40,46 +35,48 @@ struct OnboardingPathStage: View {
         }
     }
 
-    private struct ModelUseLabel: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 16) {
-                configuration.icon.font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(OnboardingWireframeInk.roseColor)
-                    .frame(width: 26)
-                configuration.title.font(OnboardingTheme.sans(15)).foregroundStyle(OnboardingTheme.ink)
-                    .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+    private struct PathButton: View {
+        let fast: Bool
+        let action: () -> Void
+        @State private var motion = OnboardingAccessMotion()
+        @State private var hover = false
+        @FocusState private var focused: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            Button(action: action) {
+                VStack(spacing: 5) {
+                    ZStack {
+                        if fast {
+                            OnboardingAccessFigure(kind: .microphone, state: .rest, motion: motion)
+                        } else {
+                            OnboardingConversationArt(meeting: false)
+                                .scaleEffect(0.76)
+                        }
+                    }
+                    .frame(width: 206, height: 130)
+                    .scaleEffect(enabled && (hover || focused) && !reduceMotion ? 1.09 : 1)
+                    .animation(reduceMotion ? nil : OnboardingMotion.stepGlide, value: hover || focused)
+                    Text(fast ? "Fast Drop only" : "Drop, Agent & Meeting Notes")
+                        .font(OnboardingTheme.sans(14.5, weight: .medium))
+                        .foregroundStyle(OnboardingTheme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.92)
+                    Text(fast ? "Dictate straight into\nany text field." : "Dictate, ask questions\nand summarize calls.")
+                        .font(OnboardingTheme.sans(12.5))
+                        .foregroundStyle(OnboardingTheme.muted)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 230)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18).frame(height: 58)
+            .buttonStyle(OnboardingTaskRow.OnboardingRowFeedback(hover: hover, focused: focused))
+            .focusEffectDisabled()
+            .focused($focused)
+            .onHover { hover = $0 }
         }
-    }
-}
-
-struct OnboardingSpeechChoice: View {
-    @ObservedObject var model: OnboardingJourneyModel
-    @ObservedObject var onDevice: OnDeviceSpeechModelController
-
-    var body: some View {
-        OnboardingTaskPage(title: "Speech recognition.",
-                           detail: "Where should Whytap turn your voice into text?") {
-            VStack(spacing: 4) {
-                OnboardingTaskRow(icon: "key", title: "Use an API key",
-                                  detail: "Connect a provider or your own server.", height: 76,
-                                  action: model.chooseYourKey)
-                Divider().padding(.horizontal, 14)
-                OnboardingTaskRow(icon: "laptopcomputer", title: "On this Mac",
-                                  detail: localDetail, height: 76, action: model.chooseOnThisMac)
-            }
-        } actions: {
-            if case .failed(let reason) = model.outcome(.source) {
-                OnboardingStageStatus(tone: .warning, text: reason)
-            }
-        }
-    }
-
-    private var localDetail: String {
-        if let line = OnboardingModelProgressStrip.line(onDevice.status, timeLeft: onDevice.timeLeft),
-           model.progress.source == .onThisMac { return line }
-        return "Dictate offline with a local speech model."
     }
 }

@@ -227,7 +227,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             supportsOnDevice: supportsOnDevice,
             preferences: PrivacyPreferences(defaults: env.defaults),
             screenRecording: ScreenRecordingAccess(isGranted: {
-                XCTFail("Drop setup does not check screen access")
+                if taskActions == nil { XCTFail("Drop setup does not check screen access") }
                 return false
             }, request: screenRequest),
             openScreenRecordingSettings: openScreenSettings,
@@ -348,6 +348,73 @@ final class OnboardingJourneyModelTests: XCTestCase {
             model.recheckPermissions()
             XCTAssertTrue(model.allSetupPermissionsGranted)
             try await endBeat(env, until: .source, in: model)
+        }
+    }
+
+    func testFastDropNeverRequestsOptionalScreenOrAudioOnEntryOrAfterRequiredGrants() async throws {
+        _ = NSApplication.shared
+        let env = try makeEnv()
+        var microphonePrompts = 0
+        let model = try makeModel(env, hotkey: .ready,
+                                  openScreenSettings: { XCTFail("Unexpected Screen Recording pane") },
+                                  systemAudioProbe: { XCTFail("Unexpected system audio prompt") },
+                                  asksSystemAudio: true,
+                                  screenRequest: { XCTFail("Unexpected screen prompt") },
+                                  taskActions: tourActions,
+                                  requests: .init(keyboard: {}, microphone: { microphonePrompts += 1 }, inputMonitoring: {}),
+                                  skipLanguage: false)
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        defer { controller.close() }
+        controller.observeMicrophoneStep { true }
+        model.next()
+        try await eventually { microphonePrompts == 1 }
+        XCTAssertEqual(model.step, .permissions)
+        XCTAssertTrue(model.systemAudioPending)
+        XCTAssertFalse(model.screenRecording.requested)
+        XCTAssertFalse(model.steps.contains(.screenRecording))
+
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.recheckPermissions()
+        try await endBeat(env, until: .source, in: model)
+        model.chooseYourKey()
+        try await endBeat(env, until: .speechKey, in: model)
+        await model.useSpeechKey("sk-0123456789abcdef", provider: .soniox)
+        try await endBeat(env, until: .usage, in: model)
+        model.chooseFeatures(fastOnly: true)
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertFalse(model.systemAudioAsked)
+        XCTAssertFalse(model.screenRecording.requested)
+    }
+
+    func testOptionalPermissionsAreRequestedSeparatelyAndDoNotBlockSpeechSetup() async throws {
+        for settingsOnly in [false, true] {
+            let env = try makeEnv(accessibility: true)
+            let audio = Box(0), screen = Box(0)
+            var panes = 0
+            let model = try makeModel(env, hotkey: .ready, openScreenSettings: { panes += 1 },
+                                      settingsOnly: settingsOnly,
+                                      launch: .init(snapshot: env.snapshot.value, screenRecording: false),
+                                      systemAudioProbe: { audio.value += 1 }, asksSystemAudio: true,
+                                      screenRequest: { screen.value += 1 }, taskActions: tourActions)
+            XCTAssertEqual(model.step, .permissions)
+            model.askSystemAudio()
+            model.askSystemAudio()
+            try await eventually { audio.value == 1 }
+            XCTAssertTrue(model.systemAudioAsked)
+            XCTAssertFalse(model.screenRecording.requested)
+            XCTAssertEqual(panes, 0)
+            model.requestScreenRecording()
+            if !settingsOnly { try await eventually { screen.value == 1 } }
+            XCTAssertEqual(panes, settingsOnly ? 1 : 0)
+            XCTAssertFalse(model.permissions.screenRecordingGranted)
+            XCTAssertFalse(model.dwell.isCounting)
+
+            env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+            model.recheckPermissions()
+            try await endBeat(env, until: .source, in: model)
+            XCTAssertEqual(audio.value, 1)
+            XCTAssertEqual(screen.value, settingsOnly ? 0 : 1)
         }
     }
 

@@ -2821,14 +2821,16 @@ stays in the field. The tour has no actions that open other app windows.
 
 The first language choice stores the language and its regional variant
 before any local speech setup. Keyboard control, Microphone and any
-necessary Input Monitoring share one page. The key route then needs a
-Speech key. Older builds’ saved smartEdit, toolbox and search steps
-resume at .thanks. Web search, screen recording and system audio stay
-outside the initial setup.
+necessary Input Monitoring share one page. The same page offers optional
+system audio for meetings and live subtitles, and optional screen capture
+for Shot and the Agent. Each requires a separate explicit action. Only a
+received signal confirms audio access. Neither grant gates dictation.
+The key route then needs a Speech key. Older builds’ saved smartEdit,
+toolbox and search steps resume at .thanks. Web search stays outside setup.
 Successful setup actions advance after a short pause (OnboardingDwellController,
 1.15 s for the padlock animation on the key steps). Return advances early.
-Back keeps completed choices. The speech and feature choices share a
-full-width row. The key field uses the padlock animation.
+Back keeps completed choices. The speech and feature choices use paired
+illustrations. The selected key flies from the speech page to the padlock.
 The key field (OnboardingKeyStage) shows every input as dots; a provider is
 named only by its key's own format (prefix or Deepgram's 40 hex characters)
 or a clicked mark. The field reports format, refusal, credit and access

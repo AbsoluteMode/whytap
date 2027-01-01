@@ -486,6 +486,60 @@ extension OnboardingTaskTests {
         XCTAssertFalse(window.isKeyWindow)
     }
 
+    func testNativeOptionalRequestsAndIllustratedChoices() async throws {
+        _ = NSApplication.shared
+        let preview = session()
+        let model = preview.model
+        model.next()
+        XCTAssertEqual(model.step, .permissions)
+        let host = NSHostingView(rootView: OnboardingJourneyView(model: model))
+        let size = OnboardingJourneyView.size
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(450))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                try await Task.sleep(for: .milliseconds(65))
+            }
+        }
+
+        if model.offersSystemAudio {
+            try await click(445, 272)
+            XCTAssertTrue(preview.askedSystemAudio)
+            XCTAssertFalse(model.screenRecording.requested)
+            XCTAssertFalse(model.heardSystemAudio)
+            try await click(445, 327)
+            XCTAssertTrue(model.screenRecording.requested)
+            XCTAssertEqual(model.step, .permissions)
+        }
+        model.skip()
+        XCTAssertEqual(model.step, .source)
+        try await click(152, 214)
+        try await Task.sleep(for: .milliseconds(480))
+        XCTAssertEqual(model.step, .speechKey)
+        model.back()
+        try await click(368, 214)
+        try await Task.sleep(for: .milliseconds(480))
+        XCTAssertEqual(model.step, .usage)
+        try await click(150, 218)
+        XCTAssertEqual(model.step, .tryDrop)
+        model.back()
+        try await click(370, 218)
+        XCTAssertEqual(model.step, .modelOffer)
+        try await click(426, 383)
+        XCTAssertEqual(model.step, .tryDrop)
+    }
+
     func testNativeTaskViews() async throws {
         _ = NSApplication.shared
         registerFonts()

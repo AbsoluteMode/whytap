@@ -5,6 +5,9 @@ the choice can affect the local model. Show one page for permissions,
 then speech recognition. People who want only Fast Drop can now skip the
 meeting and agent pages. Offer a language model once on the longer route.
 Keep the tour usable when someone postpones a key or denies a permission.
+Show both optional grants beside the basic ones so people can prepare for
+a call or screen capture without reopening setup. Ask only when selected.
+Keep the original animated illustrations and simplify navigation.
 
 The two call simulations made people practice controls before learning
 what they would get. Keep a short explanation and an illustration on

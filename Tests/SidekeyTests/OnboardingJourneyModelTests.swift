@@ -190,15 +190,24 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let readiness = OnDeviceSpeechReadiness { present.value }
         let catalogs = ModelCatalogStore(fileURL: catalogURL,
                                          fetcher: realCatalogs ? OnboardingPreviewProviders() as ModelCatalogFetching : offline)
-        let settings = AgentSettingsStore(defaults: env.defaults, routing: env.routing, catalogs: catalogs)
-        let agent = AgentModelSettings(store: AgentProviderStore(defaults: env.defaults), settings: settings,
-                                       keys: env.keys, probe: { .connected(sessionID: nil) })
-        let models = APIAndModelsViewModel(
-            routing: env.routing, keys: env.keys, catalogs: catalogs,
-            checks: ModelCheckStore(defaults: env.defaults), keyStatuses: KeyStatusStore(defaults: env.defaults),
+        let checks = ModelCheckStore(defaults: env.defaults)
+        let statuses = KeyStatusStore(defaults: env.defaults)
+        // Only the feature tour consults Agent connectivity. It must not inherit
+        // a connection from the Mac running the tests and skip the LLM offer.
+        let tourModels = taskActions.map { _ in
+            let settings = AgentSettingsStore(defaults: env.defaults, routing: env.routing, catalogs: catalogs)
+            let agent = AgentModelSettings(store: AgentProviderStore(defaults: env.defaults), settings: settings,
+                                           keys: env.keys, probe: { .connected(sessionID: nil) })
+            return APIAndModelsViewModel(
+                routing: env.routing, keys: env.keys, catalogs: catalogs, checks: checks, keyStatuses: statuses,
+                keyChecker: keyChecker ?? offline, probe: probe ?? offline, serverModelChecker: OnboardingPreviewProviders(),
+                endpoints: offline, inputLanguage: { nil }, onDevice: readiness,
+                agentSettings: settings, agentModel: agent, subtitleEngine: .init(defaults: env.defaults))
+        }
+        let models = tourModels ?? APIAndModelsViewModel(
+            routing: env.routing, keys: env.keys, catalogs: catalogs, checks: checks, keyStatuses: statuses,
             keyChecker: keyChecker ?? offline, probe: probe ?? offline, serverModelChecker: OnboardingPreviewProviders(),
-            endpoints: offline, inputLanguage: { nil }, onDevice: readiness,
-            agentSettings: settings, agentModel: agent, subtitleEngine: .init(defaults: env.defaults))
+            endpoints: offline, inputLanguage: { nil }, onDevice: readiness)
         let snapshot = env.snapshot
         let permissions = PermissionsSettingsViewModel(
             onComplete: {}, autoComplete: false,

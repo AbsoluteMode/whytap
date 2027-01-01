@@ -66,16 +66,19 @@ final class OnboardingPreviewTests: XCTestCase {
                        "routes go to the preview's own suite")
 
         model.next()
-        // Each access step: Allow, back without the switch (Not on yet),
-        // Allow again, allowed (REV 57).
+        // After a microphone denial, only System Settings can grant access.
         for step in [OnboardingStep.keyboard, .microphone] {
             XCTAssertEqual(model.step, step)
             XCTAssertEqual(model.accessState(step), .rest)
             model.requestAccess(step)
             XCTAssertEqual(model.accessState(step), .waiting)
             try await eventually { model.accessState(step) == .notOn }
-            model.requestAccess(step)
-            XCTAssertEqual(model.accessState(step), .waiting, "Allow again waits for System Settings again")
+            if step == .microphone {
+                model.openSystemSettings(for: step)
+            } else {
+                model.requestAccess(step)
+                XCTAssertEqual(model.accessState(step), .waiting, "Allow again waits for System Settings again")
+            }
             try await eventually { model.outcome(step).isDone }
             XCTAssertEqual(model.accessState(step), .granted)
             model.next()
@@ -1065,7 +1068,11 @@ final class OnboardingPreviewTests: XCTestCase {
             XCTAssertEqual(model.step, access)
             model.requestAccess(access)
             try await eventually { model.accessState(access) == .notOn }
-            model.requestAccess(access)
+            if access == .microphone {
+                model.openSystemSettings(for: access)
+            } else {
+                model.requestAccess(access)
+            }
             try await eventually { model.outcome(access).isDone }
             if model.step == access { model.next() }
         }

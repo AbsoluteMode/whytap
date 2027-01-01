@@ -600,9 +600,8 @@ final class OnboardingJourneyModel: ObservableObject {
         offerSavedKey(on: step)
         switch step {
         case .keyboard, .microphone, .inputMonitoring, .screenRecording:
-            // Back on an access step that is still off: Allow again, not a
-            // wait left over from before.
-            if !latest(step).isDone { requested.remove(step) }
+            // The system microphone prompt can outlive a visit to this step.
+            if step != .microphone, !latest(step).isDone { requested.remove(step) }
             permissions.refresh(restartRecoveryPolling: false)
             startPolling()
             if direction == .forward, case .done(let text) = latest(step) {
@@ -1223,8 +1222,12 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     func requestMicrophone() {
+        guard step == .microphone, !requested.contains(.microphone),
+              !isPreview || requests != nil else { return }
+        permissions.refresh(restartRecoveryPolling: false)
+        guard permissions.snapshot.microphoneStatus == .notDetermined else { return }
         asking(.microphone)
-        if let requests { requests.microphone() } else { permissions.requestMicrophone() }
+        if let requests { requests.microphone() } else { permissions.promptForMicrophone() }
     }
 
     func requestInputMonitoring() {

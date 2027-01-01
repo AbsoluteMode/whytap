@@ -9,9 +9,9 @@ final class OnboardingAccessActionTests: XCTestCase {
     func testMicrophoneOffersOneActionFromLiveAuthorization() {
         let initial = Action.microphone(.notDetermined, state: .rest)
         let pending = Action.microphone(.notDetermined, state: .waiting)
-        XCTAssertEqual(initial, .allowMicrophone)
+        XCTAssertEqual(initial, .microphonePending)
         XCTAssertEqual(pending, .microphonePending)
-        XCTAssertEqual(initial.title, "Allow Microphone")
+        XCTAssertTrue(initial.title.contains("macOS"))
         XCTAssertEqual(pending.title, initial.title)
         // A refusal can reach the snapshot before the app becomes active again.
         for state in [OnboardingAccessState.rest, .waiting, .notOn] {

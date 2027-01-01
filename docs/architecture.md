@@ -2868,11 +2868,12 @@ change only after a new check passes. "Choose model" picks only on the
 accepted provider. Above ten models the list opens with a search over the
 provider's whole catalog (OnboardingModelSearch, modelCatalog).
 
-OnboardingAccessStage uses OnboardingAccessAction to select one primary
-action from the current permission state. Microphone has no footer. Allow
-Microphone stays disabled during the system prompt. Denial shows Open
-System Settings, a restriction shows Continue without microphone and a
-grant shows Next.
+OnboardingAccessStage follows the current permission state. When the
+Drop microphone step is visible in the active key window, the controller
+requests undecided microphone access once, including after a relaunch.
+The user confirms directly in the macOS prompt. A grant advances the
+step automatically. Denial shows Open System Settings and a restriction
+shows Continue without microphone. The basic tour never requests access.
 
 On macOS 27.3 and later, Keyboard control shows only the current instruction.
 Open System Settings guides the user to add Whytap or select Override System

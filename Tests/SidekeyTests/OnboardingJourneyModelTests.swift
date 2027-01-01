@@ -173,6 +173,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                            screenRequest: @escaping () async -> Void = {},
                            resumeDefaults: UserDefaults? = nil,
                            taskActions: OnboardingTaskActions? = nil,
+                           requests: OnboardingPermissionRequests? = nil,
                            skipLanguage: Bool = true) throws -> OnboardingJourneyModel {
         AppState.shared.dropHotkeyStatus = hotkey
         let catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent("journey-\(UUID().uuidString).json")
@@ -221,6 +222,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             dwellWait: { _ in await beat.wait() },
             hotkeys: HotkeyPreferences(defaults: env.defaults),
             edgePlacement: EdgeFanPreferences(defaults: env.defaults),
+            requests: requests,
             isPreview: isPreview,
             offersOpenAISpeech: offersOpenAISpeech,
             resumeDefaults: resumeDefaults,
@@ -242,6 +244,81 @@ final class OnboardingJourneyModelTests: XCTestCase {
             meetingsEnabled: { false }, enableMeetings: { XCTFail() },
             agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
             addTask: { _ in XCTFail(); return false })
+    }
+
+    func testMicrophonePromptOnceInDropSetupAndSystemGrantReturnsToPractice() async throws {
+        let env = try makeEnv(accessibility: true)
+        var prompts = 0
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions,
+                                  requests: .init(keyboard: {}, microphone: { prompts += 1 }, inputMonitoring: {}))
+        _ = NSApplication.shared
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        defer { controller.close() }
+        let active = Box(false)
+        controller.observeMicrophoneStep { active.value }
+        model.beginSetup(.dictate)
+        model.next() // Speech source
+        model.next() // Microphone
+        XCTAssertEqual(model.step, .microphone)
+        await Task.yield()
+        XCTAssertEqual(prompts, 0, "Navigation alone must not prompt in the background")
+        active.value = true
+        controller.observeMicrophoneStep { active.value }
+        try await eventually { prompts == 1 }
+        model.recheckPermissions()
+        model.back()
+        model.next()
+        controller.observeMicrophoneStep { active.value }
+        await Task.yield()
+        XCTAssertEqual(model.accessState(.microphone), .waiting)
+        XCTAssertEqual(prompts, 1)
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .tryDrop, in: model)
+        XCTAssertEqual(prompts, 1)
+    }
+
+    func testActiveDropSetupAutomaticallyAsksOnlyAtTheMicrophoneStep() async throws {
+        _ = NSApplication.shared
+        let env = try makeEnv(accessibility: true)
+        var prompts = 0
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions,
+                                  requests: .init(keyboard: {}, microphone: { prompts += 1 }, inputMonitoring: {}))
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        defer { controller.close() }
+        controller.observeMicrophoneStep { true }
+        model.beginSetup(.dictate)
+        model.next()
+        XCTAssertEqual(prompts, 0)
+        model.next()
+        try await eventually { prompts == 1 }
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .denied)
+        model.recheckPermissions()
+        XCTAssertEqual(model.step, .microphone)
+        XCTAssertEqual(model.accessState(.microphone), .notOn)
+        XCTAssertEqual(prompts, 1)
+    }
+
+    func testMicrophoneRechecksStatusOnActivationAndNeverOpensSettingsAutomatically() throws {
+        for status in [AVAuthorizationStatus.authorized, .denied, .restricted] {
+            let env = try makeEnv(accessibility: true)
+            var settings = 0
+            let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, requests: .init(
+                keyboard: {}, microphone: { XCTFail("Already decided") }, inputMonitoring: {},
+                openSettings: { _ in settings += 1 }))
+            model.beginSetup(.dictate)
+            model.next()
+            model.next()
+            XCTAssertEqual(model.step, .microphone)
+            env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: status)
+            model.requestMicrophone()
+            XCTAssertEqual(model.permissions.snapshot.microphoneStatus, status)
+            XCTAssertEqual(settings, 0)
+            if status == .denied {
+                model.openSystemSettings(for: .microphone)
+                XCTAssertEqual(settings, 1)
+            }
+        }
     }
 
     func testTourDropSetupReturnsToTheLiveFieldAndWaitsForContinue() async throws {

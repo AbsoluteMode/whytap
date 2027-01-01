@@ -1120,7 +1120,7 @@ struct OnboardingSourceStage: View {
     }
 
     private var keyDetail: String {
-        "Use a speech provider\nor your own server."
+        "Use a provider or server.\nFree tiers available."
     }
 
     private func choose(_ figure: OnboardingWireScene.Figure) {
@@ -1436,6 +1436,12 @@ struct OnboardingKeyStage: View {
             // server's fields.
             logos
                 .padding(.top, server ? 2 : kind == .search ? 2 : 10)
+            if !server, kind != .search, !checking, !outcome.isDone {
+                Link("View quotas ↗", destination: URL(string: "https://github.com/AbsoluteMode/whytap#free-to-use")!)
+                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
+                    .font(OnboardingTheme.sans(12.5, weight: .medium))
+                    .accessibilityHint("Open provider quotas in the Whytap README on GitHub")
+            }
             if kind == .search {
                 // Search: one quiet line under its one mark.
                 Text("Optional · the Agent searches the web with it")
@@ -1689,18 +1695,13 @@ struct OnboardingKeyStage: View {
         return " · \(model)"
     }
 
-    /// "Need a Soniox key? Get one · $200 credit ↗", with the provider's real
-    /// free offer if any.
+    /// Keep plan details in the README so the key field stays in place.
     private func offerLine(_ provider: OnboardingKeyProvider) -> String {
         if provider.kind == .tavily {
             return "Need a Tavily key? Get one · \(OnboardingKeyOffer.tavilyMonthlyAllowance) free / mo ↗"
         }
         let name = provider.kind.displayName
-        let article = name.first.map { "AEIOU".contains($0) } == true ? "an" : "a"
-        if let hint = APIHintsView.hints.first(where: { $0.provider == name && $0.access == .noCard }) {
-            return "Need \(article) \(name) key? Get one · \(OnboardingJourneyView.shortOffer(hint)) ↗"
-        }
-        return "Need \(article) \(name) key? Get one on \(name) ↗"
+        return "Get an API key from \(name) ↗"
     }
 
     /// Monochrome marks of one optical height; the name opens on hover, when

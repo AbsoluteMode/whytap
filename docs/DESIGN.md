@@ -2354,6 +2354,9 @@ rose accents and keyboard-accessible progress header.
   Fast Drop goes straight to practice and Edge.
   The full path offers LLM setup once to explain what a model adds before
   asking for a provider. A deferral carries through the rest of the tour.
+- View quotas opens [Free to use](https://github.com/AbsoluteMode/whytap#free-to-use)
+  in the README from either API key form. The link is fixed and never includes
+  the key. The form keeps its selected provider and draft.
 - Use the same centered rose control for primary navigation, with a 46 pt
   action area and 32 pt bottom inset. Keep optional setup visually quiet.
   Give the full interactive surface hover, press, focus and disabled states.

@@ -492,7 +492,12 @@ extension OnboardingTaskTests {
         let model = preview.model
         model.next()
         XCTAssertEqual(model.step, .permissions)
-        let host = NSHostingView(rootView: OnboardingJourneyView(model: model))
+        var opened: [URL] = []
+        let host = NSHostingView(rootView: OnboardingJourneyView(model: model)
+            .environment(\.openURL, OpenURLAction { url in
+                opened.append(url)
+                return .handled
+            }))
         let size = OnboardingJourneyView.size
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: .borderless, backing: .buffered, defer: true)
@@ -527,6 +532,14 @@ extension OnboardingTaskTests {
         try await click(152, 214)
         try await Task.sleep(for: .milliseconds(480))
         XCTAssertEqual(model.step, .speechKey)
+        try await click(165, 214)
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("draft", replacementRange: NSRange(location: 0, length: 0))
+        try await click(260, 352)
+        XCTAssertEqual(opened.map(\.absoluteString), ["https://github.com/AbsoluteMode/whytap#free-to-use"])
+        XCTAssertEqual(model.step, .speechKey)
+        try await click(165, 214)
+        XCTAssertEqual((window.firstResponder as? NSTextView)?.string, "draft")
         model.back()
         try await click(368, 214)
         try await Task.sleep(for: .milliseconds(480))

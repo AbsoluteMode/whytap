@@ -254,7 +254,7 @@ struct DropEditRequest {
     // anchor, a response or a parser error in a diagnostic.
     enum Rejection: String, Sendable {
         case input, envelope, policy, patchShape, missingAnchor, ambiguousAnchor, splitCharacter
-        case overlap, invalidOutput, unexpectedAddition, termMismatch, appendSource, replay, rebase
+        case overlap, invalidOutput, unexpectedAddition, termMismatch, appendSource, replay, rebase, expandedPreview
     }
 
     enum Failure: Error { case invalid(Rejection), waiting }
@@ -262,9 +262,10 @@ struct DropEditRequest {
     /// The fixed tuple rejects conflicting or duplicate action fields. In
     /// particular the model cannot replace the old text by choosing append.
     func decode(_ reply: String, fillerTerms: DropWords,
+                onRepair: () -> Void = {},
                 onAction: (Action) -> Void = { _ in }) async throws -> Result {
         guard reply.utf8.count <= 256_000,
-              let tuple = try? JSONSerialization.jsonObject(with: Self.replyData(reply)) as? [Any],
+              let tuple = Self.replyTuple(Self.replyData(reply), onRepair: onRepair),
               tuple.count == 3, let name = tuple[0] as? String,
               let addition = tuple[2] as? String else { throw Failure.invalid(.envelope) }
         if live, name == "wait", let changes = tuple[1] as? [Any], changes.isEmpty, addition.isEmpty {
@@ -318,8 +319,11 @@ struct DropEditRequest {
         guard let source = appendSource, Self.valid(source) else { throw Failure.invalid(.appendSource) }
         let part: String
         if mode == .fast && action == .append {
-            guard addition.isEmpty || addition == source else { throw Failure.invalid(.unexpectedAddition) }
-            part = source
+            if live && !recordingEnded,
+               source.range(of: #"(?i)\Aдобавь(?:[ \t]*,?[ \t]+что)?[\s,.!?…]*\z"#, options: .regularExpression) != nil {
+                throw Failure.waiting
+            }
+            part = try Self.fastAppend(addition, source: source)
         } else if mode == .smart && action == .append && addition == PostProcessor.passMarker {
             guard outputLanguage?.isEmpty != false else { throw Failure.invalid(.unexpectedAddition) }
             part = source
@@ -340,6 +344,13 @@ struct DropEditRequest {
             // generated suffix alone so markup in the old draft stays literal.
             chunk = await SmartRichTextPaste.make(filtered)?.plainText ?? filtered
             profile = .plain
+        }
+        // A very short preview can elicit whole invented sentences.
+        // Compare only the new words. Allow punctuation and short expansions,
+        // translations and the review of the complete spoken instruction.
+        if live && !recordingEnded && mode == .smart && outputLanguage?.isEmpty != false {
+            let spoken = source.count
+            if chunk.count >= max(spoken * 2, spoken + 20) { throw Failure.invalid(.expandedPreview) }
         }
         guard !replaysHandledSpeech(chunk, source: source) else { throw Failure.invalid(.replay) }
         let text = Self.join(revised, chunk)
@@ -372,8 +383,25 @@ struct DropEditRequest {
         return words(precedingCommand).contains(overlap)
     }
 
-    /// Accept only a whole reply. Never search surrounding prose for a
-    /// command or guess missing delimiters, patch targets or actions.
+    /// A complete pair followed by the empty third field and the closing
+    /// tuple can lack the closing bracket of the patch list. Preserve every
+    /// string and validate this one shape through the same patch checks.
+    /// Never close a truncated reply or extract a decision from prose.
+    private static func replyTuple(_ data: Data, onRepair: () -> Void) -> [Any]? {
+        if let tuple = try? JSONSerialization.jsonObject(with: data) as? [Any] { return tuple }
+        var body = String(decoding: data, as: UTF8.self)
+        guard let tail = body.range(of: #"(?<=")\s*\]\s*,\s*""\s*\]\s*\z"#, options: .regularExpression) else {
+            return nil
+        }
+        body.insert("]", at: tail.lowerBound)
+        guard let tuple = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [Any],
+              tuple.count == 3, tuple[0] as? String == "edit", tuple[2] as? String == "",
+              let pairs = tuple[1] as? [[String]], pairs.count == 1, pairs[0].count == 2 else { return nil }
+        onRepair()
+        return tuple
+    }
+
+    /// Accept only a whole reply.
     /// WHY: docs/decisions/2026-12-24-drop-edit-reply.md
     private static func replyData(_ reply: String) -> Data {
         let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -412,6 +440,53 @@ struct DropEditRequest {
             data.append(byte)
         }
         return data
+    }
+
+    /// Fast can receive a punctuated echo despite asking for an empty field.
+    /// Compare the entire eligible span. Never paste the echo, search for a
+    /// matching substring or use the already consumed part of a command.
+    private static func fastAppend(_ addition: String, source: String) throws -> String {
+        var chunk = source
+        if !source.localizedCaseInsensitiveContains("дословно"),
+           let cue = source.range(of: #"(?i)\bдобавь(?:[ \t]*,)?[ \t]+что(?=[ \t.!?…]|\z)"#,
+                                  options: .regularExpression) {
+            let before = source[..<cue.lowerBound]
+            let after = source[cue.upperBound...].drop(while: \.isWhitespace)
+            // A mixed request needs its own patch. An addressee or opening
+            // quote before the cue leaves the whole utterance literal.
+            let other = #"(?i)\b(?:замени|поменяй|удали|убери|исправь|перепиши|допиши|отмени|добавь)\b"#
+            if !before.contains(where: { "«„“\"".contains($0) }),
+               before.range(of: other, options: .regularExpression) != nil {
+                throw Failure.invalid(.unexpectedAddition)
+            }
+            // "Add whatever you want" is a request to the recipient.
+            let recipient = #"(?i)\A(?:(?:хочешь|хотите|можешь|можете|считаешь|считаете|угодно)\b|(?:надо|нужно)[\s,.!?…]*\z)"#
+            if before.isEmpty, after.range(of: recipient, options: .regularExpression) == nil {
+                guard let first = after.first, first.isLetter || first.isNumber,
+                      after.range(of: other, options: .regularExpression) == nil else {
+                    throw Failure.invalid(.unexpectedAddition)
+                }
+                // Preserve the spelling of Latin terms such as iPhone.
+                let uppercase = (first >= "а" && first <= "я") || first == "ё"
+                chunk = uppercase ? first.uppercased() + after.dropFirst() : String(after)
+            }
+        }
+        guard addition.isEmpty || addition == source || addition == chunk ||
+              (valid(addition) && !containsMarker(addition, original: source) &&
+               fastWords(addition) == fastWords(chunk)) else { throw Failure.invalid(.unexpectedAddition) }
+        return chunk
+    }
+
+    /// A single mark after a word can vary. Keep identifiers, signs,
+    /// numbers and punctuation inside a token exact.
+    private static func fastWords(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).map { token in
+            var word = token
+            if let mark = word.last, ",.?!…。！？".contains(mark), word.dropLast().last?.isLetter == true {
+                word.removeLast()
+            }
+            return word.allSatisfy(\.isLetter) ? word.lowercased() : String(word)
+        }
     }
 
     /// Fast keeps the speaker's words. A model may capitalize the first

@@ -362,3 +362,91 @@ final class OpenRouterLLMClientTests: XCTestCase {
         XCTAssertEqual(OpenRouterLLMError.notConfigured.description, "No LLM is chosen in Settings > Keys & models.")
     }
 }
+
+extension OpenRouterLLMClientTests {
+    func testStrictReplyIsLimitedToTheCustomEditRepairAndStillValidatesQuotes() async throws {
+        let server = ProviderAccount.server(UUID())
+        let custom = OpenAICompatibleLLMEndpoint.custom(baseURL: URL(string: "https://fixture.invalid/v1")!, apiKey: nil)
+        let object = #"{"addition":"","edits":[["15:00","18:00"]],"action":"edit"}"#
+        let response = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": object]]]])
+        StubURLProtocol.handler = { _ in (200, [:], response) }
+        let client = OpenRouterLLMClient(session: session, usageSink: { _ in })
+        func send(_ endpoint: OpenAICompatibleLLMEndpoint, _ feature: AIFeature,
+                  _ account: ProviderAccount, repair: Bool) async throws -> String {
+            let route = DirectLLMRoute(endpoint: endpoint, model: "test",
+                                       usageContext: .init(feature: feature, account: account, model: "test"))
+            return try await DropEditRepair.$active.withValue(repair) {
+                try await client.complete(route: route, messages: [])
+            }
+        }
+        let normal = try await send(custom, .dropEdit, server, repair: false)
+        let smart = try await send(custom, .dropSmartCleanup, server, repair: true)
+        let router = try await send(.openRouter(apiKey: "test"), .dropEdit, .openRouter, repair: true)
+        let direct = try await send(.openAI(apiKey: "test"), .dropEdit, .openAI, repair: true)
+        XCTAssertEqual([normal, smart, router, direct], Array(repeating: object, count: 4))
+        for body in StubURLProtocol.capturedBodies {
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertNil(json["response_format"])
+        }
+
+        let reply = try await send(custom, .dropEdit, server, repair: true)
+        let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let format = try XCTUnwrap(json["response_format"] as? [String: Any])
+        XCTAssertEqual(format["type"] as? String, "json_schema")
+        let contract = try XCTUnwrap(format["json_schema"] as? [String: Any])
+        XCTAssertEqual(contract["strict"] as? Bool, true)
+        let schema = try XCTUnwrap(contract["schema"] as? [String: Any])
+        XCTAssertEqual(schema["required"] as? [String], ["action", "edits", "addition"])
+        XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
+        let fields = try XCTUnwrap(schema["properties"] as? [String: [String: Any]])
+        XCTAssertEqual(fields["action"]?["enum"] as? [String], ["edit", "append", "both", "none", "wait"])
+        let pairs = try XCTUnwrap(fields["edits"]?["items"] as? [String: Any])
+        XCTAssertEqual(pairs["minItems"] as? Int, 2)
+        XCTAssertEqual(pairs["maxItems"] as? Int, 2)
+        let request = DropEditRequest(previous: "Meet at 15:00", speech: "At six instead", mode: .fast,
+                                      outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true)
+        let edit = try await request.decode(reply, fillerTerms: [])
+        XCTAssertEqual(edit.text, "Meet at 18:00")
+        do {
+            _ = try await request.decode(reply.replacingOccurrences(of: "15:00", with: "12:00"), fillerTerms: [])
+            XCTFail("The schema must not bypass the exact quote check")
+        } catch DropEditRequest.Failure.invalid(.missingAnchor) {}
+    }
+
+    func testEditRepairOnlyConvertsCompleteObjectsWithUniqueFields() throws {
+        let endpoint = OpenAICompatibleLLMEndpoint.custom(baseURL: URL(string: "https://fixture.invalid/v1")!, apiKey: nil)
+        let context = AIUsageContext(feature: .dropEdit, account: .server(UUID()), model: "test")
+        let format = try XCTUnwrap(DropEditRepair.$active.withValue(true) {
+            AIUsageTaskScope.$context.withValue(context) { DropEditResponseFormat(endpoint: endpoint) }
+        })
+        let quoted = #"{"action":"append","edits":[],"addition":"Say \"action\": yes: \\"}"#
+        let tuple = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(format.tuple(from: quoted).utf8)) as? [Any])
+        XCTAssertEqual(tuple[2] as? String, "Say \"action\": yes: \\")
+        for raw in [
+            #"["append",[],"hi"]"#,
+            #"{"action":"edit","action":"append","edits":[],"addition":"hi"}"#,
+            #"{"action":"edit","edits":[],"ed\u0069ts":[["yes","no"]],"addition":""}"#,
+            #"{"action":"edit","edits":[],"addition":"","other":"extra"}"#,
+            #"{"action":"edit","edits":[["only one"]],"addition":""}"#,
+            #"{"action":"edit","edits":["rewrite","text"],"addition":""}"#,
+            #"{"action":"edit","edits":[],"addition":"" "#,
+        ] {
+            XCTAssertEqual(format.tuple(from: raw), raw)
+        }
+    }
+
+    func testUnsupportedEditSchemaDoesNotTriggerAnotherSend() async throws {
+        let endpoint = OpenAICompatibleLLMEndpoint.custom(baseURL: URL(string: "https://fixture.invalid/v1")!, apiKey: nil)
+        let route = DirectLLMRoute(endpoint: endpoint, model: "test",
+                                   usageContext: .init(feature: .dropEdit, account: .server(UUID()), model: "test"))
+        StubURLProtocol.handler = { _ in (400, [:], Data()) }
+        do {
+            _ = try await DropEditRepair.$active.withValue(true) {
+                try await client.complete(route: route, messages: [])
+            }
+            XCTFail("Expected the server's refusal")
+        } catch OpenRouterLLMError.unexpectedStatus(400, _) {}
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 1)
+    }
+}

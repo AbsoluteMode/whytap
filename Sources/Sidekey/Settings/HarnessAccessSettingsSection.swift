@@ -53,7 +53,8 @@ struct HarnessAccessSettingsSection: View {
     var body: some View {
         let others = Self.otherRows(tools.store?.grants ?? [])
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: Self.title)
+            IntegrationHeading(title: Self.title, subtitle: "Choose which apps can use Whytap.")
+                .padding(.bottom, 12)
             MacCard {
                 // Always shown: one switch connects the tool (its MCP entry
                 // and access); a tool not on this Mac is grey.
@@ -83,10 +84,6 @@ struct HarnessAccessSettingsSection: View {
                     }
                 }
             }
-            Text("To use saved keys, open Case → Connect and choose which projects your agent can access.")
-                .font(.system(size: 11)).foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
             if let store = tools.store,
                let notice = Self.notice(unsaved: store.hasUnsavedAnswers, unverified: store.revocationUnverified) {
                 Text(notice)

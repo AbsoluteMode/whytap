@@ -183,6 +183,15 @@ struct AddSourceSheet: View {
                                    withLabel: { open(.service($0)) }, select: selectService)
             MacCard {
                 link(.custom, title: "Custom MCP server", icon: "server.rack")
+                MacRowSeparator()
+                MacRow(title: "Set up with Claude Code or Codex") {
+                    MacButton(title: copier.copied ? "Copied" : "Copy prompt") {
+                        copier.copy(AgentSourcesSection.setupPrompt)
+                    }
+                    .fixedSize()
+                    .help("Paste into Claude Code or Codex and tell it what to connect.")
+                    .accessibilityLabel(copier.copied ? "Copied" : "Copy connector setup prompt")
+                }
             }
             Text("Read only by default. Your model provider receives results.")
                 .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text2)
@@ -211,6 +220,7 @@ struct AddSourceSheet: View {
 
     private func open(_ destination: ConnectorPage) {
         guard pending == nil else { return }
+        copier.cancel()
         loginProblem = nil
         focusedLink = nil
         input = ServerInput(name: destination == .telegramServer ? "Telegram" : "")

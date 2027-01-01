@@ -15,8 +15,6 @@ struct SettingsOtherView: View {
     private let privacyPreferences: PrivacyPreferences
     /// Applies the toggle to the live island panel (host-wired).
     private let screenshotProtectionChanged: (Bool) -> Void
-    /// Opens a tab that is no longer in the sidebar (More).
-    private let open: (SettingsWindowTab) -> Void
     private let openEdge: () -> Void
     @ObservedObject private var store: HoverLayoutStore
 
@@ -25,10 +23,8 @@ struct SettingsOtherView: View {
         privacyPreferences: PrivacyPreferences? = nil,
         hoverStore: HoverLayoutStore? = nil,
         openEdge: @escaping () -> Void = {},
-        screenshotProtectionChanged: @escaping (Bool) -> Void = { _ in },
-        open: @escaping (SettingsWindowTab) -> Void = { _ in }
+        screenshotProtectionChanged: @escaping (Bool) -> Void = { _ in }
     ) {
-        self.open = open
         self.openEdge = openEdge
         self.store = hoverStore ?? .shared
         self.displayPicker = displayPicker
@@ -36,12 +32,6 @@ struct SettingsOtherView: View {
         self.privacyPreferences = resolvedPrivacy
         self.screenshotProtectionChanged = screenshotProtectionChanged
     }
-
-    /// Related settings, including a shortcut to the shared Integrations page.
-    static let moreRows: [(title: String, subtitle: String, tab: SettingsWindowTab)] = [
-        ("Backup & sync", "Save a backup or move to another Mac.", .backup),
-        (SettingsWindowTab.integrations.title, "Manage connectors, plugins and connected accounts.", .integrations),
-    ]
 
     /// Edit and auto-stop both use the current Drop shortcut.
     static func dropVideoShortcuts(_ configuration: HotkeyConfiguration) -> [FeatureVideoShortcut] {
@@ -69,16 +59,6 @@ struct SettingsOtherView: View {
                         MacRowSeparator()
                         ScreenshotProtectionRow(privacyPreferences: privacyPreferences,
                                                 screenshotProtectionChanged: screenshotProtectionChanged)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    MacGroupTitle(title: "Data & connections")
-                    MacCard {
-                        ForEach(Array(Self.moreRows.enumerated()), id: \.offset) { index, row in
-                            if index > 0 { MacRowSeparator() }
-                            SettingsLink(title: row.title, symbol: row.tab == .backup ? "icloud.and.arrow.up" : "link",
-                                         detail: row.subtitle) { open(row.tab) }
-                        }
                     }
                 }
             }

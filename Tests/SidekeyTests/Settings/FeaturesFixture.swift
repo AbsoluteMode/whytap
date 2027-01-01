@@ -55,6 +55,7 @@ struct FeaturesFixture {
     /// calendar of a fake EventKit, a fresh install none. Nothing reads the
     /// Mac's own calendars or asks macOS.
     let calendars: CalendarConnections
+    let connectorKeys: ProviderKeyStore
     let files: URL
     let clipboard = CopiedText()
     private let suite: String
@@ -159,9 +160,10 @@ struct FeaturesFixture {
         environment.filler = FillerTermsStore(defaults: defaults)
         environment.edgePlacement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         environment.calendarConnections = calendars
+        connectorKeys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
         environment.agentSources = SourcesController(
             enabled: true, directory: files.appendingPathComponent("agent"),
-            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) }),
+            keys: connectorKeys,
             classifier: nil, environment: .init(resolve: { _ in XCTFail("Unexpected connector launch"); return nil },
                                                base: { [:] }))
         environment.agentSettings = AgentSettingsStore(defaults: defaults, routing: routing)
@@ -205,13 +207,15 @@ struct FeaturesFixture {
 
     /// The whole Settings shell on `tab`.
     func shell(selection: SettingsWindowSelection, codingTools: CodingToolsAccess? = nil) -> SettingsWindowView {
-        SettingsWindowView(
+        var view = SettingsWindowView(
             permissionsViewModel: permissions, apiAndModelsViewModel: models,
             selection: selection,
             otherVolumeDuckConfig: VolumeDuckConfig(defaults: defaults),
             privacyPreferences: PrivacyPreferences(defaults: defaults),
             featuresEnvironment: environment,
             codingTools: codingTools ?? .fixed())
+        view.identity = AppBuildIdentity(info: ["CFBundleName": "Whytap", "CFBundleShortVersionString": "Preview"], bundleURL: files)
+        return view
     }
 
     /// Draws `view` in a window that never reaches the screen and returns the

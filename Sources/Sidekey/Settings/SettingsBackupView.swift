@@ -5,17 +5,14 @@ import SwiftUI
 struct SettingsBackupView: View {
     @ObservedObject var model: BackupViewModel
     @ObservedObject var settingsSync: SettingsSyncService
-    var openIntegrations: () -> Void
     @State private var showRestore: Bool
     @State private var restoreCode = ""
     @FocusState private var isRestoreCodeFocused: Bool
     @FocusState private var isGitHubFocused: Bool
 
-    init(model: BackupViewModel = .shared, settingsSync: SettingsSyncService = .shared, showRestore: Bool = false,
-         openIntegrations: @escaping () -> Void = {}) {
+    init(model: BackupViewModel, settingsSync: SettingsSyncService? = nil, showRestore: Bool = false) {
         self.model = model
-        self.settingsSync = settingsSync
-        self.openIntegrations = openIntegrations
+        self.settingsSync = settingsSync ?? .shared
         _showRestore = State(initialValue: showRestore)
     }
 
@@ -23,11 +20,16 @@ struct SettingsBackupView: View {
         model.canUseGitHubBackup && !model.isBusy && !model.needsRestart && !model.hasPendingMaintenance
     }
 
+    private var showsBackupStatus: Bool {
+        model.syncState != .disconnected || model.githubBackupURL != nil
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        ScrollViewReader { scroll in
+            IntegrationPage {
                 HStack {
-                    Text("Backup").font(.system(size: 20, weight: .semibold))
+                    IntegrationHeading(title: SettingsWindowTab.backup.title,
+                                       subtitle: "Backups are encrypted on this Mac and stored in a private GitHub repository. Ask Whytap uses a separate GitHub connector.")
                     Spacer()
                     if model.isBusy {
                         ProgressView().controlSize(.small)
@@ -36,36 +38,35 @@ struct SettingsBackupView: View {
                         }
                     }
                 }
-                Text("Restore your keys, passwords and settings. Backups are encrypted on your Mac and saved in your private GitHub repository, so GitHub cannot read your secrets. Your first backup turns on hourly automatic sync. Keep your recovery code to restore.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
+                GitHubBackupIntegration(model: model)
                 MacCard {
                     VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 8) {
-                            Label(model.syncState.title, systemImage: model.syncState.systemImage)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(model.syncState == .synced ? MacSettingsTheme.green : MacSettingsTheme.text)
-                            Spacer()
-                            if let url = model.githubBackupURL {
-                                Link(destination: url) {
-                                    Text("GitHub ↗").underline()
-                                        .padding(.horizontal, 6).padding(.vertical, 5)
-                                }
+                        if showsBackupStatus {
+                            HStack(spacing: 8) {
+                                Label(model.syncState.title, systemImage: model.syncState.systemImage)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(model.syncState == .synced ? MacSettingsTheme.green : MacSettingsTheme.text)
+                                Spacer()
+                                if let url = model.githubBackupURL {
+                                    Link(destination: url) {
+                                        Text("GitHub ↗").underline()
+                                            .padding(.horizontal, 6).padding(.vertical, 5)
+                                    }
                                     .buttonStyle(MacButtonInteractionStyle(focused: isGitHubFocused))
                                     .focused($isGitHubFocused)
                                     .font(.system(size: 12))
                                     .foregroundStyle(MacSettingsTheme.text)
                                     .help("Open your private backup repository on GitHub")
                                     .accessibilityLabel("Open backup on GitHub")
-                            }
-                            if !model.canUseGitHubBackup {
-                                MacButton(title: "Connect GitHub", style: .tinted, isEnabled: !model.isBusy) {
-                                    openIntegrations()
                                 }
                             }
                         }
                         HStack(spacing: 10) {
+                            if !showsBackupStatus {
+                                Label("Backups", systemImage: model.syncState.systemImage)
+                                    .font(.system(size: 13, weight: .medium))
+                                Spacer()
+                            }
                             MacButton(title: "Back up", style: .primary, isEnabled: actionsEnabled) {
                                 showRestore = false; restoreCode = ""
                                 Task { await model.backupEverything() }
@@ -83,24 +84,6 @@ struct SettingsBackupView: View {
                     }
                     .padding(14)
                 }
-                if model.showsAutomaticBackup {
-                    MacCard {
-                        MacRow(title: "Automatic backup", subtitle: automaticBackupSubtitle) {
-                            MacSwitch(isOn: Binding(get: { model.isEnabled }, set: { model.setAutomaticBackup($0) }),
-                                      isEnabled: model.canChangeAutomaticBackup, label: "Automatic backup")
-                        }
-                    }
-                }
-                // Also on a Mac that only restored, and always while on, so it can be turned off.
-                // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
-                if model.showsSettingsSync || settingsSync.isEnabled {
-                    MacCard {
-                        MacRow(title: "Sync settings between Macs", subtitle: settingsSyncSubtitle) {
-                            MacSwitch(isOn: Binding(get: { settingsSync.isEnabled }, set: { settingsSync.setEnabled($0) }),
-                                      isEnabled: !model.needsRestart, label: "Sync settings between Macs")
-                        }
-                    }
-                }
                 if showRestore && !model.needsRestart {
                     MacCard {
                         VStack(alignment: .leading, spacing: 12) {
@@ -115,6 +98,7 @@ struct SettingsBackupView: View {
                             }
                         }.padding(14)
                     }
+                    .id("restore")
                 }
                 if !model.recoveryCode.isEmpty {
                     MacCard {
@@ -130,15 +114,16 @@ struct SettingsBackupView: View {
                             }
                         }.padding(14)
                     }
+                    .id("recovery")
                 }
                 if model.isBusy {
                     Text(model.statusText).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
                 }
-                if let error = model.errorMessage {
+                if let error = model.errorMessage, error != model.githubConnectionError {
                     MacBanner(tone: .warn, systemImage: "exclamationmark.triangle", title: "Couldn't finish", text: error)
                 }
                 if model.needsRestart {
-                    MacBanner(tone: .info, systemImage: "arrow.clockwise", title: "Restore is ready",
+                    MacBanner(tone: .info, systemImage: "arrow.clockwise", title: "Restart required",
                               text: "Quit Whytap and open it again to finish.")
                     ConfirmationActionButton(title: "Cancel restore", isEnabled: !model.isBusy) {
                         model.cancelPlannedRestore()
@@ -151,6 +136,30 @@ struct SettingsBackupView: View {
                         }
                         ConfirmationActionButton(title: "Stop and keep copies", isEnabled: !model.isBusy) {
                             Task { await model.stopBackupManagement() }
+                        }
+                    }
+                }
+                if model.lastBackupAt == nil && !model.needsRestart {
+                    Text("The first backup starts hourly automatic sync. Keep your recovery code to restore keys, passwords and settings on another Mac.")
+                        .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                }
+                if model.showsAutomaticBackup {
+                    MacCard {
+                        MacRow(title: "Automatic backup", subtitle: automaticBackupSubtitle) {
+                            MacSwitch(isOn: Binding(get: { model.isEnabled }, set: { model.setAutomaticBackup($0) }),
+                                      isEnabled: model.canChangeAutomaticBackup, label: "Automatic backup")
+                        }
+                    }
+                }
+                // Also on a Mac that only restored, and always while on, so it can be turned off.
+                // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
+                if model.showsSettingsSync || settingsSync.isEnabled {
+                    MacCard {
+                        MacRow(title: "Sync settings between Macs", subtitle: settingsSyncSubtitle) {
+                            MacSwitch(isOn: Binding(get: { settingsSync.isEnabled }, set: { settingsSync.setEnabled($0) }),
+                                      isEnabled: !model.needsRestart, label: "Sync settings between Macs")
                         }
                     }
                 }
@@ -178,15 +187,21 @@ struct SettingsBackupView: View {
                     }
                 }
             }
-            .foregroundStyle(MacSettingsTheme.text)
-            .padding(.horizontal, SettingsBackButton.leadingInset)
-            .padding(.top, SettingsBackButton.titleSpacing)
-            .padding(.bottom, 22)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .onChange(of: showRestore, initial: true) { _, shown in
+                guard shown else { return }
+                scroll.scrollTo("restore")
+                isRestoreCodeFocused = true
+            }
+            .onChange(of: model.recoveryCode.isEmpty, initial: true) { _, empty in
+                if !empty { scroll.scrollTo("recovery") }
+            }
         }
-        .focusable(false)
+        .foregroundStyle(MacSettingsTheme.text)
         .task { await model.checkGitHubConnection() }
-        .onChange(of: showRestore) { _, shown in isRestoreCodeFocused = shown }
+        .onChange(of: model.githubConnectionState) { _, state in
+            // Disconnect no longer leaves this page. Clear the old account’s codes here too.
+            if state == .disconnected { showRestore = false; clearCode() }
+        }
         .onDisappear { clearCode() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             if let window = notification.object as? NSWindow, window.title.contains("Settings") { clearCode() }

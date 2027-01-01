@@ -7,7 +7,7 @@ enum IntegrationSection: String, CaseIterable {
     case plugins = "Plugins"
     case calendars = "Calendars"
     case todo = "To Do"
-    case backup = "GitHub Backup"
+    case backup = "Backup"
 
     static let available = allCases.filter { $0 != .connectors || AgentSourcesGate.isEnabled }
     static let defaultSection = available.first ?? .plugins
@@ -15,7 +15,8 @@ enum IntegrationSection: String, CaseIterable {
 
     var searchTitle: String {
         switch self {
-        case .connectors, .plugins, .backup: rawValue
+        case .connectors, .plugins: rawValue
+        case .backup: SettingsWindowTab.backup.title
         case .calendars: "Calendars on this Mac"
         case .todo: "To Do services"
         }
@@ -28,7 +29,7 @@ enum IntegrationSection: String, CaseIterable {
         case .plugins: "coding tools plugin claude code codex whycode mcp app access плагины кодекс"
         case .calendars: "apple calendar internet accounts outlook календари учетные записи"
         case .todo: "tasks to-do connectors checks task services задачи сервисы"
-        case .backup: "backup sync github repository token резервная копия"
+        case .backup: "github repository token restore transfer recovery code move to another mac резервная копия восстановление перенос синхронизация"
         }
     }
 
@@ -40,6 +41,38 @@ enum IntegrationSection: String, CaseIterable {
         case .todo: "checklist"
         case .backup: "externaldrive.badge.timemachine"
         }
+    }
+}
+
+struct IntegrationHeading: View {
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct IntegrationPage<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+                .padding(.bottom, 16)
+        }
+        .focusable(false)
     }
 }
 
@@ -57,16 +90,7 @@ struct SettingsIntegrationsView: View {
                 .accessibilityAddTraits(.isHeader)
             MacSegmented(items: IntegrationSection.available.map { .init(value: $0, label: $0.rawValue) },
                          selection: $selection.integrationSection)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    section
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
-                .padding(.bottom, 16)
-            }
-            .focusable(false)
-            .id(selection.integrationSection)
+            section.id(selection.integrationSection)
         }
         .foregroundStyle(MacSettingsTheme.text)
         .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
@@ -80,26 +104,29 @@ struct SettingsIntegrationsView: View {
     @ViewBuilder private var section: some View {
         switch selection.integrationSection {
         case .connectors:
-            AgentIntegrations(settings: environment?.agentSettings ?? .shared, sources: environment?.agentSources)
+            IntegrationPage {
+                AgentIntegrations(settings: environment?.agentSettings ?? .shared, sources: environment?.agentSources)
+            }
         case .plugins:
-            Text("Choose which apps can use Whytap.")
-                .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
-            HarnessAccessSettingsSection(tools: codingTools ?? .shared)
-            MacCard {
-                SettingsLink(title: "Case", symbol: "key", detail: "Manage project access to saved keys.") {
-                    selection.follow(.feature(.caseVault))
+            IntegrationPage {
+                HarnessAccessSettingsSection(tools: codingTools ?? .shared)
+                MacCard {
+                    SettingsLink(title: "Case", symbol: "key", detail: "Open Connect to choose which projects can use saved keys.") {
+                        selection.follow(.feature(.caseVault))
+                    }
                 }
             }
         case .calendars:
-            SettingsCalendarIntegrationsView(connections: environment?.calendarConnections ?? .shared)
+            IntegrationPage {
+                SettingsCalendarIntegrationsView(connections: environment?.calendarConnections ?? .shared)
+            }
         case .todo:
-            TodoConnectorsSection(model: environment?.todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors,
-                                  copyText: environment?.copyText ?? FeaturesEnvironment.copyToClipboard)
+            IntegrationPage {
+                TodoConnectorsSection(model: environment?.todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors,
+                                      copyText: environment?.copyText ?? FeaturesEnvironment.copyToClipboard)
+            }
         case .backup:
-            Text("Connect GitHub for encrypted backups and settings sync. Ask Whytap uses a separate GitHub connector.")
-                .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-            GitHubBackupIntegration(model: backup ?? .shared)
+            SettingsBackupView(model: backup ?? .shared)
         }
     }
 }
@@ -118,7 +145,7 @@ private struct AgentIntegrations: View {
 }
 
 @MainActor
-private struct GitHubBackupIntegration: View {
+struct GitHubBackupIntegration: View {
     @ObservedObject var model: BackupViewModel
     @State private var showToken = false
     @State private var token = ""
@@ -138,7 +165,10 @@ private struct GitHubBackupIntegration: View {
                             model.disconnectGitHub()
                         }
                     } else {
-                        IntegrationAction(title: "Connect GitHub", primary: true, enabled: !model.isBusy) {
+                        if !showToken {
+                            IntegrationAction(title: "Use access token", enabled: !model.isBusy) { showToken = true }
+                        }
+                        IntegrationAction(title: "Connect GitHub", primary: !showToken, enabled: !model.isBusy) {
                             Task {
                                 await model.connectExistingGitHub()
                                 if !model.canUseGitHubBackup { showToken = true }
@@ -163,8 +193,6 @@ private struct GitHubBackupIntegration: View {
                             connectToken()
                         }
                     }
-                } else {
-                    IntegrationAction(title: "Use access token", enabled: !model.isBusy) { showToken = true }
                 }
                 if let error = model.githubConnectionError {
                     Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.orange)
@@ -172,7 +200,9 @@ private struct GitHubBackupIntegration: View {
                 }
             }.padding(14)
         }
-        .task { await model.checkGitHubConnection() }
+        .onChange(of: model.canUseGitHubBackup) { _, connected in
+            if connected { token = ""; showToken = false }
+        }
         .onDisappear { token = "" }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in token = "" }
     }

@@ -26,6 +26,9 @@ final class SettingsOtherViewTests: XCTestCase {
         for title in ["\"Edge tools\"", "\"On this Mac\"", "Dim edge light when idle", "Show Edge on", "Show tools on hover", "Screenshot protection"] {
             XCTAssertTrue(s.contains(title), title)
         }
+        for duplicate in ["Data & connections", "Backup & sync", ".backup", ".integrations"] {
+            XCTAssertFalse(s.contains(duplicate), duplicate)
+        }
         XCTAssertFalse(s.contains("IslandPlacementControl"))
         XCTAssertFalse(s.contains("placement.mode"))
         for moved in ["Lower other audio while speaking", "Stop Drop automatically", "MacSwitch(isOn: meetings",

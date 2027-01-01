@@ -27,9 +27,10 @@ final class SettingsWindowViewTests: XCTestCase {
                 .appendingPathComponent("Sources/Sidekey/Settings/SettingsWindowView.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(source.contains("AppBuildIdentity.current.settingsTitle"))
-        XCTAssertTrue(source.contains("SettingsProjectFooter(identity: .current, updateController: AppState.shared.updateController,"))
-        XCTAssertTrue(source.contains("AppBuildIdentity.current.quitActionTitle"))
+        XCTAssertTrue(source.contains("identity: AppBuildIdentity = .current"))
+        XCTAssertTrue(source.contains("identity.settingsTitle"))
+        XCTAssertTrue(source.contains("SettingsProjectFooter(identity: identity, updateController: AppState.shared.updateController,"))
+        XCTAssertTrue(source.contains("identity.quitActionTitle"))
     }
 
     func test_selection_starting_on_notes_leaves_to_default_tab() {

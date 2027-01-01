@@ -53,7 +53,7 @@ final class SettingsWindowTabTests: XCTestCase {
 
     func test_only_current_tabs_are_selectable() {
         XCTAssertEqual(SettingsWindowTab.availableCases,
-                       SettingsWindowTab.allCases.filter { $0 != .agentMode && $0 != .notifications && $0 != .toolbox })
+                       SettingsWindowTab.allCases.filter { $0 != .agentMode && $0 != .notifications && $0 != .toolbox && $0 != .backup })
         XCTAssertFalse(SettingsWindowTab.agentMode.isAvailable)
         XCTAssertFalse(SettingsWindowTab.notifications.isAvailable)
     }

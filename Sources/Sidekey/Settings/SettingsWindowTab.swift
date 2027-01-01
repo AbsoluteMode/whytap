@@ -19,11 +19,11 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// Former tabs keep their raw ids for saved links. They resolve to the
-    /// corresponding Features screen and never appear as selectable tabs.
+    /// corresponding screen and never appear as selectable tabs.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     // WHY: .project-docs/decisions/2026-11-26-notifications-in-notify.md
     static var availableCases: [SettingsWindowTab] {
-        allCases.filter { $0.featureScreen == nil }
+        allCases.filter { $0.resolved == $0 }
     }
 
     /// The feature screen a former tab now opens.
@@ -39,7 +39,8 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
 
     /// The tab that actually shows this tab's settings.
     var resolved: SettingsWindowTab {
-        featureScreen == nil ? self : .features
+        if self == .backup { return .integrations }
+        return featureScreen == nil ? self : .features
     }
 
     /// The common actions come first. Links keep their existing raw identifiers.
@@ -47,11 +48,11 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
     // WHY: .project-docs/decisions/2026-12-30-settings-integrations.md
     static let sidebarCases: [SettingsWindowTab] = [.features, .hotkeys, .other, .integrations, .apiAndModels, .permissions]
 
-    /// Meetings and former tabs belong to Features. Backup belongs to General.
+    /// Meetings and former tabs belong to Features. Backup belongs to Integrations.
     var sidebarHome: SettingsWindowTab {
         switch self {
         case .notes, .toolbox, .agentMode, .notifications: return .features
-        case .backup: return .other
+        case .backup: return .integrations
         case .features, .apiAndModels, .hotkeys, .permissions, .integrations, .other: return self
         }
     }

@@ -28,10 +28,8 @@ struct SettingsCalendarIntegrationsView: View {
 
     private var openBody: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Calendars").font(.system(size: 15, weight: .semibold))
-            Text("Whytap shows the calendars of this Mac and only reads them. Add Google, Outlook and other accounts in System Settings → Internet Accounts; they appear here.")
-                .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
+            IntegrationHeading(title: "Day view",
+                               subtitle: "Choose which calendars appear in Edge. Ask Whytap uses a separate Google Calendar connector.")
             if let message = connections.connectionBlockReason {
                 warning(message)
             }
@@ -114,7 +112,7 @@ struct SettingsCalendarIntegrationsView: View {
             case .refused:
                 warning((flow.lastProvider == .apple ? flow.error : nil) ?? connections.macAccessOffMessage)
             case .notAsked:
-                Text("iCloud, Google, Outlook and every account in Internet Accounts. macOS asks for full calendar access; Whytap only reads events.")
+                Text("Add iCloud, Google and Outlook in Internet Accounts. macOS asks for full calendar access. Whytap only reads events.")
                     .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2).fixedSize(horizontal: false, vertical: true)
                 if flow.lastProvider == .apple, let message = flow.error { warning(message) }
             case .noCalendars:

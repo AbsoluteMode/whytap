@@ -30,11 +30,31 @@ final class SettingsIntegrationsTests: XCTestCase {
         XCTAssertEqual(SettingsPage.results("connected apps").first, .tab(.integrations))
     }
 
+    func testBackupSearchAndLegacyLinksHaveOneDestinationAndNoLoop() throws {
+        let selection = SettingsWindowSelection(selectedTab: .backup)
+        XCTAssertEqual(selection.page, .integration(.backup))
+        for query in ["Backup", "GitHub backup", "Backup & sync", "restore", "recovery code",
+                      "move to another Mac", "перенос", "восстановление", "резервная копия"] {
+            XCTAssertEqual(SettingsPage.results(query), [.integration(.backup)], query)
+        }
+        selection.follow(.tab(.backup))
+        XCTAssertNil(selection.backLink)
+        selection.visit(.integration(.plugins))
+        selection.follow(.tab(.backup))
+        XCTAssertEqual(selection.backLink?.title, "Plugins")
+        selection.goBack()
+        XCTAssertEqual(selection.page, .integration(.plugins))
+        selection.setHighlight(.tab(.backup))
+        XCTAssertEqual(selection.selectedTab, .integrations)
+        XCTAssertEqual(selection.page, .integration(.backup))
+        XCTAssertNil(selection.backLink)
+    }
+
     func testLinksAndBackKeepTheSourceAndResetOnFreshSidebarEntry() throws {
         XCTAssertEqual(IntegrationSection.available, [.connectors, .plugins, .calendars, .todo, .backup])
         for (source, group) in [(SettingsPage.feature(.agent), IntegrationSection.connectors),
                                 (.feature(.todo), .todo), (.feature(.caseVault), .plugins),
-                                (.feature(.calendar), .calendars), (.tab(.backup), .backup)] {
+                                (.feature(.calendar), .calendars)] {
             let selection = SettingsWindowSelection()
             selection.visit(source)
             selection.follow(.integration(group))
@@ -96,6 +116,53 @@ final class SettingsIntegrationsTests: XCTestCase {
         await slow.value
         XCTAssertEqual(model.integrations.map(\.name), ["latest"])
         XCTAssertFalse(model.loading)
+    }
+
+    func testMixedConnectorAccessAndSavedSignInSurviveRendering() async throws {
+        let fixture = try await FeaturesFixture(.freshInstall)
+        defer { fixture.cleanUp() }
+        let sources = try XCTUnwrap(fixture.environment.agentSources)
+        fixture.environment.agentSettings.allowActions = true
+        fixture.environment.agentSettings.bypassMode = true
+        let read = MCPToolInfo(name: "list_chats", description: "List chats", readOnlyHint: true)
+        let send = MCPToolInfo(name: "send_message", description: "Send a message", inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object(["chat": .object(["type": .string("string")]),
+                                   "text": .object(["type": .string("string")])]),
+            "required": .array([.string("chat"), .string("text")])
+        ]), readOnlyHint: false)
+        var telegram = SourceRecord(id: "telegram", name: "Telegram", kind: .custom,
+                                    transport: .stdio(command: "fixture", arguments: [], directory: nil),
+                                    tools: [read, send],
+                                    decisions: [read.name: .init(toolClass: .read, origin: .serverHint, pinHash: read.pinHash)],
+                                    neverConnected: false)
+        telegram.access = .askBeforeSending
+        let endpoint = try XCTUnwrap(ConnectorService.gmail.endpoint)
+        let gmail = SourceRecord(id: "gmail", name: "Gmail", kind: .custom,
+                                 transport: .http(url: endpoint.absoluteString), service: .gmail)
+        let token = ConnectorOAuthToken(accessToken: "fixture-access", refreshToken: "fixture-refresh",
+                                        expiresAt: nil, clientID: "desktop", clientSecret: "fixture")
+        let credentials = ConnectorCredentials(keys: fixture.connectorKeys)
+        try credentials.save(token, id: gmail.id, service: .gmail)
+        let data = try JSONEncoder().encode([telegram, gmail])
+        try FileManager.default.createDirectory(at: sources.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: sources.fileURL)
+        let selection = SettingsWindowSelection()
+        selection.visit(.integration(.connectors))
+        for dark in [true, false] {
+            for size in [NSSize(width: 1040, height: 660), NSSize(width: 960, height: 560)] {
+                let name = "services-\(dark ? "dark" : "light")-\(Int(size.width)).png"
+                let bitmap = try FeaturesFixture.render(fixture.shell(selection: selection),
+                                                       size: size, dark: dark,
+                                                       to: FeaturesFixture.renderDirectory?.appendingPathComponent(name))
+                XCTAssertEqual(bitmap.size, size)
+            }
+        }
+        XCTAssertEqual(sources.sources.map(\.access), [.askBeforeSending, .readOnly])
+        XCTAssertEqual(sources.statuses[gmail.id], .notChecked)
+        XCTAssertTrue(credentials.contains(gmail.id, .gmail))
+        XCTAssertEqual(try Data(contentsOf: sources.fileURL), data)
+        XCTAssertTrue(fixture.clipboard.texts.isEmpty)
     }
 
     func testOnlyTheRequestedGroupLoadsAndRenderingPreservesAccess() async throws {

@@ -19,7 +19,7 @@
 | [Plugins](customization/app-control.md#meetings-and-access) | Let Claude Code or Codex use Whytap and review access for other apps. |
 | [Calendars](planner.md#unified-calendar) | Choose which calendars from your Mac appear in Edge. |
 | [To Do](planner.md#checking-your-services) | Choose the services to check for new tasks and how often to check. |
-| [GitHub Backup](backup.md) | Connect the GitHub account that stores encrypted backups. |
+| [Backup](backup.md) | Connect GitHub and save or restore encrypted backups. |
 
 To manage access to saved keys, choose **Plugins → Case → Open Case**, then
 [Connect](customization/app-control.md#which-client-can-use-what).

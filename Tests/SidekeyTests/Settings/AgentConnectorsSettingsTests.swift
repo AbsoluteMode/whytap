@@ -41,11 +41,28 @@ final class AgentConnectorsSettingsTests: XCTestCase {
             var record = SourceRecord(id: service.rawValue, name: service.title, kind: .custom,
                                       transport: .http(url: try XCTUnwrap(service.endpoint).absoluteString), service: service)
             let row = SourceRow(controller: controller, record: record, status: .notChecked)
-            XCTAssertTrue(row.statusText.contains("Check again"))
+            XCTAssertEqual(row.statusText, "Setup incomplete")
+            XCTAssertTrue(row.showsCheckAgain)
+            XCTAssertTrue(row.canCheck)
+            XCTAssertFalse(SourceRow(controller: controller, record: record, status: .connecting).canCheck)
+            XCTAssertFalse(SourceRow(controller: controller, record: record, status: .needsValue(["login"])).canCheck)
+            var off = record
+            off.access = .off
+            let disabled = SourceRow(controller: controller, record: off, status: .off)
+            XCTAssertFalse(disabled.showsCheckAgain)
+            XCTAssertFalse(disabled.canCheck)
+            XCTAssertTrue(SourceRow(controller: controller, record: record, status: .failed("Offline")).showsCheckAgain)
+            XCTAssertFalse(SourceRow(controller: controller, record: record, status: .needsValue(["login"])).showsCheckAgain)
             for dark in [false, true] {
                 try render(MacCard { row }, name: "retry-" + service.rawValue, width: 420, dark: dark, minimumHeight: 50)
+                try render(MacCard {
+                    SourceRow(controller: controller, record: record, status: .connecting)
+                    MacRowSeparator()
+                    SourceRow(controller: controller, record: record, status: .failed("The service is unavailable. Try again when it comes back online."))
+                }, name: "retry-states-" + service.rawValue, width: 420, dark: dark)
             }
             record.neverConnected = false
+            XCTAssertFalse(SourceRow(controller: controller, record: record, status: .notChecked).showsCheckAgain)
             XCTAssertEqual(SourceRow(controller: controller, record: record, status: .notChecked).statusText,
                            SourceStatus.notChecked.text)
         }
@@ -126,6 +143,11 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         telegram.neverConnected = false
         telegram.access = .askBeforeSending
         XCTAssertTrue(telegram.supportsSending)
+        XCTAssertEqual(SourceRow(controller: controller, record: telegram, status: .notChecked).symbol, "paperplane")
+        var generic = telegram
+        generic.name = "Telegram"
+        generic.tools = []
+        XCTAssertEqual(SourceRow(controller: controller, record: generic, status: .notChecked).symbol, "server.rack")
         XCTAssertEqual(telegram.access, .askBeforeSending)
         try JSONEncoder().encode([telegram]).write(to: directory.appendingPathComponent("sources.json"))
         let restored = SourcesController(enabled: true, directory: directory, keys: keys, classifier: nil,

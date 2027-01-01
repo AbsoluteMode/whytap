@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="702" viewBox="0 0 360 702"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Drop — Write as you speak.</title>
-<desc>Hold Space in a text field, speak and release. Use Fast for a transcript or Smart to tidy it up. Quick reply. Dictate “Start without me” right in a chat. Self-correction. “Tuesday, sorry, Friday” → “Friday” Hesitations. “Um, we’re ready.” → “We’re ready.” Checklists. Dictate three tasks. Smart makes a list. Product names. Add “Whytap” to your vocabulary. Repeated edits. Fix a name twice. Drop can offer to save it.</desc>
+<desc>Hold Space to dictate. Fast gives you a transcript. Smart can clean it up with a local LLM. Quick reply. Dictate “Start without me” right in a chat. Self-correction. “Tuesday, sorry, Friday” → “Friday” Hesitations. “Um, we’re ready.” → “We’re ready.” Checklists. Dictate three tasks. Smart makes a list. Product names. Add “Whytap” to your vocabulary. Repeated edits. Fix a name twice. Drop can offer to save it.</desc>
 <style>
   :root {
     --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
@@ -81,9 +81,9 @@
 <text class="label" x="50" y="33" font-size="15">Drop</text>
 <text class="title" x="19" y="65" font-size="27">Write as</text>
 <text class="title" x="19" y="98" font-size="27">you speak.</text>
-<text class="intro" x="19" y="128" font-size="15">Hold Space in a text field, speak</text>
-<text class="intro" x="19" y="149" font-size="15">and release. Use Fast for a</text>
-<text class="intro" x="19" y="170" font-size="15">transcript or Smart to tidy it up.</text>
+<text class="intro" x="19" y="128" font-size="15">Hold Space to dictate. Fast gives</text>
+<text class="intro" x="19" y="149" font-size="15">you a transcript. Smart can</text>
+<text class="intro" x="19" y="170" font-size="15">clean it up with a local LLM.</text>
 <path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
 <g class="case">
 <svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><path class="w" d="M20 16H37Q44 16 44 23V31Q44 36 38 37L39 44L29 37H20Q13 37 13 30L13 22Q13 16 20 16Z" />

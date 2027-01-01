@@ -30,3 +30,10 @@ class ReadmeFeaturesTests(unittest.TestCase):
                         self.assertIn(" ".join(example), unescape(alt))
                     link = svg.find('.//{*}text[@class="action"]').text
                     self.assertEqual(f"{svg.find('{*}desc').text} {link}", unescape(alt))
+                    if path.endswith("/example-agent"):
+                        visible = " ".join(node.text for node in svg.findall(".//{*}text"))
+                        for phrase in ("Settings → Overview → Ask Whytap", "Settings → Integrations → Connectors",
+                                       "Turn on Ask Whytap.", "Ask before sending", "Read and send", "Bypass mode", "Read only",
+                                       "Click × to stop the remaining steps."):
+                            self.assertIn(phrase, visible)
+                            self.assertIn(phrase, unescape(alt))

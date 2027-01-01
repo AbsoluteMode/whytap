@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Drop — Write as you speak.</title>
-<desc>Hold Space in a text field, speak and release. Use Fast for a transcript or Smart to tidy it up. Quick reply. Dictate “Start without me” right in a chat. Self-correction. “Tuesday, sorry, Friday” → “Friday” Hesitations. “Um, we’re ready.” → “We’re ready.” Checklists. Dictate three tasks. Smart makes a list. Product names. Add “Whytap” to your vocabulary. Repeated edits. Fix a name twice. Drop can offer to save it.</desc>
+<desc>Hold Space to dictate. Fast gives you a transcript. Smart can clean it up with a local LLM. Quick reply. Dictate “Start without me” right in a chat. Self-correction. “Tuesday, sorry, Friday” → “Friday” Hesitations. “Um, we’re ready.” → “We’re ready.” Checklists. Dictate three tasks. Smart makes a list. Product names. Add “Whytap” to your vocabulary. Repeated edits. Fix a name twice. Drop can offer to save it.</desc>
 <style>
   :root {
     --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
@@ -80,8 +80,8 @@
 <path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
 <text class="label" x="64" y="42" font-size="15">Drop</text>
 <text class="title" x="33" y="91" font-size="38">Write as you speak.</text>
-<text class="intro" x="33" y="127" font-size="16.5">Hold Space in a text field, speak and release.</text>
-<text class="intro" x="33" y="151" font-size="16.5">Use Fast for a transcript or Smart to tidy it up.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Hold Space to dictate. Fast gives you a transcript.</text>
+<text class="intro" x="33" y="151" font-size="16.5">Smart can clean it up with a local LLM.</text>
 <path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
 <g class="case">
 <svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><path class="w" d="M20 16H37Q44 16 44 23V31Q44 36 38 37L39 44L29 37H20Q13 37 13 30L13 22Q13 16 20 16Z" />

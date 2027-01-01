@@ -28,24 +28,39 @@ TOOLS = (
       "or a recap with next steps.")),
     ("agent", "Agent",
      ("Tap *Right Command* to type",
-      "or hold it to speak. Find a file",
-      "on your Mac or ask for help",
-      "answering a question mid-call.")),
+      "or hold it to speak. Ask a",
+      "quick question or give Agent",
+      "a task across several apps.")),
 )
 
 # Match the guide order. Each mode has its own speech and LLM requirements.
 MODELS = (
     ("Drop Fast", True, False),
     ("Drop Smart", True, True),
+    ("Edit", True, True),
     ("Meeting Transcribe", True, False),
     ("Meeting Notes", True, True),
     ("Agent Text", False, True),
     ("Agent Voice", True, True),
 )
+# The version badge identifies the first release with on-device text processing.
+LOCAL_LLM_VERSION = "3.0"
 MODEL_SOURCES = (
-    ("Built-in models", True, False, "Download on Apple Silicon"),
     ("BYOK", True, True, "Your provider’s API key"),
+    ("On this Mac", True, LOCAL_LLM_VERSION, "Speech on Apple Silicon"),
     ("Self-hosted", True, True, "OpenAI-compatible server"),
+)
+
+MODEL_GUIDES = (
+    ("On-device processing", (
+        (f"*Whytap {LOCAL_LLM_VERSION}* supports a local LLM for", "*Drop Smart* and *Edit* on compatible Macs."),
+        ("For offline speech, choose *On this Mac*", "to download Parakeet Ultra."),
+    )),
+    ("Prefer your own server?", (
+        ("Run Ollama or LM Studio.", "Open *Settings → Models & keys*."),
+        ("Add it under *API keys → Custom server*.",),
+        ("In *Models → Advanced*, choose it for", "*Drop Smart → Text* and for *Edit*."),
+    )),
 )
 
 DEFS = """
@@ -131,6 +146,9 @@ def rule(x, y, width):
 
 
 def requirement_mark(x, y, needed):
+    if isinstance(needed, str):
+        return (f'<rect x="{x-21}" y="{y-10}" width="42" height="20" rx="6" class="wash"/>'
+                + line(x, y+4, f"v{needed}", 12.5, "strong", "middle"))
     if not needed:
         return f'<path d="M{x-5} {y}h10" class="ink" opacity=".45"/>'
     return (f'<g transform="translate({x} {y})"><circle r="10" class="wash"/>'
@@ -169,7 +187,16 @@ def requirements(compact):
 
     y = section(0, "What you need", MODELS)
     parts.append(rule(20, y, w-40))
-    height = section(y, "Model sources", MODEL_SOURCES) + 8
+    y = section(y, "Model sources", MODEL_SOURCES)
+    parts.append(rule(20, y, w-40))
+    for title, steps in MODEL_GUIDES:
+        y += 30
+        parts.append(line(20, y, title, 15 if compact else 17, "title"))
+        for step in steps:
+            for phrase in step if compact else [" ".join(step)]:
+                y += 18 if compact else 21
+                parts.append(line(20, y, phrase, 13 if compact else 14, "note"))
+    height = y + 20
     return svg(w, height, "\n".join([frame(w, height), *parts]), header=True)
 
 
@@ -180,9 +207,14 @@ def requirements_alt():
         sentences.append(f"For {feature}, use {' and '.join(models)}.")
     sentences.append("Model sources.")
     for label, speech, llm, detail in MODEL_SOURCES:
-        supported = [name for name, available in (("Speech", speech), ("LLM", llm)) if available]
-        coverage = " and ".join(supported) if len(supported) == 2 else supported[0] + " only"
-        sentences.append(f"{label} — {coverage}. {detail}.")
+        if isinstance(llm, str):
+            sentences.append(f"{label} — {detail}. Local LLM in Whytap {llm}.")
+        else:
+            coverage = [name for name, available in (("Speech", speech), ("LLM", llm)) if available]
+            sentences.append(f"{label} — {' and '.join(coverage)}. {detail}.")
+    for title, steps in MODEL_GUIDES:
+        sentences.append(title if title.endswith("?") else title + ".")
+        sentences.extend(" ".join(step).replace("*", "") for step in steps)
     return " ".join(sentences)
 
 

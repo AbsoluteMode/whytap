@@ -29,28 +29,45 @@ class Story:
     chapter: str
     link: str
     link_width: int  # Caption width in 18px Georgia Italic, shared by both layouts.
+    settings: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def description(self):
-        return " ".join(f"{topic if topic.endswith('?') else topic + '.'} {example}"
-                        for _, topic, example in self.cases).replace('\n', ' ')
+        cases = [f"{topic if topic.endswith('?') else topic + '.'} {example}"
+                 for _, topic, example in self.cases]
+        settings = [f"{title}. {' '.join(lines)}" for title, lines in self.settings]
+        return " ".join(cases + settings).replace('\n', ' ')
 
 
 # One destination per open card. Chapter IDs follow the Edge landing page.
 # The same short lines fit one column on phones and two columns on desktop.
 STORIES = (
     Story(
-        "agent", "Agent", "Quick questions and everyday tasks",
-        "Your AI, one shortcut away.",
-        ("Connect your language model and apps.",
-         "Tap Right Command to type or hold it to speak."),
-        (("question", "Quick questions", "“How do I reopen\na closed tab in Safari?”"),
-         ("code", "Project code", "“Where in the code\ndo we retry payments?”"),
-         ("folder", "Files on your Mac", "“Find the signed contract\nin Downloads.”"),
-         ("pointer", "Computer Use", "“Fill out this form using\nthe email I have open.”"),
-         ("database", "Your database", "“How many people\nsigned up today?”"),
-         ("mail", "Gmail connector", "“Email Sasha that\nI’ll be ten minutes late.”")),
+        "agent", "Agent", "Ask a question or work across apps",
+        "One request, several apps.",
+        ("Ask by voice or text. Whytap Agent can search connected",
+         "apps in parallel, compare results and act with your permission."),
+        (("question", "During a call", "“Did we merge the fix\nfor APP-142?”"),
+         ("code", "Slack + GitHub", "“Which fixes from #release\nare still waiting for review?”"),
+         ("mail", "Meeting Notes + Gmail", "“Email today’s decisions\nto maya@example.com.”"),
+         ("folder", "Files on your Mac", "“Find the signed lease.\nWhen does it expire?”"),
+         ("pointer", "Computer Use", "“Fill in this form from the invoice.\nLeave it open for review.”"),
+         ("list", "Follow the steps in Edge", "Hover over a step or the dots.\nClick × to stop the remaining steps.")),
         "agent/team", "Explore Agent", 115,
+        settings=(
+            ("Settings → Overview → Ask Whytap",
+             ("Choose a model that supports tools.", "Turn on Ask Whytap. For Computer Use,",
+              "pick a model that also supports vision.")),
+            ("Settings → Integrations → Connectors",
+             ("Click Add connector… to link an app.", "New connections start in Read only.",
+              "Choose Off to pause access.")),
+            ("Actions on your Mac",
+             ("Turn off “Allow file edits and commands”", "for read-only access. To let Agent click",
+              "and type, enable it and Computer Use.")),
+            ("Sending through connectors",
+             ("Use Ask before sending to review", "each action. In Bypass mode, this",
+              "becomes Read and send with no review.")),
+        ),
     ),
     Story(
         "meetings", "Meeting Notes", "Get a transcript, decisions and tasks",
@@ -68,8 +85,8 @@ STORIES = (
     Story(
         "drop", "Drop", "Dictate wherever you type",
         "Write as you speak.",
-        ("Hold Space in a text field, speak and release.",
-         "Use Fast for a transcript or Smart to tidy it up."),
+        ("Hold Space to dictate. Fast gives you a transcript.",
+         "Smart can clean it up with a local LLM."),
         (("chat", "Quick reply", "Dictate “Start without me”\nright in a chat."),
          ("edit", "Self-correction", "“Tuesday, sorry, Friday”\n→ “Friday”"),
          ("wave", "Hesitations", "“Um, we’re ready.”\n→ “We’re ready.”"),
@@ -81,7 +98,7 @@ STORIES = (
     Story(
         "edit", "Edit", "Revise your last dictation by voice",
         "Say what to change.",
-        ("Turn on Edit and dictate", "“Let’s meet on Tuesday at three.”",
+        ("Enable “Revise with your voice” and say", "“Let’s meet on Tuesday at three.”",
          "Within ten seconds, hold Space again and say what to change."),
         (("calendar", "Reschedule", "“Move it to Friday\nat the same time.”"),
          ("question", "Ask a question", "“Ask if that works\nfor everyone.”"),
@@ -90,6 +107,10 @@ STORIES = (
          ("trim", "Remove a detail", "“Leave out the time.”"),
          ("globe", "Translate", "“Write the whole message\nin French.”")),
         "edit/date", "See a voice edit", 122,
+        settings=(
+            ("Editing on your Mac",
+             ("You can choose a local LLM for Edit.", "It handles both takes, even in Fast.")),
+        ),
     ),
     Story(
         "translate", "Translate", "Read and reply in another language",
@@ -233,6 +254,10 @@ STORIES = (
          ("check", "To Do", "“Add these launch steps\nto To Do.”"),
          ("code", "Models", "“Which model writes\nmy meeting notes?”")),
         "#plugins", "Connect your agent", 158,
+        settings=(
+            ("Settings → Integrations → Plugins",
+             ("Under Coding tools, manage access", "for Claude Code and Codex.")),
+        ),
     ),
 )
 

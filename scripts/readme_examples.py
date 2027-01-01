@@ -167,6 +167,18 @@ def example_card(story, phone):
         elif i % 2:
             y += 88
 
+    if story.settings:
+        parts.append(f'<path d="M{x} {y}H{w-x}" stroke="var(--pen)" stroke-opacity=".26"/>')
+        y += 26
+        for i in range(0, len(story.settings), cols):
+            row = story.settings[i:i+cols]
+            for col, (title, lines) in enumerate(row):
+                left = x + col*343
+                parts.append(text(left, y, title, 14 if phone else 15, "label"))
+                for j, value in enumerate(lines, 1):
+                    parts.append(text(left, y+j*20, value, 14 if phone else 15, "intro"))
+            y += max(len(lines) for _, lines in row)*20 + 30
+
     baseline = y + (14 if phone else 9)
     h = baseline + (24 if phone else 30)
     parts.append(ink_link(x, baseline, story.link, story.link_width))

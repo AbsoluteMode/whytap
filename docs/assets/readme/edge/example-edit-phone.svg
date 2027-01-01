@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="683" viewBox="0 0 360 683"
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="779" viewBox="0 0 360 779"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Edit — Say what to change.</title>
-<desc>Turn on Edit and dictate “Let’s meet on Tuesday at three.” Within ten seconds, hold Space again and say what to change. Reschedule. “Move it to Friday at the same time.” Ask a question. “Ask if that works for everyone.” Add a location. “Say we’ll meet in the lobby.” Add a greeting. “Say hi to Maya first.” Remove a detail. “Leave out the time.” Translate. “Write the whole message in French.”</desc>
+<desc>Enable “Revise with your voice” and say “Let’s meet on Tuesday at three.” Within ten seconds, hold Space again and say what to change. Reschedule. “Move it to Friday at the same time.” Ask a question. “Ask if that works for everyone.” Add a location. “Say we’ll meet in the lobby.” Add a greeting. “Say hi to Maya first.” Remove a detail. “Leave out the time.” Translate. “Write the whole message in French.” Editing on your Mac. You can choose a local LLM for Edit. It handles both takes, even in Fast.</desc>
 <style>
   :root {
     --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
@@ -38,8 +38,8 @@
     <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
 </defs>
-<rect x=".5" y=".5" width="359" height="682" rx="16" fill="var(--paper)"/>
-<rect x=".5" y=".5" width="359" height="682" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<rect x=".5" y=".5" width="359" height="778" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="778" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
 <g id="copy">
 <svg class="hero" x="246" y="16" width="100" height="84" viewBox="0 0 245 192"><path d="M14 176C73 171 118 184 178 174S189 154 173 159Q165 164 211 168" stroke="currentColor" stroke-width="1.35" opacity=".74" fill="none"/>
 <g fill="currentColor" stroke="none">
@@ -382,7 +382,7 @@
 <text class="label" x="50" y="33" font-size="15">Edit</text>
 <text class="title" x="19" y="65" font-size="27">Say what</text>
 <text class="title" x="19" y="98" font-size="27">to change.</text>
-<text class="intro" x="19" y="128" font-size="15">Turn on Edit and dictate</text>
+<text class="intro" x="19" y="128" font-size="15">Enable “Revise with your voice” and say</text>
 <text class="quote" x="19" y="157" font-size="20">“Let’s meet on Tuesday at three.”</text>
 <path transform="translate(140 160) scale(.82)" d="M0 5Q34 0 90 3Q48 3 7 7" stroke="var(--pen)" stroke-width="1.6" fill="none"/>
 <text class="intro" x="19" y="190" font-size="15">Within ten seconds, hold Space</text>
@@ -475,7 +475,11 @@
 <text class="example" x="68" y="606" font-size="15">“Write the whole message</text>
 <text class="example" x="68" y="626" font-size="15">in French.”</text>
 </g>
-<g transform="translate(19 659)">
+<path d="M19 645H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<text class="label" x="19" y="671" font-size="14">Editing on your Mac</text>
+<text class="intro" x="19" y="691" font-size="14">You can choose a local LLM for Edit.</text>
+<text class="intro" x="19" y="711" font-size="14">It handles both takes, even in Fast.</text>
+<g transform="translate(19 755)">
   <text class="action" font-size="18" textLength="122" lengthAdjust="spacingAndGlyphs"
         style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See a voice edit</text>
   <path transform="translate(-1 6) scale(1.22 1)" fill="var(--accent)"

@@ -194,7 +194,7 @@
 </g></g>
 <text x="96" y="353" text-anchor="start" font-size="17" class="title">Agent</text>
 <text x="96" y="376" text-anchor="start" font-size="13.5" class="note">Tap <tspan class="strong">Right Command</tspan> to type</text>
-<text x="96" y="394" text-anchor="start" font-size="13.5" class="note">or hold it to speak. Find a file</text>
-<text x="96" y="412" text-anchor="start" font-size="13.5" class="note">on your Mac or ask for help</text>
-<text x="96" y="430" text-anchor="start" font-size="13.5" class="note">answering a question mid-call.</text>
+<text x="96" y="394" text-anchor="start" font-size="13.5" class="note">or hold it to speak. Ask a</text>
+<text x="96" y="412" text-anchor="start" font-size="13.5" class="note">quick question or give Agent</text>
+<text x="96" y="430" text-anchor="start" font-size="13.5" class="note">a task across several apps.</text>
 </svg>

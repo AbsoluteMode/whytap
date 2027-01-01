@@ -35,5 +35,5 @@
         style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Built-in Agent</text>
   <path transform="translate(-1 6) scale(1.2 1)" fill="var(--accent)"
         d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
-</g><text class="intro" x="76" y="62" font-size="15">Now uses your chosen model.</text>
+</g><text class="intro" x="76" y="62" font-size="15">Choose a model that supports tools.</text>
 </svg>

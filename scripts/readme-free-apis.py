@@ -3,7 +3,7 @@
 
 The offers live in one place, `APIHintsView.hints` in
 Sources/Sidekey/Settings/APIAndModels/APIHintsView.swift, which Settings ->
-Keys & models -> API hints shows. This script turns the offers that need no
+Models & keys -> API hints shows. This script turns the offers that need no
 card (`access: .noCard`) into small linked cards (docs/assets/readme/
 free-api-*.svg, dark and light, logos from Resources/UsefulLinkIcons) at the
 end of README.md, under one line with the newest check date. Only the
@@ -121,12 +121,10 @@ WIDTH = {"wide": 796, "phone": 338}  # shown 100% wide, like the code blocks
 # WHY: .project-docs/decisions/2026-11-21-free-api-report.md
 QUOTAS = "Whytap is free. Your providers bill your own keys."
 QUOTAS_PHONE = "Whytap is free. Providers bill your keys."
-# Ways to run Whytap without paying for a subscription (CLAUDE.md: BYOK, the
-# On this Mac speech model on Apple Silicon, OpenAI-compatible self-hosted
-# servers for text and realtime speech).
+# Distinguish on-device processing from custom servers.
 WAYS = [
     dict(title="Your own keys", sub="BYOK, billed by the provider"),
-    dict(title="Local speech-to-text", sub="on this Mac, Apple Silicon"),
+    dict(title="On this Mac", sub="Speech · Drop Smart and Edit in 3.0"),
     dict(title="Self-hosted", sub="OpenAI-compatible servers"),
 ]
 
@@ -227,63 +225,105 @@ def responsive(kind, alt, width, compact_suffix="-phone"):
     )
 
 
-# Archive of the maintainer’s previous setup. Agent used the selected harness
-# at that time. Keep the original model names and review date together.
-SETUP_CHECKED = "2026-12-17"
+# Personal routes verified for build 2227. A speed setting belongs to a
+# feature, not a model: Meetings and Agent use Sol at different speeds.
+SETUP_CHECKED = "2027-01-01"
 SPEECH = "Scribe v3 Live"
 MODEL = "GPT-6.2 Sol"
-SETUP_KEYS = [("elevenlabs", None, "ElevenLabs"), ("model-openai", None, "OpenAI")]
-SETUP_ROWS = [  # feature, speech model, language model; a one-model row is (feature, text)
-    ("Drop Fast", SPEECH, None),
-    ("Drop Smart", SPEECH, MODEL),
-    ("Meetings", "Scribe v3", MODEL),  # recorded audio, not the live model
-    ("Agent", SPEECH, "Codex"),
-    ("Google", SPEECH, None),           # voice search: speech only
-    ("Translation", None, MODEL),
-    ("Subtitles", "gpt-realtime-translate"),
-]
-SETUP_COLUMNS = ["Feature", "Speech", "Model"]  # providers only in the logo row (Maxim, 2026-11-22)
+SETUP_KEYS = [("elevenlabs", "ElevenLabs"), ("model-openai", "OpenAI")]
+SETUP_ROWS = (  # feature, speech, text, priority
+    ("Agent", SPEECH, MODEL, True),
+    ("Meetings", "Scribe v3", MODEL, False),
+    ("Voice search", SPEECH, None, False),
+    ("Translation", None, "GPT-6.1 Terra", True),
+)
+# Subtitles use a single audio translation route across the two columns.
+SUBTITLES = "gpt-realtime-translate"
+LOCAL_TITLE = "Local models for Drop and Edit"
+LOCAL_ROWS = (  # Edit uses the speech route of the active Drop mode.
+    ("Drop Fast", "TinyASR", None),
+    ("Drop Smart", "TinyASR", "Smart (Mix05)"),
+    ("Edit", "Via Drop", "Edit (Edit06)"),
+)
+LOCAL_MODEL = "Qwen3.5-4B"
 
 
 def setup_svg(theme, layout):
     c = THEMES[theme]
     wide = layout == "wide"
     w = WIDTH[layout]
-    x0, x1, x2 = (26, 286, 544) if wide else (12, 100, 226)
+    x0, x1, x2 = (26, 246, 465) if wide else (12, 105, 208)
+    size = 16 if wide else 13
     out = []
-    for x, (asset, color, name) in zip((26, 192) if wide else (14, 152), SETUP_KEYS):
-        size = 20 if wide else 17
-        out += [logo(asset, color or c["line"], x, 19, size),
-                _text(x+size+7, 35 if wide else 33, 17 if wide else 15, c["ink"], name, 600)]
+    for x, (asset, name) in zip((26, 192) if wide else (14, 152), SETUP_KEYS):
+        mark = 20 if wide else 17
+        out += [logo(asset, c["line"], x, 19, mark),
+                _text(x+mark+7, 35 if wide else 33, 17 if wide else 15, c["ink"], name, 600)]
     if wide:
         out.append(_text(w-x0, 35, 14, c["sub"], display(SETUP_CHECKED), anchor="end"))
 
-    top = 60 if wide else 54
-    row_h = 39 if wide else 34
-    out.append(f'<rect x="1" y="{top}" width="{w-2}" height="34" fill="{c["tint"]}" opacity=".65"/>')
-    cols = (x0, x1, x2)
-    for x, label in zip(cols, SETUP_COLUMNS):
-        out.append(_text(x, top+22, 14 if wide else 12, c["accent"], label, 600))
-    top += 34
-    for i, row in enumerate(SETUP_ROWS):
+    def heading(y):
+        out.append(f'<rect x="1" y="{y}" width="{w-2}" height="34" fill="{c["tint"]}" opacity=".65"/>')
+        for x, label in zip((x0, x1, x2), ("Feature", "Speech", "Language model")):
+            out.append(_text(x, y+22, 14 if wide else 12, c["accent"], label, 600))
+        return y+34
+
+    def row(y, feature, speech, model, priority=False, adapter=None):
+        extra = not wide and (priority or adapter)
+        height = 42 if wide else (52 if extra else 38)
+        baseline = y + height//2 + 5
+        out.append(_text(x0, baseline, size, c["ink"], feature, 600))
+        out.append(_text(x1, baseline, size, c["sub"], speech or "—"))
+        if model:
+            if wide and adapter:
+                model += " · " + adapter
+            out.append(_text(x2, baseline - (9 if extra else 0), size, c["sub"], model))
+        if wide and priority:
+            out.append(f'<rect x="{w-x0-74}" y="{baseline-17}" width="74" height="24" rx="7" fill="{c["tint"]}"/>')
+            out.append(_text(w-x0-37, baseline, 13, c["accent"], "Priority", 600, "middle"))
+        if extra:
+            out.append(_text(x2, baseline+8, 12, c["accent"], adapter or "Priority", 600))
+        return y+height
+
+    def rule(y):
+        out.append(f'<path d="M{x0} {y}H{w-x0}" stroke="{c["border"]}"/>')
+
+    y = heading(60 if wide else 54)
+    for entry in SETUP_ROWS:
+        y = row(y, *entry)
+        rule(y)
+    y = row(y, "Subtitles", SUBTITLES, None)
+    rule(y)
+    out.append(_text(x0, y+30, 18 if wide else 15, c["ink"], LOCAL_TITLE, 600))
+    y = heading(y+48)
+    for i, (name, speech, adapter) in enumerate(LOCAL_ROWS):
         if i:
-            out.append(f'<path d="M{x0} {top}H{w-x0}" stroke="{c["border"]}"/>')
-        for j, (x, value) in enumerate(zip(cols, row)):
-            out.append(_text(x, top+row_h/2+5, 16 if wide else 13, c["ink"] if not j else c["sub"],
-                             value or "—", 600 if not j else 400))
-        top += row_h
+            rule(y)
+        y = row(y, name, speech, LOCAL_MODEL if adapter else "—", adapter=adapter)
     if not wide:
-        top += 26
-        out.append(_text(w/2, top-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
-    return _box(w, top+10, c, "\n".join(out))
+        y += 26
+        out.append(_text(w/2, y-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
+    return _box(w, y+10, c, "\n".join(out))
 
 
 def setup_alt():
-    rows = "; ".join(f"{r[0]}: {r[1]} (speech and translation in one model)" if len(r) == 2
-                     else f"{r[0]}: " + " + ".join(t for t in r[1:] if t) for r in SETUP_ROWS)
-    keys = ", ".join(name for _, _, name in SETUP_KEYS)
-    return (f"Setup archive. Keys: {keys}. {rows}. "
-            f"Last checked {display(SETUP_CHECKED)}.")
+    parts = [f"My setup on {display(SETUP_CHECKED)}."]
+    for name, speech, model, priority in SETUP_ROWS:
+        routes = []
+        if speech:
+            routes.append(f"ElevenLabs {speech}")
+        if model:
+            routes.append(f"OpenAI {model}" + (" (Priority)" if priority else ""))
+        label = {"Voice search": "Google voice search", "Meetings": "meetings",
+                 "Translation": "translation"}.get(name, name)
+        parts.append(f"For {label}, I use {' and '.join(routes)}.")
+    parts.extend([f"Subtitles use OpenAI {SUBTITLES} for audio translation.", LOCAL_TITLE + "."])
+    for name, speech, adapter in LOCAL_ROWS:
+        route = "the active Drop speech model" if speech == "Via Drop" else speech
+        if adapter:
+            route += f" and {LOCAL_MODEL} · {adapter}"
+        parts.append(f"{name} uses {route}.")
+    return " ".join(parts)
 
 
 # "Already paying?": the paid-plan offers in APIHintsView.hints (Claude Max &
@@ -353,7 +393,7 @@ def section():
         cards.append(f'<a href="{o["url"]}">' + responsive(slug, alt, "32.5%", compact_suffix="") + "</a>")
     plans = [plan_html(o) for o in paid_plans()]
     agent = linked_note("archive-agent", "docs/agent.md#connect", "agent", "Built-in Agent", 120,
-                        ("Now uses your chosen model.",))
+                        ("Choose a model that supports tools.",))
     codex = linked_note("archive-codex", "#plugins", "plug", "Codex plugin", 111,
                         ("Connect Codex to Whytap.",))
     for lay in WIDTH:
@@ -385,7 +425,7 @@ def section():
         "</details>",
         "",
         "<details>",
-        disclosure("archive", "Setup archive", display(SETUP_CHECKED)),
+        disclosure("archive", "My setup", display(SETUP_CHECKED)),
         "",
         f'<p align="center">{agent}{codex}</p>',
         "",

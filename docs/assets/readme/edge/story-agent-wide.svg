@@ -81,6 +81,6 @@
 <path d="M174.6379 67.7327A20 8.2 379.103 0 1 136.8406 54.6420A20 8.2 379.103 0 1 174.6379 67.7327Z"/></g>
 </g></svg>
   <text class="name" font-size="16" x="45" y="30">Agent</text>
-  <text class="desc" font-size="14" x="190" y="29">Quick questions and everyday tasks</text>
+  <text class="desc" font-size="14" x="190" y="29">Ask a question or work across apps</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

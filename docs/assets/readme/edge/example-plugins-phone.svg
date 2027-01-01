@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="682" viewBox="0 0 360 682"
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="778" viewBox="0 0 360 778"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Plugins — Use the agent you know.</title>
-<desc>Connect your agent to Whytap via local MCP. Ask it to make changes right from your chat. Dictation. “Switch Drop to Smart.” Shortcuts. “Reset my Drop shortcut to Space.” Languages. “Detect the language I speak automatically.” Toolbox. “Put Calendar first in my toolbox.” To Do. “Add these launch steps to To Do.” Models. “Which model writes my meeting notes?”</desc>
+<desc>Connect your agent to Whytap via local MCP. Ask it to make changes right from your chat. Dictation. “Switch Drop to Smart.” Shortcuts. “Reset my Drop shortcut to Space.” Languages. “Detect the language I speak automatically.” Toolbox. “Put Calendar first in my toolbox.” To Do. “Add these launch steps to To Do.” Models. “Which model writes my meeting notes?” Settings → Integrations → Plugins. Under Coding tools, manage access for Claude Code and Codex.</desc>
 <style>
   :root {
     --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
@@ -38,8 +38,8 @@
     <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
 </defs>
-<rect x=".5" y=".5" width="359" height="681" rx="16" fill="var(--paper)"/>
-<rect x=".5" y=".5" width="359" height="681" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<rect x=".5" y=".5" width="359" height="777" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="777" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
 <g id="copy">
 <svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="258" y="16" width="88" height="84"><g transform="rotate(36 24 24)">
       <path class="p" d="M16 13V5C16 2 20 2 20 5V13ZM28 13V5C28 2 32 2 32 5V13Z" />
@@ -154,7 +154,11 @@
 <text class="example" x="68" y="605" font-size="15">“Which model writes</text>
 <text class="example" x="68" y="625" font-size="15">my meeting notes?”</text>
 </g>
-<g transform="translate(19 658)">
+<path d="M19 644H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<text class="label" x="19" y="670" font-size="14">Settings → Integrations → Plugins</text>
+<text class="intro" x="19" y="690" font-size="14">Under Coding tools, manage access</text>
+<text class="intro" x="19" y="710" font-size="14">for Claude Code and Codex.</text>
+<g transform="translate(19 754)">
   <text class="action" font-size="18" textLength="158" lengthAdjust="spacingAndGlyphs"
         style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Connect your agent</text>
   <path transform="translate(-1 6) scale(1.58 1)" fill="var(--accent)"

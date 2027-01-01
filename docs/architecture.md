@@ -1855,7 +1855,12 @@ request ID, time, duration, currency and expense metadata from actual runtime
 calls. Historical routes are captured before sending; switching models does not
 rewrite past usage. The total leads the table. Only used feature groups appear for the
 selected local-date period; hover anywhere on a row, a click or keyboard focus
-reveals its models. One Price column
+reveals its models. The detail stays inside the Settings window and clears
+the pointer on opening. While the table scrolls it disappears, then follows
+the row at rest. A long model list still scrolls inside the detail. The date
+picker closes without animation before committing a new filter.
+WHY: docs/decisions/2027-01-01-costs-scrolling.md
+One Price column
 retains explicit USD and ElevenLabs credit units, both when mixed. Each visit
 starts at This month; matching neutral From/To controls open a dismissing native
 calendar. No permanent bottom explanation or sticky text-segment highlight.

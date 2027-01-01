@@ -160,25 +160,12 @@ struct AIUsageModelsHoverState: Equatable {
 }
 
 /// Resolves the pointer from geometry, drives `AIUsageModelsHoverState` and
-/// presents the one detail popover.
-///
-/// The popover is an `NSPopover` with `.applicationDefined` behavior owned
-/// here: AppKit never closes it, so no asynchronous native dismissal can
-/// close a newer detail (builder findings on queue tickets 693, 701 and 711
-/// against SwiftUI's transient `.popover`). It opens, moves and closes only
-/// from the state.
-///
-/// Row and name frames come from SwiftUI (`onGeometryChange` in the table's
-/// named coordinate space) and map to the screen through one anchor NSView
-/// placed outside the ScrollView: NSViews inside SwiftUI's ScrollView report
-/// the whole window as their frame. Mouse events, hover callbacks and a short
-/// poll only trigger a fresh resolution; a changed screen point is motion.
+/// places one detail view in the table overlay. A separate animated window
+/// can make Stage Manager switch away from the app behind Settings on dismissal.
+// WHY: docs/decisions/2027-01-01-costs-scrolling.md
 @MainActor
 final class AIUsageModelsHoverController: ObservableObject {
     static let coordinateSpace = "AIUsageCostsTable"
-    /// AppKit must never close the detail on its own (see type comment).
-    static let popoverBehavior: NSPopover.Behavior = .applicationDefined
-
     @Published private(set) var state = AIUsageModelsHoverState()
     private let now: () -> Date
     private let mouseLocation: () -> NSPoint
@@ -191,12 +178,14 @@ final class AIUsageModelsHoverController: ObservableObject {
     private var lastPoint: NSPoint?
     private(set) var isEnabled = true
 
-    /// Tests stand in for the popover window, which they cannot show.
+    /// Inject detail geometry or presentation for deterministic pointer tests.
     var detailScreenFrameOverride: (() -> NSRect?)?
-    /// Tests observe presentation instead of showing an NSPopover.
     var presenter: ((AIUsageCostRow?, NSRect) -> Void)?
 
-    private var popover: NSPopover?
+    private var scrollEnd: Task<Void, Never>?
+    private var placement: (x: CGFloat, width: CGFloat)?
+    private var presentedRect: NSRect?
+    private var availableSize: NSSize?
     private var hosting: NSHostingController<AnyView>?
     private var presentedID: String?
     private var timer: Task<Void, Never>?
@@ -234,7 +223,8 @@ final class AIUsageModelsHoverController: ObservableObject {
             // saw no pointer events (builder, ticket 719).
             lastPoint = mouseLocation()
         }
-        if next != state { state = next }
+        guard next != state else { return }
+        state = next
         reschedule()
         syncPresentation()
     }
@@ -242,8 +232,14 @@ final class AIUsageModelsHoverController: ObservableObject {
     // MARK: Geometry
 
     func setAnchor(_ view: NSView) { anchor = view }
-    func setRowFrame(_ frame: CGRect, for id: String) { rowFrames[id] = frame; syncPresentation() }
-    func setNameFrame(_ frame: CGRect, for id: String) { nameFrames[id] = frame; syncPresentation() }
+    func setRowFrame(_ frame: CGRect, for id: String) {
+        rowFrames[id] = frame
+        if state.open == id && nameFrames[id] == nil { syncPresentation() }
+    }
+    func setNameFrame(_ frame: CGRect, for id: String) {
+        nameFrames[id] = frame
+        if state.open == id { syncPresentation() }
+    }
 
     /// The rows on screen now (empty while loading, empty or failed). No
     /// open, pending, pointer or focus state may outlive its row.
@@ -253,7 +249,7 @@ final class AIUsageModelsHoverController: ObservableObject {
         rowFrames = rowFrames.filter { rows[$0.key] != nil }
         nameFrames = nameFrames.filter { rows[$0.key] != nil }
         send(.rowsChanged(rowOrder))
-        refreshContent()
+        syncPresentation(refresh: true)
     }
 
     /// Rows by id only (tests).
@@ -277,7 +273,7 @@ final class AIUsageModelsHoverController: ObservableObject {
     func resolve(_ point: NSPoint) -> AIUsageModelsHoverState.Pointer {
         let top = topWindowNumber(point)
         if state.open != nil, let detail = detailScreenFrame(), detail.contains(point),
-           detailScreenFrameOverride != nil || top == popover?.contentViewController?.view.window?.windowNumber {
+           detailScreenFrameOverride != nil || top == anchor?.window?.windowNumber {
             return .detail
         }
         guard let window = anchor?.window, top == window.windowNumber else { return .outside }
@@ -306,7 +302,7 @@ final class AIUsageModelsHoverController: ObservableObject {
     /// Re-reads the pointer. A changed screen point is motion; the first
     /// sample and the same point again (poll, scroll, layout) are re-reads.
     func checkPointer(at point: NSPoint? = nil) {
-        if retireIfHostGone() { return }
+        guard !retireIfHostGone(), scrollEnd == nil else { return }
         let point = point ?? mouseLocation()
         let moved = lastPoint.map { $0 != point } ?? false
         lastPoint = point
@@ -316,8 +312,7 @@ final class AIUsageModelsHoverController: ObservableObject {
 
     private func detailScreenFrame() -> NSRect? {
         if let override = detailScreenFrameOverride { return override() }
-        guard let window = popover?.contentViewController?.view.window, window.isVisible else { return nil }
-        return window.frame
+        return detailWindowFrame
     }
 
     // MARK: Presentation
@@ -329,11 +324,40 @@ final class AIUsageModelsHoverController: ObservableObject {
         return rect.intersects(anchor.bounds) ? rect : nil
     }
 
-    private func syncPresentation() {
-        guard let id = state.open, let row = rows[id], let anchor, let rect = anchorRect(for: id) else {
-            presentedID = nil
-            if let presenter { presenter(nil, .zero) }
-            if popover?.isShown == true { popover?.performClose(nil) }
+    private func hideDetail() {
+        hosting?.view.removeFromSuperview()
+        hosting = nil
+        presentedID = nil
+        presentedRect = nil
+        placement = nil
+        presenter?(nil, .zero)
+    }
+
+    /// Pick a side once per row. Following every pixel of pointer motion would
+    /// make the detail run away when the user tries to select or scroll its text.
+    private func place(in bounds: NSRect, beside name: NSRect) -> (x: CGFloat, width: CGFloat) {
+        let width = min(390, bounds.width)
+        let x = min(name.maxX + 10, bounds.maxX - width)
+        if let anchor, let window = anchor.window, state.keyboardRow == nil {
+            let point = anchor.convert(window.convertPoint(fromScreen: mouseLocation()), from: nil)
+            if point.x >= x - 8 && point.x <= x + width + 8 {
+                let left = point.x - bounds.minX - 10
+                let right = bounds.maxX - point.x - 10
+                if left > right {
+                    let w = min(width, left)
+                    return (point.x - 10 - w, w)
+                }
+                return (point.x + 10, min(width, right))
+            }
+        }
+        return (max(bounds.minX, x), width)
+    }
+
+    private func syncPresentation(refresh: Bool = false) {
+        guard scrollEnd == nil else { return }
+        guard let id = state.open, let row = rows[id], let anchor,
+              let rect = anchorRect(for: id), hostAvailable else {
+            hideDetail()
             return
         }
         if let presenter {
@@ -341,56 +365,84 @@ final class AIUsageModelsHoverController: ObservableObject {
             presenter(row, rect)
             return
         }
-        guard hostAvailable else {
-            presentedID = nil
-            if popover?.isShown == true { popover?.close() }
-            return
+        let bounds = anchor.bounds.insetBy(dx: 10, dy: 10)
+        guard bounds.width > 0, bounds.height > 0 else { hideDetail(); return }
+        let changed = presentedID != id || availableSize != bounds.size || hosting?.view.superview !== anchor
+        if !changed && !refresh && presentedRect == rect { return }
+        if changed { placement = place(in: bounds, beside: rect) }
+        guard let placement else { return }
+        if changed || refresh {
+            let shape = RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous)
+            let card = AnyView(AIUsageModelsPopover(row: row, width: placement.width)
+                .background(MacSettingsTheme.bgCard, in: shape)
+                .overlay(shape.strokeBorder(MacSettingsTheme.sepStrong.opacity(0.65), lineWidth: 0.75))
+                .onExitCommand { [weak self] in self?.send(.escape) })
+            let host: NSHostingController<AnyView>
+            if let hosting { host = hosting; host.rootView = card }
+            else {
+                host = NSHostingController(rootView: card)
+                host.sizingOptions = []
+                hosting = host
+            }
+            if host.view.superview !== anchor { anchor.addSubview(host.view) }
+            let size = host.sizeThatFits(in: NSSize(width: placement.width, height: bounds.height))
+            host.view.frame.size = NSSize(width: placement.width, height: min(bounds.height, ceil(size.height)))
         }
-        let popover = self.popover ?? makePopover()
-        if presentedID != id || hosting?.rootView == nil { hosting?.rootView = content(for: row) }
+        guard let view = hosting?.view else { return }
+        let y = min(bounds.maxY - view.frame.height, max(bounds.minY, rect.midY - view.frame.height / 2))
+        view.setFrameOrigin(NSPoint(x: placement.x, y: y.rounded()))
         presentedID = id
-        if popover.isShown {
-            if popover.positioningRect != rect { popover.positioningRect = rect }
-        } else {
-            popover.show(relativeTo: rect, of: anchor, preferredEdge: .maxX)
+        presentedRect = rect
+        availableSize = bounds.size
+    }
+
+    var detailView: NSView? { hosting?.view }
+    var detailWindowFrame: NSRect? {
+        guard let view = detailView, let window = view.window else { return nil }
+        return window.convertToScreen(view.convert(view.bounds, to: nil))
+    }
+    var presentedRowID: String? { presentedID }
+    var presentedAnchorScreenRect: NSRect? {
+        guard let rect = presentedRect, let anchor, let window = anchor.window else { return nil }
+        return window.convertToScreen(anchor.convert(rect, to: nil))
+    }
+
+    /// Remove the card before AppKit hit-tests the wheel event. A user who
+    /// moved into a genuinely overflowing models list can still scroll that list.
+    func scrollWheel(in window: NSWindow?, at location: NSPoint) {
+        guard let anchor, let window, anchor.window === window else { return }
+        let point = anchor.convert(location, from: nil)
+        guard anchor.bounds.contains(point) else { return }
+        if let scroll = detailView?.hitTest(point)?.enclosingScrollView,
+           let document = scroll.documentView, document.bounds.height > scroll.contentView.bounds.height + 1 { return }
+        tableDidScroll()
+    }
+
+    func tableDidScroll() {
+        if scrollEnd == nil {
+            timer?.cancel()
+            timer = nil
+            hideDetail()
+        }
+        scrollEnd?.cancel()
+        scrollEnd = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            self?.finishTableScroll()
         }
     }
 
-    /// The real popover, for tests and diagnostics.
-    var detailWindowFrame: NSRect? { popover?.isShown == true ? popover?.contentViewController?.view.window?.frame : nil }
-    var presentedRowID: String? { popover?.isShown == true ? presentedID : nil }
-    /// Where the shown popover points, on screen.
-    var presentedAnchorScreenRect: NSRect? {
-        guard let popover, popover.isShown, let anchor, let window = anchor.window else { return nil }
-        return window.convertToScreen(anchor.convert(popover.positioningRect, to: nil))
-    }
-
-    private func refreshContent() {
-        guard let id = presentedID, let row = rows[id], popover?.isShown == true else { return }
-        hosting?.rootView = content(for: row)
-    }
-
-    private func content(for row: AIUsageCostRow) -> AnyView {
-        AnyView(AIUsageModelsPopover(row: row)
-            .onContinuousHover { [weak self] _ in self?.checkPointer() }
-            .onExitCommand { [weak self] in self?.send(.escape) })
-    }
-
-    private func makePopover() -> NSPopover {
-        let hosting = NSHostingController(rootView: AnyView(EmptyView()))
-        hosting.sizingOptions = [.preferredContentSize]
-        let popover = NSPopover()
-        popover.behavior = Self.popoverBehavior
-        popover.animates = true
-        popover.contentViewController = hosting
-        self.popover = popover; self.hosting = hosting
-        return popover
+    func finishTableScroll() {
+        guard scrollEnd != nil else { return }
+        scrollEnd?.cancel()
+        scrollEnd = nil
+        checkPointer()
+        reschedule()
+        syncPresentation()
     }
 
     // MARK: Event sources
 
-    /// Mouse moves anywhere in the app (the Settings window or the detail)
-    /// trigger a resolution, including moves that cross between windows.
+    /// Wheel events are observed before delivery, including inertial scrolling.
     func start() {
         if monitor == nil {
             monitor = NSEvent.addLocalMonitorForEvents(
@@ -399,6 +451,7 @@ final class AIUsageModelsHoverController: ObservableObject {
                 guard let self else { return event }
                 switch event.type {
                 case .leftMouseDown, .rightMouseDown, .otherMouseDown: self.mouseDown(event)
+                case .scrollWheel: self.scrollWheel(in: event.window, at: event.locationInWindow)
                 default: self.checkPointer()
                 }
                 return event
@@ -418,10 +471,9 @@ final class AIUsageModelsHoverController: ObservableObject {
     /// row closes, another row opens); clicks inside the detail are kept.
     func mouseDown(_ event: NSEvent) {
         let window = event.window ?? NSApp.window(withWindowNumber: event.windowNumber)
-        let inDetail = window != nil && window === popover?.contentViewController?.view.window
         // The click's own point, not wherever the pointer is when this runs.
         let point = window.map { $0.convertPoint(toScreen: event.locationInWindow) } ?? mouseLocation()
-        mouseDown(atScreen: point, inDetail: inDetail)
+        mouseDown(atScreen: point, inDetail: window === anchor?.window && detailWindowFrame?.contains(point) == true)
     }
 
     func mouseDown(atScreen point: NSPoint, inDetail: Bool = false) {
@@ -435,8 +487,8 @@ final class AIUsageModelsHoverController: ObservableObject {
         monitor = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
-        popover?.close()
-        presentedID = nil
+        scrollEnd?.cancel(); scrollEnd = nil
+        hideDetail()
     }
 
     private func reschedule() {
@@ -466,8 +518,8 @@ final class AIUsageModelsHoverController: ObservableObject {
     }
 }
 
-/// A background AppKit view that gives the controller a window and a
-/// coordinate origin. Use it only outside a ScrollView. It never takes hits.
+/// An overlay outside the scrollable content. Its empty area is transparent
+/// to input so the table can receive the original gesture.
 struct AIUsageHoverAnchorView: NSViewRepresentable {
     let register: (NSView) -> Void
     func makeNSView(context: Context) -> NSView {
@@ -475,6 +527,10 @@ struct AIUsageHoverAnchorView: NSViewRepresentable {
     }
     func updateNSView(_ nsView: NSView, context: Context) { register(nsView) }
     private final class AnchorNSView: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            let hit = super.hitTest(point)
+            return hit === self ? nil : hit
+        }
     }
 }

@@ -258,7 +258,7 @@ struct AIUsageCostsView: View {
         // Rows report frames in this space; the anchor, outside the scroll
         // content, maps it to the screen (see AIUsageModelsHoverController).
         .coordinateSpace(.named(AIUsageModelsHoverController.coordinateSpace))
-        .background(AIUsageHoverAnchorView { modelsHover.setAnchor($0) })
+        .overlay(AIUsageHoverAnchorView { modelsHover.setAnchor($0) })
         .onContinuousHover(coordinateSpace: .local) { _ in modelsHover.checkPointer() }
         .foregroundStyle(MacSettingsTheme.text)
         .task { await refresh() }
@@ -367,17 +367,18 @@ private struct AIUsageFeatureCostRow: View {
     @Environment(\.isEnabled) private var isEnabled
     @FocusState private var focused: Bool
     var body: some View {
+        let count = row.models.count
         HStack(spacing: 12) {
             Button { hover.send(.clicked(row.id)) } label: {
                 HStack(spacing: 9) {
                     Text(row.title).font(.system(size: 13, weight: .medium))
-                    Text("\(row.models.count) \(row.models.count == 1 ? "model" : "models")")
+                    Text("\(count) \(count == 1 ? "model" : "models")")
                         .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text2)
                 }
                 .padding(.vertical, 5).contentShape(Rectangle())
             }
             .buttonStyle(AIUsageControlStyle(hovered: false, focused: focused)).focused($focused)
-            .accessibilityLabel("\(row.title), \(row.models.count) \(row.models.count == 1 ? "model" : "models") used")
+            .accessibilityLabel("\(row.title), \(count) \(count == 1 ? "model" : "models") used")
             .accessibilityHint("Shows model costs")
             .onChange(of: focused) { _, value in
                 hover.send(value ? .focused(row.id) : .unfocused(row.id))
@@ -438,13 +439,27 @@ struct AIUsageDateControl: View {
     let title: String
     @Binding var date: Date
     let latest: Date
-    @State private var presented = false
+    @State private var picker = FeatureModelPopover()
     @State private var hovered = false
     @FocusState private var focused: Bool
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-            Button { presented.toggle() } label: {
+            Button {
+                let target = $date
+                let focus = $focused
+                picker.toggle {
+                    // Keep the filter stable until the non-animated calendar has closed.
+                    var selection: Date?
+                    let day = Binding(get: { selection ?? target.wrappedValue }, set: { selection = $0 })
+                    return AIUsageDateCalendar(title: title, date: day, latest: latest) { [weak picker] in
+                        picker?.dismiss { [selection] in
+                            if let selection { target.wrappedValue = selection }
+                            focus.wrappedValue = true
+                        }
+                    }
+                }
+            } label: {
                 MacPopupLabel(title: date.formatted(date: .numeric, time: .omitted), minWidth: 116, maxWidth: 136)
             }
             .buttonStyle(AIUsageControlStyle(hovered: hovered, focused: focused))
@@ -452,18 +467,19 @@ struct AIUsageDateControl: View {
             .onHover { hovered = $0 }
             .accessibilityLabel("\(title) date")
             .accessibilityValue(date.formatted(date: .complete, time: .omitted))
-            .popover(isPresented: $presented, arrowEdge: .bottom) {
-                AIUsageDateCalendar(title: title, date: $date, latest: latest) { presented = false }
-            }
+            .background(FeatureModelPopover.Anchor(picker: picker).allowsHitTesting(false))
         }
-        .onExitCommand { presented = false }
+        .onExitCommand { picker.dismiss {} }
     }
 }
 
 @MainActor
 struct AIUsageModelsPopover: View {
     let row: AIUsageCostRow
+    var width: CGFloat = 390
     var body: some View {
+        let models = row.models
+        let height = min(320, models.reduce(CGFloat(0)) { $0 + ($1.pricingExplanation == nil ? 76 : 112) })
         VStack(alignment: .leading, spacing: 0) {
             // The feature's total leads here as well, above its models.
             HStack(alignment: .firstTextBaseline, spacing: 18) {
@@ -471,11 +487,11 @@ struct AIUsageModelsPopover: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 AIUsagePriceLabel(events: row.events, width: 150)
                     .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
-            }.padding(.bottom, 10)
+            }.fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(row.models) { item in
+                    ForEach(models) { item in
                         HStack(spacing: 18) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.model).font(.system(size: 12, weight: .medium)).textSelection(.enabled)
@@ -493,14 +509,14 @@ struct AIUsageModelsPopover: View {
                             AIUsagePriceLabel(events: item.events, width: 150)
                                 .font(.system(size: 12)).monospacedDigit()
                         }.padding(.vertical, 10)
-                        if item.id != row.models.last?.id { Divider() }
+                        if item.id != models.last?.id { Divider() }
                     }
                 }
-            }.frame(height: min(320, row.models.reduce(CGFloat(0)) { $0 + ($1.pricingExplanation == nil ? 76 : 112) }))
+            }.frame(idealHeight: height, maxHeight: height)
             if row.events.contains(where: { $0.amount == nil }) {
                 Text("Calls without a usable price are excluded from the numeric total.")
                     .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text2).padding(.top, 9)
             }
-        }.padding(16).frame(width: 390).foregroundStyle(MacSettingsTheme.text)
+        }.padding(16).frame(width: width).foregroundStyle(MacSettingsTheme.text)
     }
 }

@@ -28,7 +28,6 @@ struct OnboardingPermissionsStage: View {
 
     private var opening: Bool { model.route?.goal == nil }
     private var screenReady: Bool { permissions.screenRecordingGranted && !permissions.screenNeedsRestart }
-    private var screenSettings: Bool { permissions.settingsOnly || model.screenRecording.requested }
 
     var body: some View {
         OnboardingTaskPage(title: "Permissions.") {
@@ -88,27 +87,27 @@ struct OnboardingPermissionsStage: View {
         } else if model.screenAsking {
             Text("Waiting…").foregroundStyle(OnboardingTheme.muted)
         } else {
-            Button(screenSettings ? "Open Settings" : "Allow") { model.requestScreenRecording() }
-                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
-                .accessibilityLabel(screenSettings ? "Open Screen Recording settings" : "Allow Screen Recording")
+            allow("Screen Recording", action: model.requestScreenRecording)
         }
     }
 
     @ViewBuilder private var systemAudioControl: some View {
         if model.heardSystemAudio {
             allowed
-        } else if model.systemAudioAsked, model.isPreview {
-            Text("Requested").foregroundStyle(OnboardingTheme.muted)
         } else if model.systemAudioAsked {
-            // The audio-only switch is in the same macOS pane as screen capture.
-            Button("Open Settings") { model.openSystemSettings(for: .screenRecording) }
-                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
-                .accessibilityLabel("Open System Audio Recording settings")
+            // AudioCapture does not report the answer. Never turn a successful
+            // request into another required action or an unverified checkmark.
+            Text("Requested").foregroundStyle(OnboardingTheme.muted)
+                .help("To change access, open System Settings → Privacy & Security → Screen & System Audio Recording.")
         } else {
-            Button("Allow") { model.askSystemAudio() }
-                .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
-                .accessibilityLabel("Allow System Audio Recording")
+            allow("System Audio Recording", action: model.askSystemAudio)
         }
+    }
+
+    private func allow(_ permission: String, action: @escaping () -> Void) -> some View {
+        Button("Allow", action: action)
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
+            .accessibilityLabel("Allow \(permission)")
     }
 
     private var allowed: some View {
@@ -138,6 +137,8 @@ struct OnboardingPermissionsStage: View {
         case .next: return keyboardOnly ? "Use your shortcut to ask Whytap." : "Recognizes your shortcut and inserts text."
         case .allowKeyboard: return keyboardOnly ? "Use your shortcut and paste answers." : "Use your shortcut and insert text."
         case .restart: return model.restartNote ?? "Restart Whytap to apply keyboard access."
+        case .addWhytap where !model.requested.contains(.keyboard):
+            return keyboardOnly ? "Use your shortcut to ask Whytap." : "Use your shortcut and insert text."
         default: return keyboard.instruction(for: model.route?.goal) ?? ""
         }
     }
@@ -203,7 +204,7 @@ struct OnboardingPermissionsStage: View {
         case .restart:
             restart
         default:
-            Button(action == .allowKeyboard ? "Allow" : "Open Settings") {
+            allow(title) {
                 guard action == microphone || action == keyboard else { return }
                 switch action {
                 case .openMicrophoneSettings: model.openSystemSettings(for: .microphone)
@@ -215,8 +216,6 @@ struct OnboardingPermissionsStage: View {
                 default: break
                 }
             }
-            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .capsule))
-            .accessibilityLabel(action == .allowKeyboard ? action.title : "Open Settings for \(title)")
         }
     }
 }

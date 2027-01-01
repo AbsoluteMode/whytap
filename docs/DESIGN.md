@@ -2346,7 +2346,9 @@ rose accents and keyboard-accessible progress header.
   keyboard status together so switching to System Settings keeps the
   next action in view. Keep the animated microphone, keycap, speaker and
   display beside their controls. Mark system audio and screen recording
-  as optional. Each row changes in place as permissions change.
+  as optional. A single Allow button opens the system prompt or the
+  appropriate settings pane directly. Audio shows Requested until the
+  first signal confirms access. Each row changes in place.
 - Keep the animated key and laptop for speech, then offer two illustrated
   paths. A single progress bar keeps key entry together with its choice.
   Fast Drop goes straight to practice and Edge.

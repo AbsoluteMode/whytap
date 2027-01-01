@@ -60,4 +60,37 @@ struct DropEditDiagnostics: Sendable {
         os_log("ordinary turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
                turnID.uuidString, hadOffer ? "unverified" : "no_offer")
     }
+    // This is local pipeline metadata. Never inspect a field or a view
+    // for logging. Report only transitions the existing checks observed.
+    enum Capture: String { case local, noRoute, noRecipient, focus, inaccessible, notTextRole, notEditable, range }
+
+    func missedCapture(_ reason: Capture) {
+        os_log("capture turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
+               turnID.uuidString, reason.rawValue)
+    }
+
+    enum Offer: Equatable {
+        case field(DropEditTarget.Check, eligible: Bool)
+        case expired, disabled, stopped
+    }
+
+    func offer(_ state: Offer) {
+        let check: String
+        let eligible: Bool
+        switch state {
+        case .field(let observed, let available): check = observed.rawValue; eligible = available
+        case .expired: check = "expired"; eligible = false
+        case .disabled: check = "disabled"; eligible = false
+        case .stopped: check = "stopped"; eligible = false
+        }
+        os_log("offer turn_id=%{public}@ check=%{public}@ eligible=%{public}d",
+               log: Self.log, type: .default, turnID.uuidString, check, eligible ? 1 : 0)
+    }
+
+    enum Edge: String { case drop, otherWing, suppressed, requested, appeared, disappeared }
+
+    static func edge(_ state: Edge) {
+        os_log("edge_hint state=%{public}@", log: log, type: .default, state.rawValue)
+    }
+
 }

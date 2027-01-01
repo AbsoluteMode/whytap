@@ -239,6 +239,13 @@ final class IslandAgentFlowStore: ObservableObject {
 
     // The Edge light carries the passive shortcut. It must not also open
     // the agent window or leave an invisible wing over the editor.
+    var editHintState: DropEditDiagnostics.Edge? {
+        guard editHint != nil else { return nil }
+        if dropPhase != .idle { return .drop }
+        if flowWing != .hidden { return .otherWing }
+        return editHintSuppressed ? .suppressed : .requested
+    }
+
     var edgeEditHint: EdgeEditHint? {
         guard case let .editHint(shortcut, gesture) = wing else { return nil }
         return EdgeEditHint(shortcut: shortcut, gesture: gesture)
@@ -282,6 +289,7 @@ final class IslandAgentFlowStore: ObservableObject {
 
     init(
         responseStore: AskResponseStore,
+        dropState: AppState? = nil,
         dropProviderBrand: @escaping @MainActor () -> TranscriptionProviderBrand? = {
             TranscriptionProviderBrand.currentDrop()
         },
@@ -315,8 +323,9 @@ final class IslandAgentFlowStore: ObservableObject {
         // foreground dev session or a unit test where the RunLoop is active).
         // DispatchQueue.main delivers regardless of activation.
         // WHY: docs/decisions/2026-06-16-island-drop-thinking-stuck.md
-        AppState.shared.$phase
-            .combineLatest(AppState.shared.$dropDeliveryFailureMessage)
+        let state = dropState ?? AppState.shared
+        state.$phase
+            .combineLatest(state.$dropDeliveryFailureMessage)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase, message in
                 self?.dropPhaseChanged(phase, failureMessage: message)

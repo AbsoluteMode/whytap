@@ -458,6 +458,18 @@ Edit after Drop:
   audio, or a sentence that has stayed complete for 350 ms while its
   successor changes. With sustained noise, unchanged words qualify after
   700 ms. Case, spacing and trailing punctuation do not restart the timer.
+  An ordinary Drop can recheck missing Accessibility metadata once after
+  the clipboard settles, before posting any keys. DropEditPreflight requires
+  the original window and element, matching application and system focus,
+  an empty field at both checks and a verified zero caret before posting.
+  A missing initial element, changed draft or restored focus cannot qualify.
+  Post-paste verification still covers the exact dictated text. Cancellation
+  before V-down releases a held Command and restores the owned clipboard.
+  After V-down the engine completes the key sequence once.
+  For a missing Edit hint, the local log distinguishes pre-paste capture
+  refusals and changes to eligibility on the confirmed field. Edge records
+  when other controls take priority and when the legend view appears or
+  disappears. These signals reuse existing checks and contain no text.
   Recording continues during inference. A temporary retraction blocks the
   write but retains the request if those words return. A stable correction
   supersedes it. Only a confirmed change advances the draft. If the first

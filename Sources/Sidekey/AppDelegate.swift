@@ -1444,13 +1444,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func editTarget(for text: String, formatting: SmartFormattingProfile,
-                            recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
-        guard DropEditPreferences.shared.isEnabled, !autoPasteEngine.hasLocalDropTarget,
-              AIRoutingStore.shared.route(for: .dropEdit) != nil, let recipient,
-              let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
+                            recipient: AutoPasteEngine.RememberedTarget?,
+                            allowRecheck: Bool = true) -> DropEditPreflight? {
+        guard DropEditPreferences.shared.isEnabled else { return nil }
+        let trace = DropEditDiagnostics(turnID: dropTurnTrace?.turnId)
+        guard !autoPasteEngine.hasLocalDropTarget else { trace.missedCapture(.local); return nil }
+        guard AIRoutingStore.shared.route(for: .dropEdit) != nil else { trace.missedCapture(.noRoute); return nil }
+        guard let recipient else { trace.missedCapture(.noRecipient); return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
-        return DropEditTarget(recipient: recipient, field: field, text: plain,
-                              continuation: dropEdit.continuation)
+        let edit = DropEditPreflight(recipient: recipient, text: plain,
+                                     continuation: dropEdit.continuation, trace: trace)
+        var unavailable: ((DropEditPreflight.Anchor?) -> Void)?
+        if allowRecheck { unavailable = { edit.prepare($0) } }
+        let field = DropEditTarget.Field.focusedField(pid: recipient.pid, diagnostics: trace, onUnavailable: unavailable)
+        edit.capture(field)
+        return edit
     }
 
     private func offerDropEdit(_ target: DropEditTarget, turnID: String = "unavailable") {
@@ -1462,9 +1470,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func deliverDropTranscript(
-        _ text: String, formatting: SmartFormattingProfile = .plain
+        _ text: String, formatting: SmartFormattingProfile = .plain,
+        beforePaste: @escaping (AutoPasteEngine.RememberedTarget) -> Void
     ) async -> AutoPasteEngine.PasteOutcome {
-        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.dropRecipient)
+        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.dropRecipient,
+                                               beforePaste: beforePaste)
     }
 
     private func finishDropDelivery(
@@ -1483,6 +1493,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let watched = learning != nil && !autoPasteEngine.hasLocalDropTarget
             ? AdaptiveDictation.shared.capture(pid: autoPasteEngine.dropRecipient?.pid) : nil
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
+        { [weak self] recipient in
+            guard let edit, edit.needsRecheck, let self, generation == self.streamingSetupGeneration,
+                  self.autoPasteEngine.dropRecipient == recipient, DropEditPreferences.shared.isEnabled,
+                  AIRoutingStore.shared.route(for: .dropEdit) != nil else { return }
+            edit.beforePaste(to: recipient)
+        }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
         if pasted, let learning { AdaptiveDictation.shared.delivered(learning, handle: watched) }
@@ -1519,7 +1535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The provider's own text: Smart can translate the pasted one.
             if pasted {
                 noteDeliveredDropForLanguageOffer(rawTranscript)
-                if let edit {
+                if let edit = edit?.target {
                     offerDropEdit(edit, turnID: turnID)
                     // A second Toggle press can arrive as soon as the text
                     // appears. Don't swallow it during the insert animation.
@@ -4084,7 +4100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // caller owns the phase (it flips to `.deliveryFailed`).
                 rawOutcome.value = nil
                 guard let self, generation == self.streamingSetupGeneration else { return false }
-                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.dropRecipient)
+                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.dropRecipient,
+                                           allowRecheck: false)?.target
                 let outcome = await self.autoPasteEngine.pasteWithOutcome(
                     raw, to: self.autoPasteEngine.dropRecipient
                 )
@@ -4252,7 +4269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             pending.bind(to: recipient)
         }
-        let edit = editTarget(for: pending.text, formatting: pending.formatting, recipient: pending.target)
+        let edit = editTarget(for: pending.text, formatting: pending.formatting, recipient: pending.target,
+                              allowRecheck: false)?.target
         let outcome = await autoPasteEngine.pasteWithOutcome(
             pending.text, formatting: pending.formatting, to: pending.target
         )

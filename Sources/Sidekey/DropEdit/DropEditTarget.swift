@@ -19,6 +19,7 @@ struct DropEditTarget {
         // Only a missing AX response is retryable. The Boolean gate used
         // for input must still fail closed for both nil and false.
         var readFocus: (() -> Bool?)?
+        var anchor: DropEditPreflight.Anchor?
         var attributes: ((NSRange) -> NSAttributedString?)?
         var frame: (() -> CGRect?)?
         struct Geometry {
@@ -74,6 +75,7 @@ struct DropEditTarget {
     private(set) var textBlock: (() -> TextBlock?)?
     let scroll = DropEditScroll()
     let recipient: AutoPasteEngine.RememberedTarget
+    var offerDiagnostics: DropEditDiagnostics?
     private(set) var field: Field
     private(set) var text: String
     private(set) var range: NSRange
@@ -103,10 +105,21 @@ struct DropEditTarget {
     }
 
     init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String,
-          continuation: Continuation? = nil) {
-        guard !text.isEmpty, text.utf16.count <= 32_000, field.focused(),
-              let selection = field.selection(), let count = field.count(),
-              count >= 0, count <= Int(Int32.max),
+          continuation: Continuation? = nil, requireEmpty: Bool = false,
+          unavailable: (() -> Void)? = nil) {
+        guard !text.isEmpty, text.utf16.count <= 32_000 else { return nil }
+        // Only an anchored first capture can act on an unreadable focus.
+        // Other callers keep their original Boolean focus gate.
+        if unavailable != nil, let read = field.readFocus {
+            guard let focused = read() else { unavailable?(); return nil }
+            guard focused else { return nil }
+        } else if !field.focused() { return nil }
+        guard let selection = field.selection() else { unavailable?(); return nil }
+        guard let count = field.count() else {
+            if selection == NSRange(location: 0, length: 0) { unavailable?() }
+            return nil
+        }
+        guard (!requireEmpty || count == 0), count >= 0, count <= Int(Int32.max),
               selection.location >= 0, selection.location <= count,
               selection.length >= 0, selection.length <= count - selection.location else { return nil }
         self.recipient = recipient
@@ -603,13 +616,21 @@ struct DropEditTarget {
 }
 
 extension DropEditTarget.Field {
-    static func focusedField(pid: pid_t, requireWindow: Bool = false) -> Self? {
+    static func focusedField(pid: pid_t, requireWindow: Bool = false,
+                             diagnostics: DropEditDiagnostics? = nil,
+                             onUnavailable: ((DropEditPreflight.Anchor?) -> Void)? = nil) -> Self? {
         guard pid > 0, pid != getpid(), !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            diagnostics?.missedCapture(.focus)
+            return nil
+        }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.075)
         guard let object = read(app, kAXFocusedUIElementAttribute),
-              CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
+              CFGetTypeID(object) == AXUIElementGetTypeID() else {
+            diagnostics?.missedCapture(.inaccessible)
+            return nil
+        }
         let element = object as! AXUIElement
         let window = read(app, kAXFocusedWindowAttribute)
         if requireWindow {
@@ -618,7 +639,7 @@ extension DropEditTarget.Field {
                   AXUIElementGetPid(window as! AXUIElement, &owner) == .success, owner == pid
             else { return nil }
         }
-        return editor(element, pid: pid) {
+        func hasFocus(systemCheck: Bool) -> Bool? {
             guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             else { return false }
             guard let current = sameFocus(app, kAXFocusedUIElementAttribute, element) else { return nil }
@@ -628,13 +649,41 @@ extension DropEditTarget.Field {
                 guard let same = sameFocus(app, kAXFocusedWindowAttribute, window) else { return nil }
                 guard same else { return false }
             }
-            if requireWindow {
+            if systemCheck {
                 // App-scoped AX focus alone can be stale under a nonactivating panel.
                 let system = AXUIElementCreateSystemWide()
                 guard let owner = read(system, kAXFocusedUIElementAttribute), CFEqual(owner, element) else { return false }
             }
             return true
         }
+        var anchor: DropEditPreflight.Anchor?
+        if onUnavailable != nil, let window, CFGetTypeID(window) == AXUIElementGetTypeID() {
+            anchor = .init(focused: {
+                var owner: pid_t = 0
+                return AXUIElementGetPid(element, &owner) == .success && owner == pid
+                    && AXUIElementGetPid(window as! AXUIElement, &owner) == .success && owner == pid
+                    && hasFocus(systemCheck: true) == true
+                    && sameFocus(element, kAXWindowAttribute, window) == true
+            }, empty: {
+                guard (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue == 0
+                else { return false }
+                // A visible nonzero raw selection contradicts an empty field,
+                // even when the ordinary logical range lookup failed.
+                guard let value = read(element, kAXSelectedTextRangeAttribute) else { return true }
+                var raw = CFRange()
+                return CFGetTypeID(value) == AXValueGetTypeID()
+                    && AXValueGetValue(value as! AXValue, .cfRange, &raw)
+                    && raw.location == 0 && raw.length == 0
+            }, editor: {
+                editor(element, pid: pid, diagnostics: diagnostics) { hasFocus(systemCheck: true) }
+            })
+        }
+        var field = editor(element, pid: pid, diagnostics: diagnostics,
+                           unavailable: { onUnavailable?(anchor) }) {
+            hasFocus(systemCheck: requireWindow)
+        }
+        field?.anchor = anchor
+        return field
     }
 
     private static func read(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -651,16 +700,28 @@ extension DropEditTarget.Field {
         return CFEqual(current, expected)
     }
 
-    static func editor(_ element: AXUIElement, pid: pid_t, focused: @escaping () -> Bool?) -> Self? {
+    static func editor(_ element: AXUIElement, pid: pid_t, diagnostics: DropEditDiagnostics? = nil,
+                       unavailable: (() -> Void)? = nil, focused: @escaping () -> Bool?) -> Self? {
         AXUIElementSetMessagingTimeout(element, 0.075)
         var owner: pid_t = 0
         var writable = DarwinBoolean(false)
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
-              let role = read(element, kAXRoleAttribute) as? String,
-              [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
-              read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              let role = read(element, kAXRoleAttribute) as? String else {
+            diagnostics?.missedCapture(.inaccessible)
+            unavailable?()
+            return nil
+        }
+        guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role) else {
+            diagnostics?.missedCapture(.notTextRole)
+            unavailable?()
+            return nil
+        }
+        guard read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
               AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &writable) == .success,
-              writable.boolValue else { return nil }
+              writable.boolValue else {
+            diagnostics?.missedCapture(.notEditable)
+            return nil
+        }
         func parameter(_ range: NSRange) -> AXValue? {
             var raw = CFRange(location: range.location, length: range.length)
             return AXValueCreate(.cfRange, &raw)

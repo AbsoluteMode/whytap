@@ -187,10 +187,11 @@ final class DropEditSession {
             verification(.confirmed)
             return Context(target: verified, route: route)
         }
-        arm(target.recipient, confirmation)
+        arm(target.recipient, confirmation, trace: target.offerDiagnostics)
     }
 
-    private func arm(_ recipient: AutoPasteEngine.RememberedTarget, _ confirmation: Task<Context?, Never>) {
+    private func arm(_ recipient: AutoPasteEngine.RememberedTarget, _ confirmation: Task<Context?, Never>,
+                     trace: DropEditDiagnostics?) {
         let deadline = now().advanced(by: .seconds(10))
         offer = Offer(recipient: recipient, expires: deadline, confirmation: confirmation)
         watcher = Task { [weak self] in
@@ -202,13 +203,23 @@ final class DropEditSession {
             let wheel = context.target.scroll.observe(context.target)
             defer { if let wheel { NSEvent.removeMonitor(wheel) } }
             let retryUntil = ContinuousClock.now.advanced(by: .milliseconds(700))
+            var last: DropEditDiagnostics.Offer?
+            defer { if Task.isCancelled { trace?.offer(.stopped) } }
             while !Task.isCancelled {
-                guard let self, self.now() <= deadline, self.enabled() else {
-                    self?.reset()
+                guard let self else { return }
+                guard self.now() <= deadline else {
+                    trace?.offer(.expired)
+                    self.reset()
+                    return
+                }
+                guard self.enabled() else {
+                    trace?.offer(.disabled)
+                    self.reset()
                     return
                 }
                 let check = context.target.check()
                 guard check != .focus else {
+                    trace?.offer(.field(.focus, eligible: false))
                     self.reset()
                     return
                 }
@@ -216,6 +227,11 @@ final class DropEditSession {
                 // visual only. The first request will recheck from scratch.
                 let display = check == .ready ? context.target
                     : check == .length ? context.target.withVerifiedSeparator() : nil
+                let observed = DropEditDiagnostics.Offer.field(check, eligible: display != nil)
+                if observed != last {
+                    trace?.offer(observed)
+                    last = observed
+                }
                 if self.offersEdit != (display != nil) { self.offersEdit = display != nil }
                 if check == .ready, ContinuousClock.now < retryUntil {
                     await context.target.prepareContinuation()
@@ -582,7 +598,7 @@ final class DropEditSession {
            let attempt = context.finalAttempt?.speech, attempt.utf16.count <= 512 {
             next.priorAttempts = Array(context.priorAttempts.suffix(2)) + [attempt]
         }
-        arm(target.recipient, Task { next })
+        arm(target.recipient, Task { next }, trace: context.diagnostics)
     }
 
     /// Keep a failed repeat's speech until abandonment or a successful Retry,

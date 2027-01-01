@@ -949,6 +949,8 @@ struct EdgeFanView: View {
                 EdgeEditLegend(hint: legend.hint, frame: legend.frame,
                                lightFrame: model.layout.rect(.orb, open: false))
                     .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
+                    .onAppear { DropEditDiagnostics.edge(.appeared) }
+                    .onDisappear { DropEditDiagnostics.edge(.disappeared) }
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
             }
             if model.allowsOnboardingHint {

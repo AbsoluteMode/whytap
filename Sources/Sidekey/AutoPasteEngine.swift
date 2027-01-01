@@ -231,6 +231,20 @@ final class AutoPasteEngine {
         !AppState.shared.screenshotActive &&
             flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
     }
+
+    /// Terminal translates the physical arrow key independently of the
+    /// synthetic Shift flag. Send only complete Shift-Left key sequences
+    /// to the checked chat, while the pending paste is still ours.
+    // WHY: docs/decisions/2026-12-26-drop-edit-terminal.md
+    func extendChatSelection(by count: Int, in target: RememberedTarget) -> Bool {
+        let left = "\u{1b}[1;2D"
+        guard count > 0, count <= DropUnicodeInput.eventLimit / left.utf16.count,
+              !Task.isCancelled, let claim, currentChangeCount() == claim.ownedChangeCount,
+              target.pid > 0, !isTerminated(target.pid), targetBundleID(target.pid) == "com.apple.Terminal",
+              permissionGranted(false), canPostLiveEdit, frontmostAppInfo()?.pid == target.pid else { return false }
+        return postUnicode(String(repeating: left, count: count), target.pid)
+    }
+
     private let frontmostAppInfo: FrontmostAppInfoFn
     private let activate: ActivateFn
     private let isTerminated: IsTerminatedFn

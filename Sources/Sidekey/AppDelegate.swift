@@ -1463,7 +1463,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func offerDropEdit(_ target: DropEditTarget, turnID: String = "unavailable") {
         guard let postProcessor else { return }
-        dropEdit.offer(target, verification: { status in
+        let probe = DropEditDiagnostics.PasteProbe()
+        dropEdit.offer(target, probe: probe, verification: { status in
+            if status == .unconfirmed {
+                probe.logFailure(turnID: turnID, log: Self.log)
+                return
+            }
             os_log("drop edit verification turn_id=%{public}@ status=%{public}@",
                    log: Self.log, type: .default, turnID, status.rawValue)
         }) { await postProcessor.repeatRoute() }

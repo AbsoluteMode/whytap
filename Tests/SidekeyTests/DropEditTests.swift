@@ -1216,6 +1216,33 @@ extension DropEditTests {
         }
     }
 
+    func testRepeatAppendsOnceWhenAnInlineBreakConsumesItsPlaceholder() async throws {
+        for changeBeforePaste in [false, true] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let context = try await longDraft(in: editor, session: session)
+            let first = editor.value
+            editor.paste("\n")
+            editor.value += "\n" // The editor exposes a final <br> after the caret.
+            let ready = await session.prepare(context)
+            XCTAssertEqual(ready, .ready)
+            XCTAssertEqual(context.target.previousDictation, first)
+            let result = DropEditRequest.Result(action: .append, text: first + " Next", chunk: "Next", formatting: .plain)
+            let engine = changeBeforePaste ? editor.engine() : editor.remoteEngine { editor.value.removeLast() }
+            editor.onCommandDown = { [weak editor] in editor?.value = first + "\nx" }
+            let sent = await session.applyLive(result, to: context, using: engine) { true }
+            await engine.waitForPendingRestore()
+            XCTAssertEqual(sent, !changeBeforePaste)
+            XCTAssertEqual(editor.pastes, changeBeforePaste ? 0 : 1)
+            XCTAssertEqual(editor.value, first + (changeBeforePaste ? "\nx" : "\nNext"))
+            if sent {
+                XCTAssertEqual(context.target.previousDictation, "Next")
+                XCTAssertTrue(context.target.matches())
+            }
+        }
+    }
+
     func testTypedSeparatorsKeepEditAndBothOnTheOriginalDictation() async throws {
         for separator in [" ", "  ", "\n"] {
             let editor = Editor()

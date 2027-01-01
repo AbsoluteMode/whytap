@@ -30,7 +30,7 @@ final class GeneralSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.toolbox.sidebarHome, .features)
         XCTAssertEqual(SettingsWindowTab.notifications.sidebarHome, .features)
         XCTAssertEqual(SettingsWindowTab.integrations.sidebarHome, .integrations)
-        XCTAssertEqual(SettingsWindowTab.backup.sidebarHome, .other)
+        XCTAssertEqual(SettingsWindowTab.backup.sidebarHome, .integrations)
     }
 
     func testTabsThatLeftTheSidebarStillOpenFromLinks() throws {
@@ -39,22 +39,11 @@ final class GeneralSettingsTests: XCTestCase {
             XCTAssertEqual(WhytapLink.request(for: url), .show(.settings(.tab(try XCTUnwrap(SettingsWindowTab(rawValue: tab))))))
             let selection = SettingsWindowSelection()
             selection.select(try XCTUnwrap(SettingsWindowTab(rawValue: tab)))
-            XCTAssertEqual(selection.selectedTab.rawValue, tab, "\(tab) is shown, not swapped for Features")
-        }
-    }
-
-    /// Notifications left General: every notification setting is on Notify.
-    func testGeneralLeadsToBackupAndIntegrationsAndBack() {
-        XCTAssertEqual(SettingsOtherView.moreRows.map(\.tab), [.backup, .integrations])
-        XCTAssertFalse(SettingsOtherView.moreRows.map(\.title).contains("Notifications"))
-        let selection = SettingsWindowSelection(selectedTab: .other)
-        for row in SettingsOtherView.moreRows {
-            selection.follow(.tab(row.tab))
-            XCTAssertEqual(selection.selectedTab, row.tab)
-            XCTAssertEqual(selection.backLink?.title, "General")
-            selection.goBack()
-            XCTAssertEqual(selection.selectedTab, .other)
-            XCTAssertNil(selection.backLink)
+            if tab == "backup" {
+                XCTAssertEqual(selection.page, .integration(.backup))
+            } else {
+                XCTAssertEqual(selection.selectedTab.rawValue, tab)
+            }
         }
     }
 
@@ -77,19 +66,6 @@ final class GeneralSettingsTests: XCTestCase {
         }
     }
 
-    func testRenderTabsOutsideTheSidebarWithTheirBackLine() async throws {
-        let fixture = try await FeaturesFixture(.usual)
-        defer { fixture.cleanUp() }
-        let directory = FeaturesFixture.renderDirectory
-        for tab in [SettingsWindowTab.backup, .integrations] {
-            let selection = SettingsWindowSelection(selectedTab: .other)
-            selection.follow(.tab(tab))
-            try FeaturesFixture.render(fixture.shell(selection: selection),
-                                       size: NSSize(width: 960, height: 560), dark: false,
-                                       to: directory?.appendingPathComponent("\(tab.rawValue)-from-general.png"))
-        }
-    }
-
     func testRenderGeneralAndTheFeaturesList() async throws {
         let fixture = try await FeaturesFixture(.usual)
         defer { fixture.cleanUp() }
@@ -97,6 +73,11 @@ final class GeneralSettingsTests: XCTestCase {
         for dark in [false, true] {
             for tab in [SettingsWindowTab.other, .features] {
                 let selection = SettingsWindowSelection(selectedTab: tab)
+                if tab == .other {
+                    try FeaturesFixture.render(fixture.shell(selection: selection),
+                                               size: NSSize(width: 1040, height: 660), dark: dark,
+                                               to: directory?.appendingPathComponent("general-\(dark ? "dark" : "light")-1040.png"))
+                }
                 try FeaturesFixture.render(fixture.shell(selection: selection),
                                            size: NSSize(width: 960, height: 560), dark: dark,
                                            to: directory?.appendingPathComponent(

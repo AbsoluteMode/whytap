@@ -1,13 +1,13 @@
 # Backup and recovery
 
-Connect GitHub once in **Settings → Integrations → GitHub Backup**. Use an existing
+Connect GitHub once in **Settings → Integrations → Backup**. Use an existing
 GitHub CLI login or an access token. Whytap checks or creates the private
 **Whytap-Backup** repository. If you already have an **Exodia-Backup**
 repository from earlier versions, Whytap keeps using it, so every earlier
 backup stays available. Connecting does not upload user data. The
 [Agent’s GitHub connector](agent.md#connectors) has separate access.
 
-Open **Settings → General → Backup & sync** to check the status or manage backups.
+The same page shows the backup status and lets you save or restore a copy.
 
 - **Back up** saves everything listed below, including stored provider keys,
   encrypts it locally and verifies the GitHub upload. Save the code shown after

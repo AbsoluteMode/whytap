@@ -10,7 +10,6 @@ struct AgentSourcesSection: View {
     @ObservedObject var controller: SourcesController
     var allowActions = true
     var bypassMode = false
-    @StateObject private var copier = PromptCopier(copy: FeaturesEnvironment.copyToClipboard)
     @State private var adding = false
     @State private var review: AgentConnectorProposal?
 
@@ -31,71 +30,71 @@ struct AgentSourcesSection: View {
     """
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Ask Whytap")
-                        .font(.system(size: 15, weight: .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Connect " + IntegrationSection.serviceNames + " or a custom MCP server.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                IntegrationHeading(title: "Ask Whytap")
                 Spacer(minLength: 12)
                 MacButton(title: "Add connector…", style: .primary) { adding = true }
                     .fixedSize()
             }
-            .padding(.bottom, 12)
+            if let error = controller.error {
+                Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             MacCard {
+                if controller.sources.isEmpty && controller.proposals.isEmpty && controller.error == nil {
+                    MacRow(title: "No connectors yet", subtitle: "Add a service or folder for the Agent to use.") {
+                        Image(systemName: "link").foregroundStyle(MacSettingsTheme.text2)
+                            .frame(width: 22).accessibilityHidden(true)
+                    } trailing: { EmptyView() }
+                }
+                ForEach(controller.sources) { record in
+                    if record.id != controller.sources.first?.id { MacRowSeparator() }
+                    SourceRow(controller: controller, record: record,
+                              status: controller.statuses[record.id] ?? .off, bypassMode: allowActions && bypassMode)
+                }
                 ForEach(controller.proposals) { proposal in
-                    MacRow(title: proposal.name) {
+                    if !controller.sources.isEmpty || proposal.id != controller.proposals.first?.id { MacRowSeparator() }
+                    MacRow(title: proposal.name, subtitle: "Pending review") {
+                        Image(systemName: "clock").foregroundStyle(MacSettingsTheme.text2)
+                            .frame(width: 22).accessibilityHidden(true)
+                    } trailing: {
                         MacButton(title: "Review…", style: .tinted) { review = proposal }
                             .fixedSize()
                             .accessibilityLabel("Review \(proposal.name)")
                     }
-                    MacRowSeparator()
                 }
-                ForEach(controller.sources) { record in
-                    SourceRow(controller: controller, record: record,
-                              status: controller.statuses[record.id] ?? .off, bypassMode: allowActions && bypassMode)
-                    MacRowSeparator()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if controller.sources.contains(where: { $0.access == .askBeforeSending }) {
+                    Label {
+                        Text(allowActions ? SourceRow.sendingNote(bypassMode: bypassMode) : "Read only while “Allow file edits and commands” is off.")
+                    } icon: {
+                        Image(systemName: allowActions && bypassMode ? "exclamationmark.triangle" : "hand.raised")
+                            .frame(width: 16)
+                    }
                 }
+                Label {
+                    Text(Self.footnote)
+                } icon: {
+                    Image(systemName: "info.circle").frame(width: 16)
+                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(MacSettingsTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 6)
+            MacCard {
                 MacRow(title: "Web", subtitle: "Public links. Search depends on your model.") {
                     Image(systemName: "globe").foregroundStyle(MacSettingsTheme.text2)
                         .frame(width: 22).accessibilityHidden(true)
                 } trailing: {
                     Text("Built in").font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
                 }
-                MacRowSeparator()
-                MacRow(title: "Set up with Claude Code or Codex") {
-                    MacButton(title: copier.copied ? "Copied" : "Copy prompt") {
-                        copier.copy(Self.setupPrompt)
-                    }
-                    .fixedSize()
-                    .help("Paste into Claude Code or Codex and tell it what to connect.")
-                    .accessibilityLabel(copier.copied ? "Copied" : "Copy connector setup prompt")
-                }
             }
-            if controller.sources.contains(where: { $0.access == .askBeforeSending }) {
-                Text(allowActions ? SourceRow.sendingNote(bypassMode: bypassMode) : "Read only while “Allow file edits and commands” is off.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 6).padding(.top, 7)
-            }
-            Text(Self.footnote)
-                .font(.system(size: 11.5))
-                .foregroundStyle(MacSettingsTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 6).padding(.top, 7)
-            if let error = controller.error {
-                Text(error).font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.red)
-                    .padding(.horizontal, 6).padding(.top, 4)
-            }
+            .padding(.top, 8)
         }
         .task { controller.loadIfNeeded() }
-        .onDisappear { copier.cancel() }
         .sheet(item: $review) { proposal in
             AgentConnectorReviewSheet(controller: controller, proposal: proposal) {
                 // A slow connection can finish after a different review has opened.
@@ -228,19 +227,70 @@ struct SourceRow: View {
         return false
     }
 
-    private var canCheck: Bool {
+    var canCheck: Bool {
         record.access != .off && status != .connecting && !needsValue
+    }
+
+    var showsCheckAgain: Bool {
+        guard record.neverConnected, record.access != .off,
+              record.service == .gmail || record.service == .googleCalendar else { return false }
+        switch status {
+        case .notChecked, .failed, .connecting: return true
+        default: return false
+        }
+    }
+
+    private func checkAgain() {
+        guard canCheck else { return }
+        Task {
+            guard controller.statuses[record.id] != .connecting else { return }
+            await controller.check(record.id)
+        }
+    }
+
+    private var retry: some View {
+        MacButton(title: "Check again", style: .tinted, isEnabled: canCheck, action: checkAgain)
+            .fixedSize()
+            .accessibilityLabel("Check \(record.name) again")
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(record.name)
+                .font(.system(size: 13))
+                .foregroundStyle(MacSettingsTheme.text)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text2)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // A custom server may support sending without being a verified Telegram account.
+    // Only use the stored service or capabilities, never an arbitrary display name.
+    var symbol: String {
+        record.service?.settingsSymbol ?? (record.supportsSending ? "paperplane" : Self.symbol(record.kind))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacRow(title: record.name, subtitle: subtitle) {
-                Image(systemName: record.service?.settingsSymbol ?? Self.symbol(record.kind))
+            HStack(spacing: 11) {
+                Image(systemName: symbol)
                     .font(.system(size: 14))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .frame(width: 22)
                     .accessibilityHidden(true)
-            } trailing: {
+                if showsCheckAgain {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { summary.fixedSize(); retry }
+                        VStack(alignment: .leading, spacing: 6) { summary; retry }
+                    }
+                } else {
+                    summary
+                }
+                Spacer(minLength: 8)
                 HStack(spacing: 6) {
                     if status == .connecting { ProgressView().controlSize(.small) }
                     MacPopup(items: Self.accessOptions(supportsSending: record.supportsSending, bypassMode: bypassMode),
@@ -248,11 +298,13 @@ struct SourceRow: View {
                                  guard access != record.access else { return }
                                  editCredentials = false
                                  Task { await controller.setAccess(access, id: record.id) }
-                             }), minWidth: 105, maxWidth: 174, showsFeedback: true)
+                             }), minWidth: 174, maxWidth: 174, showsFeedback: true)
                         .accessibilityLabel("Access to \(record.name)")
                     actions
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             if record.service == nil && (needsValue || editCredentials) {
                 ConnectorCredentialFields(controller: controller, record: record, editing: $editCredentials)
                     .padding(.horizontal, 14)
@@ -265,8 +317,8 @@ struct SourceRow: View {
 
     var statusText: String {
         // Before the first successful tools/list, the Agent has no tool to trigger a check.
-        if status == .notChecked, record.neverConnected, record.service == .gmail || record.service == .googleCalendar {
-            return "To finish connecting, choose Check again from the … menu."
+        if status == .notChecked && showsCheckAgain {
+            return "Setup incomplete"
         }
         return status.text
     }
@@ -285,7 +337,7 @@ struct SourceRow: View {
 
     private var actions: some View {
         Menu {
-            Button("Check again") { Task { await controller.check(record.id) } }
+            Button("Check again", action: checkAgain)
                 .disabled(!canCheck)
             if record.service == nil && !record.secretNames.isEmpty {
                 Button("Change credentials…") { editCredentials = true }

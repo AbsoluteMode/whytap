@@ -75,7 +75,7 @@ final class SettingsFeaturesTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.allCases.map(\.rawValue),
                        ["features", "apiAndModels", "hotkeys", "permissions", "notes", "agentMode", "toolbox",
                         "notifications", "integrations", "backup", "other"])
-        XCTAssertEqual(SettingsWindowTab.availableCases.count, 8)
+        XCTAssertEqual(SettingsWindowTab.availableCases.count, 7)
     }
 
     func testFeaturesLinkOpensTheFeaturesTab() throws {

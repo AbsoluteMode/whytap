@@ -121,7 +121,6 @@ enum SettingsPage: Hashable {
         case .tab(.other): return "screen screenshot protection privacy sharing защита общие"
         case .tab(.apiAndModels): return "provider download local on device models by feature advanced модели провайдеры"
         case .tab(.permissions): return "accessibility screen recording keyboard microphone input monitoring system audio access доступ микрофон разрешения"
-        case .tab(.backup): return "backup sync restore резервная копия"
         case .tab(.integrations): return "connected apps integrations подключения интеграции"
         case .integration(let section): return section.aliases
         case .tab(.notes): return "past meetings transcripts записи встреч"
@@ -136,7 +135,7 @@ enum SettingsPage: Hashable {
     static let searchable = OverviewSection.pages + [
         .outputLanguage, .words, .edgeShortcuts, .tab(.notes),
         .tab(.hotkeys), .tab(.other), .tab(.permissions), .tab(.apiAndModels),
-        .models(.keys), .models(.hints), .models(.costs), .tab(.integrations), .tab(.backup), .help
+        .models(.keys), .models(.hints), .models(.costs), .tab(.integrations), .help
     ] + IntegrationSection.available.map(SettingsPage.integration)
 
     static func results(_ text: String) -> [Self] {

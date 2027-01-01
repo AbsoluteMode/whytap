@@ -145,7 +145,7 @@ struct TodoConnectorsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Task services")
+            IntegrationHeading(title: "Task services").padding(.bottom, 12)
             MacCard {
                 MacRow(title: Self.switchTitle, subtitle: Self.switchSubtitle) {
                     MacSwitch(isOn: Binding(get: { store.enabled }, set: { store.enabled = $0 }),

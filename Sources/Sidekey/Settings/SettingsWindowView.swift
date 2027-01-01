@@ -26,6 +26,7 @@ struct SettingsWindowView: View {
     let featuresEnvironment: FeaturesEnvironment?
     /// Integrations' Coding tools; tests pass fixed answers.
     let codingTools: CodingToolsAccess?
+    var identity: AppBuildIdentity = .current
     /// Owned here (not by `SettingsOtherView`) so the picker's options list
     /// survives tab switches — the detail pane recreates the tab views.
     @StateObject private var displayPickerViewModel = DisplayPickerViewModel()
@@ -108,7 +109,7 @@ struct SettingsWindowView: View {
     }
 
     var body: some View {
-        SidekeyAuroraWindow(title: AppBuildIdentity.current.settingsTitle, followsSystemAppearance: true) {
+        SidekeyAuroraWindow(title: identity.settingsTitle, followsSystemAppearance: true) {
             settingsShell
         }
         .frame(minWidth: 960, minHeight: 560)
@@ -178,7 +179,7 @@ struct SettingsWindowView: View {
                 .padding(.horizontal, SettingsSidebarStyle.horizontalPadding)
 
             VStack(alignment: .leading, spacing: 4) {
-                SettingsProjectFooter(identity: .current, updateController: AppState.shared.updateController,
+                SettingsProjectFooter(identity: identity, updateController: AppState.shared.updateController,
                                       whatsNew: .shared)
                 quitRow
             }
@@ -242,7 +243,7 @@ struct SettingsWindowView: View {
             NSApp.terminate(nil)
         } label: {
             HStack(spacing: 0) {
-                Text(AppBuildIdentity.current.quitActionTitle)
+                Text(identity.quitActionTitle)
                     .font(.system(size: SettingsSidebarStyle.labelFontSize, weight: .medium))
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -260,7 +261,7 @@ struct SettingsWindowView: View {
         }
         .buttonStyle(SettingsSidebarButtonStyle(focused: focusedSidebarControl == "quit"))
         .focused($focusedSidebarControl, equals: "quit")
-        .accessibilityLabel(AppBuildIdentity.current.quitActionTitle)
+        .accessibilityLabel(identity.quitActionTitle)
     }
 
     @ViewBuilder
@@ -296,15 +297,11 @@ struct SettingsWindowView: View {
                 privacyPreferences: privacyPreferences,
                 hoverStore: featuresEnvironment?.hoverStore,
                 openEdge: { selection.follow(.feature(.hover)) },
-                screenshotProtectionChanged: screenshotProtectionChanged,
-                open: { selection.follow(.tab($0)) }
+                screenshotProtectionChanged: screenshotProtectionChanged
             )
-        case .integrations:
+        case .integrations, .backup:
             SettingsIntegrationsView(selection: selection, environment: featuresEnvironment,
                                      codingTools: codingTools, backup: featuresEnvironment?.backup)
-        case .backup:
-            SettingsBackupView(model: featuresEnvironment?.backup ?? .shared,
-                               openIntegrations: { selection.follow(.integration(.backup)) })
         }
     }
 }
@@ -437,6 +434,7 @@ final class SettingsWindowSelection: ObservableObject {
         // External Help leaves the current page, search and Back path untouched.
         if destination == .help { visit(destination); return }
         let from = page
+        let destination = destination == .tab(.backup) ? SettingsPage.integration(.backup) : destination
         guard from != destination else { return }
         let path = history
         visit(destination)
@@ -478,6 +476,7 @@ final class SettingsWindowSelection: ObservableObject {
         let resolvedTab = selectedTab.resolved
         let availableTab = resolvedTab.isAvailable ? resolvedTab : SettingsWindowTab.defaultAvailable
         self.selectedTab = availableTab
+        if selectedTab == .backup { detail = .integration(.backup) }
         if let feature = selectedTab.featureScreen { shownFeature = feature }
         previousNonNotesTab = availableTab == .notes ? SettingsWindowTab.defaultAvailable : availableTab
         $notesController
@@ -489,7 +488,7 @@ final class SettingsWindowSelection: ObservableObject {
     func select(_ tab: SettingsWindowTab) {
         query = ""
         history.removeAll()
-        detail = nil
+        detail = tab == .backup ? .integration(.backup) : nil
         focusedFeature = nil
         requestedAPISection = nil
         let resolvedTab = tab.resolved
@@ -523,7 +522,7 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     /// Where a tab outside the sidebar leads back to: the screen it was
-    /// opened from (Meeting Notes for the notes) or General.
+    /// opened from (Meeting Notes for the notes).
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     var backLink: (title: String, tab: SettingsWindowTab, feature: AppFeature?)? {
         if selectedTab != .features, selectedTab != .notes, let from = history.last {
@@ -531,8 +530,7 @@ final class SettingsWindowSelection: ObservableObject {
         }
         switch selectedTab {
         case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
-        case .backup: return ("General", .other, nil)
-        case .integrations: return nil
+        case .integrations, .backup: return nil
         case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications, .toolbox: return nil
         }
     }

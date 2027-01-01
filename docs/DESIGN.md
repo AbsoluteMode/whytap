@@ -1367,9 +1367,15 @@ distinct keyboard focus ring. Disabled controls stay dim and ignore hover.
 The segmented controls also support left and right arrows.
 
 Open **Integrations** on **Connectors** for services the Agent can use.
+Show saved connectors first. Align the access menus and keep **Check again**
+beside an unfinished Google connection. Put service choices and the setup
+prompt in **Add connector**. Show the built-in Web separately.
+
 Put apps that use Whytap under **Plugins**. Keep **Calendars**, **To Do**
-and **GitHub Backup** separate so a person can see which feature gets
-access. A feature link or search result opens the relevant section.
+and **Backup** separate so a person can see which feature gets access.
+Group GitHub sign-in, backup, restore and sync together under **Backup**.
+General keeps Edge and screenshot protection. A feature link or search
+result opens the relevant section.
 When the user switches sections, Back still returns to the page they came from.
 
 See the [Settings](../.project-docs/decisions/2026-12-28-settings-overview.md)

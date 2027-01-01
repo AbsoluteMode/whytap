@@ -117,7 +117,7 @@ client. A different account can cause a `client_user_mismatch` error.
 Keep the file private.
 
 If you signed in to Gmail or Google Calendar but the Agent has no tools
-for that account, open **…** on its connector row and choose **Check again**.
+for that account, click **Check again** beside its status or in the **…** menu.
 Whytap reuses the saved sign-in and requests the tool list without reading
 messages or events.
 
@@ -130,7 +130,7 @@ account label** to name the connection. The Agent can see these labels.
 The Google Calendar connector lets the Agent look up events. To show a
 calendar in Edge, use [Integrations → Calendars](planner.md#unified-calendar).
 The GitHub connector reads repositories. Connect a [backup account](backup.md)
-separately under **Integrations → GitHub Backup**.
+separately under **Integrations → Backup**.
 
 Choose **Custom MCP server** to enter a command or server address.
 Local commands run with your Mac permissions. Check the command before
@@ -141,7 +141,7 @@ Your browser may request permission to send or create items. Whytap starts
 with read access even when the service grants more. To change accounts,
 remove the connection and sign in again.
 
-For a custom connector, choose **Copy prompt** and paste it into Claude Code
+For a custom connector, choose **Add connector → Copy prompt** and paste it into Claude Code
 or Codex. If the [Whytap plugin](customization/app-control.md#propose-an-agent-connector)
 is already available there, you can ask directly.
 

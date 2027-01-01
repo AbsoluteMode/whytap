@@ -2556,7 +2556,7 @@ recomputes it once before the first frame (keys can change with no
 notification, e.g. a credential-only Settings Sync round)
 (.project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md).
 The sidebar lists Overview, Shortcuts, General, Integrations, Models & keys
-and Permissions. Meeting notes opens saved notes. General opens Backup & sync.
+and Permissions. Meeting notes opens saved notes. Integrations includes Backup & sync.
 Help is in the footer. Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
 (SettingsWindowSelection.backLink). SettingsBackButton shows the destination
@@ -2572,8 +2572,9 @@ SettingsIntegrationsView hosts the existing connection editors. The sidebar
 and whytap://settings/integrations open Connectors when AgentSourcesGate
 allows it. SettingsPage.integration routes search and feature links to a
 specific IntegrationSection. Ask Whytap opens Connectors, Case opens Plugins,
-Calendar opens Calendars, To Do opens task services and Backup & sync opens
-GitHub Backup. Changing sections preserves the original Back destination.
+Calendar opens Calendars and To Do opens task services. The legacy backup
+link and searches for backup or restore open the same Backup section.
+Changing sections preserves the original Back destination.
 Plugins links back to the Case feature page. Case project permissions
 remain in the vault. WHY:
 .project-docs/decisions/2026-12-30-settings-integrations.md
@@ -4038,8 +4039,8 @@ bundle id, keychain service and feed), see `Sources/Sidekey/BuildConfig.swift`.
 
 ## User artifact backup
 
-Settings → Integrations → GitHub Backup connects GitHub using an existing CLI
-login or an access token. Settings → General → Backup & sync shows its
+Settings → Integrations → Backup connects GitHub using an existing CLI
+login or an access token. The same page shows its
 synchronization status, a GitHub Releases link and Back up /
 Restore backup. Back up always includes all supported user data and stored keys,
 except meeting audio and the History database (see below), uploads and verifies ciphertext, then displays the recovery code without a
@@ -4121,7 +4122,7 @@ data remain included. Names alone never exclude a directory and links are not
 followed. WHY:
 `.project-docs/decisions/2026-10-21-backup-tagged-caches.md`.
 
-Settings sync (Settings → General → Backup & sync → Sync settings between Macs, off by
+Settings sync (Settings → Integrations → Backup → Sync settings between Macs, off by
 default) keeps preferences and provider keys the same on Macs sharing one
 recovery code. SettingsSyncService keeps one document sealed with the backup
 key (AES-GCM, readable key ID) at whytap-sync/settings.v1.json

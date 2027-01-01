@@ -34,14 +34,18 @@ class ReadmeSetupTests(unittest.TestCase):
             self.assertNotIn("v3.0", visible)
 
             caption, = [t for t in labels if t.text == "Edit · Smart"]
-            column = [t for t in labels if t.text == "LLM"][-1].get("x")
-            self.assertEqual(caption.get("x"), column)
+            self.assertEqual(caption.get("x"), [t for t in labels if t.text == "LLM"][-1].get("x"))
             self.assertEqual(caption.get("text-anchor"), "middle")
             nodes = list(svg.getroot())
-            mark = nodes[nodes.index(caption)-1]
-            self.assertIsNotNone(mark.find("{*}circle"))
-            self.assertIsNotNone(mark.find('{*}path[@class="ink violet"]'))
-            self.assertEqual(mark.get("transform"), f"translate({column} {int(caption.get('y'))-25})")
+            label, detail, speech, llm = nodes[nodes.index(caption)-4:nodes.index(caption)]
+            self.assertEqual(label.text, "On this Mac")
+            self.assertEqual(detail.get("y"), (caption if layout == "phone" else label).get("y"))
+            mark_y = int(label.get("y")) - 5
+            for name, mark in (("Speech", speech), ("LLM", llm)):
+                column = [t for t in labels if t.text == name][-1].get("x")
+                self.assertIsNotNone(mark.find('{*}path[@class="ink violet"]'))
+                self.assertEqual(mark.get("transform"), f"translate({column} {mark_y})")
+            self.assertGreater(int(caption.get("y")) - mark_y, 20)
             self.assertLess(int(svg.getroot().get("height")) - int(labels[-1].get("y")), 30)
 
             for theme in ("light", "dark"):

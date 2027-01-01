@@ -163,14 +163,17 @@ def requirements(compact):
             row_height = 54 if compact else 56
         parts.append(rule(20, y, w-40))
         center = y + row_height//2
-        parts.append(line(20, center-4 if stacked else center+5, label, 13.5 if compact else 15, "mode"))
+        mark_y = center-9 if llm_tasks else center
+        label_y = center-4 if stacked else mark_y+5
+        note_y = center+16 if llm_tasks else center+13
+        parts.append(line(20, label_y, label, 13.5 if compact else 15, "mode"))
         if detail:
-            parts.append(line(20 if stacked else 166, center+13 if stacked else center+5,
+            parts.append(line(20 if stacked else 166, note_y if stacked else label_y,
                               detail, 12 if compact else 14, "note"))
-        parts.append(requirement_mark(columns[0], center, speech))
-        parts.append(requirement_mark(columns[1], center-9 if llm_tasks else center, llm))
+        parts.append(requirement_mark(columns[0], mark_y, speech))
+        parts.append(requirement_mark(columns[1], mark_y, llm))
         if llm_tasks:
-            parts.append(line(columns[1], center+16, " · ".join(llm_tasks),
+            parts.append(line(columns[1], note_y, " · ".join(llm_tasks),
                               11.5 if compact else 13, "scope", "middle"))
         return y + row_height
 

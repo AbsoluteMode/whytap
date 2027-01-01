@@ -268,6 +268,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
            !reasoningRefusals.contains(.openAI, model: trimmedModel) {
             directEffort = SmartDirectReasoning.openAIEffort(model: trimmedModel)
         }
+        let editFormat = DropEditResponseFormat(endpoint: endpoint)
         struct ChatRequest: Encodable {
             let model: String
             let messages: [OpenRouterChatMessage]
@@ -277,13 +278,15 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             let reasoning_effort: String?
             let service_tier: String?
             let provider: ProviderPreferences?
+            let response_format: DropEditResponseFormat?
         }
         func body(effort: String?) throws -> Data {
             try JSONEncoder().encode(
                 ChatRequest(model: trimmedModel, messages: messages,
                             temperature: endpoint.textAPI == .openAI ? nil : 0.1,
                             stream: false, reasoning: reasoning, reasoning_effort: effort,
-                            service_tier: endpoint.requestsPriority ? "priority" : nil, provider: provider)
+                            service_tier: endpoint.requestsPriority ? "priority" : nil, provider: provider,
+                            response_format: editFormat)
             )
         }
         func send() async throws -> (Data, URLResponse) {
@@ -372,7 +375,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             // was the reason, and this model gets none again. A status alone
             // does not prove it (a proxy can answer 200 with its own page).
             if refusedEffort { reasoningRefusals.record(.openAI, model: trimmedModel) }
-            return content
+            return editFormat?.tuple(from: content) ?? content
         } catch let error as OpenRouterLLMError {
             throw error
         } catch {

@@ -8,8 +8,47 @@ struct DropEditDiagnostics: Sendable {
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "drop-edit")
     let turnID: UUID
 
-    init(turnID: String? = nil) {
+    private let journal: DropEditJournal?
+
+    init(turnID: String? = nil, journal: DropEditJournal? = .owner) {
         self.turnID = turnID.flatMap(UUID.init(uuidString:)) ?? UUID()
+        self.journal = journal
+    }
+
+    /// Only this file can construct a line. Callers supply typed events,
+    /// never interpolated strings, an editor value or a provider error.
+    struct Entry: Sendable {
+        let line: String
+        fileprivate init(_ name: StaticString, _ id: UUID, _ fields: String) {
+            line = "\(name) turn_id=\(id.uuidString) \(fields)"
+        }
+    }
+
+    private func log(_ name: StaticString, _ fields: String) {
+        let entry = Entry(name, turnID, fields)
+        os_log("%{public}@", log: Self.log, type: .default, entry.line)
+        journal?.append(entry)
+    }
+
+    enum Live: String {
+        case retry, confirmed, blocked, superseded, unconfirmed, cancelled, deferred, alreadyApplied, emptyRepeat
+    }
+
+    func live(_ event: Live) {
+        log("live", "event=\(event.rawValue)")
+    }
+
+    enum Placeholder: String { case none, newline, marker }
+
+    private static func saveVerification(turnID: String, check: DropEditTarget.Check, attempts: Int,
+                                         lengthDelta: Int?, caretDelta: Int?, selectionLength: Int?,
+                                         start: Int, tail: Int, placeholder: Placeholder) {
+        guard let id = UUID(uuidString: turnID) else { return }
+        func value(_ number: Int?) -> String { number.map(String.init) ?? "na" }
+        DropEditJournal.owner?.append(Entry("verification", id,
+            "check=\(check.rawValue) attempts=\(attempts) length_delta=\(value(lengthDelta)) " +
+            "caret_delta=\(value(caretDelta)) selection_length=\(value(selectionLength)) " +
+            "start=\(start) tail=\(tail) placeholder=\(placeholder.rawValue)"))
     }
 
     /// One initial paste. Reuse the verification reads, never query the editor
@@ -22,6 +61,15 @@ struct DropEditDiagnostics: Sendable {
         private(set) var caretDelta: Int?
         private(set) var selectionLength: Int?
         private var started: ContinuousClock.Instant?
+        private(set) var start = 0
+        private(set) var tail = 0
+        private(set) var placeholder: DropEditDiagnostics.Placeholder = .none
+
+        func bind(start: Int, tail: Int, placeholder: DropEditDiagnostics.Placeholder) {
+            self.start = start
+            self.tail = tail
+            self.placeholder = placeholder
+        }
 
         func beginAttempt() {
             if started == nil { started = .now }
@@ -48,18 +96,21 @@ struct DropEditDiagnostics: Sendable {
             guard let first, let last, let started else { return }
             let elapsed = started.duration(to: .now).components
             let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+            DropEditDiagnostics.saveVerification(turnID: turnID, check: last, attempts: attempts,
+                lengthDelta: lengthDelta, caretDelta: caretDelta, selectionLength: selectionLength,
+                start: start, tail: tail, placeholder: placeholder)
             // A matching read can still be waiting for a stable trailing break.
-            os_log("drop edit verification turn_id=%{public}@ status=unconfirmed first_check=%{public}@ check=%{public}@ attempts=%{public}d elapsed_ms=%{public}lld length_delta=%{public}@ caret_delta=%{public}@ selection_length=%{public}@",
+            os_log("drop edit verification turn_id=%{public}@ status=unconfirmed first_check=%{public}@ check=%{public}@ attempts=%{public}d elapsed_ms=%{public}lld length_delta=%{public}@ caret_delta=%{public}@ selection_length=%{public}@ start=%{public}d tail=%{public}d placeholder=%{public}@",
                    log: log, type: .default, UUID(uuidString: turnID)?.uuidString ?? "unavailable",
                    first == .ready ? "pending_break" : first.rawValue,
                    last == .ready ? "pending_break" : last.rawValue, attempts, ms,
                    lengthDelta.map(String.init) ?? "na", caretDelta.map(String.init) ?? "na",
-                   selectionLength.map(String.init) ?? "na")
+                   selectionLength.map(String.init) ?? "na", start, tail, placeholder.rawValue)
         }
     }
 
     struct Decision: Equatable, Sendable {
-        enum Status: String, Sendable { case invalidInput, cancelled, failed, rejected, accepted }
+        enum Status: String, Sendable { case invalidInput, cancelled, failed, rejected, waiting, accepted }
         enum Phase: String, Sendable { case single, preview, final }
         let mode: TranscriptionMode
         let correctionOnly: Bool
@@ -70,16 +121,21 @@ struct DropEditDiagnostics: Sendable {
         var action: DropEditRequest.Action?
         var status: Status = .invalidInput
         var outputCount: Int = 0
+        var elapsedMS: Int64 = 0
+        var responseBytes = 0
+        var repairedEnvelope = false
+        var retry = false
     }
 
     func decision(_ event: Decision) {
         // A superseded or stopped request is not a provider failure.
         let status: Decision.Status = event.status == .failed && Task.isCancelled ? .cancelled : event.status
-        os_log("decision turn_id=%{public}@ mode=%{public}@ policy=%{public}@ action=%{public}@ status=%{public}@ previous_chars=%{public}d speech_chars=%{public}d output_chars=%{public}d phase=%{public}@ reason=%{public}@",
-               log: Self.log, type: .default, turnID.uuidString, event.mode.rawValue,
-               event.correctionOnly ? "edit_only" : "automatic", event.action?.rawValue ?? "unknown",
-               status.rawValue, event.previousCount, event.speechCount, event.outputCount,
-               event.phase.rawValue, event.rejection?.rawValue ?? "none")
+        log("decision", "mode=\(event.mode.rawValue) policy=\(event.correctionOnly ? "edit_only" : "automatic") " +
+            "action=\(event.action?.rawValue ?? "unknown") status=\(status.rawValue) " +
+            "previous_chars=\(event.previousCount) speech_chars=\(event.speechCount) output_chars=\(event.outputCount) " +
+            "phase=\(event.phase.rawValue) reason=\(event.rejection?.rawValue ?? "none") " +
+            "elapsed_ms=\(event.elapsedMS) response_bytes=\(event.responseBytes) " +
+            "retry=\(event.retry ? 1 : 0) repaired_envelope=\(event.repairedEnvelope ? 1 : 0)")
     }
 
     enum Outcome: String {
@@ -92,27 +148,23 @@ struct DropEditDiagnostics: Sendable {
     }
 
     func delivery(_ outcome: Outcome, action: DropEditRequest.Action, newDraft: Bool, cached: Bool) {
-        os_log("delivery turn_id=%{public}@ action=%{public}@ outcome=%{public}@ new_draft=%{public}d cached=%{public}d",
-               log: Self.log, type: .default, turnID.uuidString, action.rawValue, outcome.rawValue,
-               newDraft ? 1 : 0, cached ? 1 : 0)
+        log("delivery", "action=\(action.rawValue) outcome=\(outcome.rawValue) new_draft=\(newDraft ? 1 : 0) cached=\(cached ? 1 : 0)")
     }
 
     func fieldBlocked(_ check: DropEditTarget.Check, cached: Bool) {
-        os_log("field_blocked turn_id=%{public}@ check=%{public}@ cached=%{public}d",
-               log: Self.log, type: .default, turnID.uuidString, check.rawValue, cached ? 1 : 0)
+        log("field_blocked", "check=\(check.rawValue) cached=\(cached ? 1 : 0)")
     }
 
     func ordinaryDrop(hadOffer: Bool) {
-        os_log("ordinary turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
-               turnID.uuidString, hadOffer ? "unverified" : "no_offer")
+        log("ordinary", "reason=\(hadOffer ? "unverified" : "no_offer")")
     }
+
     // This is local pipeline metadata. Never inspect a field or a view
     // for logging. Report only transitions the existing checks observed.
     enum Capture: String { case local, noRoute, noRecipient, focus, inaccessible, notTextRole, notEditable, range }
 
     func missedCapture(_ reason: Capture) {
-        os_log("capture turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
-               turnID.uuidString, reason.rawValue)
+        log("capture", "reason=\(reason.rawValue)")
     }
 
     enum Offer: Equatable {
@@ -129,8 +181,7 @@ struct DropEditDiagnostics: Sendable {
         case .disabled: check = "disabled"; eligible = false
         case .stopped: check = "stopped"; eligible = false
         }
-        os_log("offer turn_id=%{public}@ check=%{public}@ eligible=%{public}d",
-               log: Self.log, type: .default, turnID.uuidString, check, eligible ? 1 : 0)
+        log("offer", "check=\(check) eligible=\(eligible ? 1 : 0)")
     }
 
     enum Edge: String { case drop, otherWing, suppressed, requested, appeared, disappeared }

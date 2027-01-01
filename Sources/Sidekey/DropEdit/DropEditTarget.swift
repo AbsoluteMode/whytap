@@ -32,6 +32,12 @@ struct DropEditTarget {
         var element: AXUIElement?
         var insertDirect: (@MainActor (String) -> Bool)?
         var blankLineAdvance: (() -> CGFloat?)?
+        // Empty AX markers are evidence only at the original insertion point.
+        enum BlankMarker {
+            case empty(placeholderLength: Int?)
+            case lastLineBreak
+        }
+        var blankMarker: ((_ caret: Int, _ count: Int) -> BlankMarker?)?
         var terminalRow: DropEditTerminal.Row?
         var chatCommand: (() -> Bool)?
     }
@@ -87,6 +93,7 @@ struct DropEditTarget {
     private var blankLineAdvance: CGFloat?
     private var length: Int
     private var mayConsumeEmptyLine = false
+    private var hasBlankMarker = false
     private var terminalOrigin: DropEditTerminal.Origin?
     private var terminal: DropEditTerminal?
     private(set) var terminalRowEnds: [Int]?
@@ -175,10 +182,28 @@ struct DropEditTarget {
         // A blank contenteditable paragraph can expose its placeholder <br>
         // as a single AX newline. WebKit removes it on the first insertion.
         // A real newline in a native editor can stay, so verify both outcomes.
-        if selection.length == 0, count - selection.location == 1 {
-            let suffix = min(count, 2)
-            mayConsumeEmptyLine = field.text(NSRange(location: count - suffix, length: suffix))
-                == (suffix == 1 ? "\n" : "\n\n")
+        if selection.length == 0, selection.location < count {
+            let tail = count - selection.location
+            if tail == 1 {
+                let suffix = min(count, 2)
+                let end = field.text(NSRange(location: count - suffix, length: suffix))
+                mayConsumeEmptyLine = end == (suffix == 1 ? "\n" : "\n\n")
+                // A missing range read is not evidence by itself. A real
+                // adjacent character must never be mistaken for a blank.
+                if field.terminalRow == nil, !mayConsumeEmptyLine, end == nil || end == "" || end?.last == "\n" {
+                    switch field.blankMarker?(selection.location, count) {
+                    case .empty(let label):
+                        hasBlankMarker = selection.location == 0 && (label == 1 || end == "")
+                    case .lastLineBreak: hasBlankMarker = selection.location > 0
+                    case nil: break
+                    }
+                }
+            } else if field.terminalRow == nil, selection.location == 0, count <= 512,
+                      case .empty(let label) = field.blankMarker?(0, count) {
+                // Some editors expose a hint in the character count. Never
+                // read its apparent range or infer emptiness from its length.
+                hasBlankMarker = label == count
+            }
         }
         // The first paste can already exceed the scroll viewport. The empty
         // paragraph still gives us the real distance between two baselines.
@@ -487,7 +512,9 @@ struct DropEditTarget {
 
     /// The paste event is asynchronous even after the paste engine returns.
     func confirmed(afterShortening: Bool = false, probe: DropEditDiagnostics.PasteProbe? = nil) async -> Self? {
-        var retainedBreak = false
+        probe?.bind(start: range.location, tail: length - NSMaxRange(range),
+                    placeholder: hasBlankMarker ? .marker : mayConsumeEmptyLine ? .newline : .none)
+        var previousLength: Int?
         for _ in 0..<12 {
             if Task.isCancelled { return nil }
             probe?.beginAttempt()
@@ -500,25 +527,29 @@ struct DropEditTarget {
                 candidate.terminal = screen
                 candidate.length = count
             }
-            if mayConsumeEmptyLine, field.count() == NSMaxRange(range) {
-                candidate.length = NSMaxRange(range)
+            let end = NSMaxRange(range)
+            if hasBlankMarker || mayConsumeEmptyLine {
+                // A hint must disappear in full. One trailing line break
+                // can remain if the editor still exposes that exact break.
+                if length != end + 1 || field.count() == end { candidate.length = end }
+                candidate.mayConsumeEmptyLine = true
             }
-            // Pin the observed length for every subsequent check and edit.
-            candidate.mayConsumeEmptyLine = false
-            // AX can publish the words and caret one update before removing
-            // a blank paragraph's <br>. Only a still-present break needs a
-            // second matching read. Never adjust a confirmed draft later.
             candidate.pasteProbe = probe
             let result = candidate.check()
             candidate.pasteProbe = nil
             probe?.record(result)
             if result == .ready {
-                if !mayConsumeEmptyLine || candidate.length == NSMaxRange(range) || retainedBreak {
+                // A marker-only blank or a still-visible <br> can take an
+                // extra AX update. Pin two identical reads in these cases.
+                let needsStability = hasBlankMarker || (mayConsumeEmptyLine && candidate.length != end)
+                if !needsStability || previousLength == candidate.length {
+                    candidate.hasBlankMarker = false
+                    candidate.mayConsumeEmptyLine = false
                     return candidate
                 }
-                retainedBreak = true
+                previousLength = candidate.length
             } else {
-                retainedBreak = false
+                previousLength = nil
             }
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
         }
@@ -1128,6 +1159,25 @@ extension DropEditTarget.Field {
             guard read(paragraph, kAXRoleAttribute) as? String == kAXGroupRole,
                   let height = frame(paragraph)?.height, (9...60).contains(height) else { return nil }
             return height
+        }, blankMarker: { caret, count in
+            // Cross-check AXNumberOfCharacters against text markers before
+            // paste. Never guess a new offset from the post-paste length.
+            guard line == nil, offsets == nil, focused() == true,
+                  selection(element) == NSRange(location: caret, length: 0),
+                  (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue == count
+            else { return nil }
+            if caret > 0 {
+                guard count == caret + 1, let last = emptyGroup(at: caret),
+                      last.index == last.count - 1 else { return nil }
+                return .lastLineBreak
+            }
+            guard let whole = markerRange(element), let selected = read(element, "AXSelectedTextMarkerRange"),
+                  CFGetTypeID(selected) == AXTextMarkerRangeGetTypeID(),
+                  CFEqual(whole, selected), CFEqual(AXTextMarkerRangeCopyStartMarker(whole),
+                                                   AXTextMarkerRangeCopyEndMarker(whole)),
+                  markerLength(element) == 0 else { return nil }
+            let label = read(element, kAXPlaceholderValueAttribute) as? String
+            return .empty(placeholderLength: label?.utf16.count)
         }, terminalRow: terminal ? { DropEditTerminal.screenRow(element, at: $0) } : nil,
            chatCommand: terminal ? {
             guard let window = read(element, kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),

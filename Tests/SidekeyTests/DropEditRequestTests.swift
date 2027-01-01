@@ -320,7 +320,7 @@ extension DropEditRequestTests {
         }
     }
 
-    func testWaitingIsOnlyForLiveSpeechAndProducesNoEditDecision() async throws {
+    func testWaitingIsOnlyForLiveSpeechAndLogsOneWaitWithoutAnEdit() async throws {
         let client = Client()
         let (processor, _, _) = processor(client)
         let offer = await processor.repeatRoute()
@@ -339,14 +339,19 @@ extension DropEditRequestTests {
                 try await run(live: true)
                 XCTFail("An unfinished command cannot produce an edit")
             } catch DropEditRequest.Failure.waiting {}
-            XCTAssertTrue(decisions.isEmpty)
+            XCTAssertEqual(decisions.map(\.status), [.waiting])
+            XCTAssertNil(decisions.first?.action)
+            XCTAssertEqual(decisions.first?.phase, .preview)
+            XCTAssertEqual(decisions.first?.responseBytes, client.reply.utf8.count)
+            XCTAssertFalse(try XCTUnwrap(decisions.first).retry)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(decisions.first).elapsedMS, 0)
             XCTAssertTrue(client.messages[0].content.contains(#"["wait",[],""]"#))
             do {
                 try await run(live: false)
                 XCTFail("Only a live request may wait")
             } catch DropEditRequest.Failure.invalid {}
             XCTAssertFalse(client.messages[0].content.contains(#""wait""#))
-            XCTAssertEqual(decisions.map(\.status), [.rejected])
+            XCTAssertEqual(decisions.map(\.status), [.waiting, .rejected])
         }
     }
 

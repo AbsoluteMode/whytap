@@ -31,6 +31,8 @@ final class DropEditSession {
         var liveMode: TranscriptionMode?
         var continuationOnly = true
         var liveUnconfirmed: DropEditRequest.Result?
+        // Set only by a clean endpoint. Batch recovery cannot rearm Edit.
+        var silentRepeat = false
         var blockedEdit: (remaining: String?, cached: Bool)?
         /// A complete preview can fill an empty audio Retry in History only.
         var retryPreview = ""
@@ -139,6 +141,7 @@ final class DropEditSession {
     private let now: () -> ContinuousClock.Instant
     @Published private(set) var offersEdit = false
     private var offer: Offer?
+    private var claimedDeadline: ContinuousClock.Instant?
     private var waiting: Task<Context?, Never>?
     private var active: Context?
     private var watcher: Task<Void, Never>?
@@ -192,8 +195,8 @@ final class DropEditSession {
     }
 
     private func arm(_ recipient: AutoPasteEngine.RememberedTarget, _ confirmation: Task<Context?, Never>,
-                     trace: DropEditDiagnostics?) {
-        let deadline = now().advanced(by: .seconds(10))
+                     trace: DropEditDiagnostics?, until originalDeadline: ContinuousClock.Instant? = nil) {
+        let deadline = originalDeadline ?? now().advanced(by: .seconds(10))
         offer = Offer(recipient: recipient, expires: deadline, confirmation: confirmation)
         watcher = Task { [weak self] in
             guard let context = await confirmation.value else {
@@ -254,6 +257,7 @@ final class DropEditSession {
         let visibleWhenPressed = offersEdit
         offer = nil
         reset()
+        claimedDeadline = candidate.expires
         awaitingFirstCheck = true
         let token = revision
         waiting = Task { [weak self] in
@@ -526,6 +530,19 @@ final class DropEditSession {
     func finishLive(_ context: Context, savedInterruption: Bool = false) -> Bool {
         guard active === context, enabled(), !context.writing, !context.isNewDraft,
               !context.mayHavePosted, context.pending == nil else { return false }
+        if context.silentRepeat {
+            // Only a silent, successfully ended recording may return the unused
+            // time. Keep spelling clues without replaying a closed take.
+            guard !Task.isCancelled, !savedInterruption, context.closed, context.liveOriginal == nil,
+                  context.finalAttempt == nil, context.liveSpeech.isEmpty, context.blockedEdit == nil,
+                  context.liveUnconfirmed == nil, let deadline = claimedDeadline, now() <= deadline,
+                  context.target.matches() else { return false }
+            let next = Context(target: context.target, route: context.route)
+            next.priorAttempts = context.priorAttempts
+            reset()
+            arm(next.target.recipient, Task { next }, trace: context.diagnostics, until: deadline)
+            return true
+        }
         if savedInterruption {
             guard context.closed, context.finalAttempt?.waiting == true else { return false }
         } else if context.blockedEdit != nil {
@@ -610,6 +627,7 @@ final class DropEditSession {
     }
 
     func pauseForRetry() {
+        claimedDeadline = nil
         verifiedDuringRecording = false
         awaitingFirstCheck = false
         watcher?.cancel()

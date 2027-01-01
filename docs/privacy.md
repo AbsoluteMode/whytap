@@ -33,22 +33,32 @@ acknowledgements. This can happen as you start the next sentence. A correction t
 earlier recognized words can send the original draft with the revised
 transcript. When you stop, Whytap settles any pending change and, for
 a valid final transcript and verified field, asks the selected Edit model
-once to check what remains. It sends the full instruction, earlier handled
+to check what remains. It sends the full instruction, earlier handled
 speech, the original dictated text and the latest verified draft, even
 when the draft looks complete. If a typed separator limited editing to a
-new dictated fragment, only that fragment's versions are shared. Additional
-requests can increase provider charges. Escape cancels the edit and can
+new dictated fragment, only that fragment's versions are shared. If a reply
+has an invalid format or an unexpected addition, Whytap can resend the
+request to the same model once per recording, during dictation or at Stop.
+Additional requests can increase provider charges. Escape cancels the edit and can
 restore the draft locally. It cannot retract data already sent.
 
 With Edit enabled, the local macOS log records whether a take used Edit,
 the action the model proposed, whether Whytap accepted it and whether the
-editor confirmed the change. These entries contain a random turn ID,
-character counts and fixed status labels. They omit the draft, dictation
-and model response text.
+editor confirmed the change. Entries can include a random turn ID, timings,
+text and response sizes, caret and range offsets, and fixed labels for waits,
+retries, local repairs and rejection reasons. They omit the draft, dictation,
+model response text and keys.
+
+Local arm64 builds with build composition metadata also cache timestamped
+Edit diagnostics in `~/Library/Caches/<bundle ID>/DropEdit/`, separately
+from History. The daily file stops growing at 512 KiB. On the first write
+of a UTC day or after relaunch, Whytap removes files outside the current
+and two preceding UTC dates. Older files can remain until the next write.
 
 Whytap verifies the field, text, length and caret locally using Accessibility.
-It may check up to two trailing characters for a blank web paragraph before
-insertion. Those characters stay on your Mac. Secure fields are excluded.
+It may check up to two trailing characters, text markers and the placeholder
+length to identify a blank field or paragraph before insertion. These
+checks stay on your Mac. Secure fields are excluded.
 The underline uses local positions and font metrics without screenshots.
 For wrapped paragraphs, Whytap can reuse the last line's measurements in
 the same field for up to 90 seconds. These measurements contain no words.
@@ -167,9 +177,10 @@ The entry includes no keystrokes, text or audio.
   address; these are not sent with the request or logged.
   Rich clipboard conversion for recognized chat apps runs on the Mac, using
   the same clipboard suppression and restore as ordinary dictation.
-- Logs go to the unified system log (`os_log`, subsystem
-  `com.rootwise.sidekey`). They never contain transcripts, prompts, replies
-  or keys; `Tests/SidekeyTests/LLM/LocalPathLoggingInvariantTests.swift`
+- Diagnostics use the unified system log (`os_log`, subsystem
+  `com.rootwise.sidekey`) and, in the local builds described above, the
+  [Edit cache](#edit-with-a-second-drop). They never contain transcripts,
+  prompts, replies or keys. `Tests/SidekeyTests/LLM/LocalPathLoggingInvariantTests.swift`
   enforces that for the provider paths that carry this content.
 - Planner tasks and local Whytap events stay in a private atomic JSON archive
   under Application Support/Sidekey/Planner. External calendar events are held

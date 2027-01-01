@@ -3519,6 +3519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     forgetDropKeyRefusal()
                 default: speech = ""
                 }
+                closed.silentRepeat = final != nil && Self.streamingTranscriptIsEmpty(speech) && liveEdit?.didFinishSilently == true
                 finishRecordedEdit(closed, transcript: speech, app: targetApp)
                 return
             }
@@ -3879,6 +3880,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Losing focus after a confirmed write only ends eligibility. A Retry
         // here could overwrite the user's subsequent typing.
         if !dropEdit.finishLive(context) { dropEdit.reset() }
+        else if context.silentRepeat { context.diagnostics.live(.emptyRepeat) }
         guard let visible = context.verifiedResult else {
             discardPendingRetry()
             if !context.liveSpeech.isEmpty {

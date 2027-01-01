@@ -297,8 +297,9 @@ Voice flow (Drop / dictation):
        when optional), discovered from the cached model catalog, and asks
        OpenRouter to sort providers of the selected model by throughput. Meeting
        summaries and custom endpoints retain their own defaults. The
-       formatting metadata read has a 1.5s caller deadline. Diagnostics stay in local os_log and contain
-       timings/counts/IDs only. WHY: docs/decisions/2026-09-07-smart-latency.md
+       formatting metadata read has a 1.5s caller deadline. Smart latency
+       diagnostics use local os_log and contain timings/counts/IDs only.
+       WHY: docs/decisions/2026-09-07-smart-latency.md
        On the direct Anthropic and OpenAI routes Smart (client profile .smart)
        sends the least reasoning the chosen model accepts (SmartDirectReasoning:
        Anthropic output_config.effort low, plus thinking between_tools on
@@ -456,8 +457,16 @@ Edit after Drop:
   that insertion through recording and final review.
   DropEditLive can use a partial after 350 ms of stable words and quiet
   audio, or a sentence that has stayed complete for 350 ms while its
-  successor changes. With sustained noise, unchanged words qualify after
-  700 ms. Case, spacing and trailing punctuation do not restart the timer.
+  successor changes. The 700 ms fallback requires stable words and a steady
+  microphone level. Case, spacing and trailing punctuation preserve the timer.
+  For a Smart append or combined change without terminal punctuation in
+  the transcript, hold the answer until a pause and 1,050 ms of stable
+  words. Check again just before posting. New speech can supersede the
+  fragment. At Stop, a nonempty final replaces a pending fragment.
+  Reassess an untranslated Smart continuation on new speech or at Stop
+  if the preview at least doubles the spoken length and adds 20 or more
+  characters. Compare the addition alone, excluding the previous draft.
+  WHY: docs/decisions/2026-12-31-edit-reliability.md
   An ordinary Drop can recheck missing Accessibility metadata once after
   the clipboard settles, before posting any keys. DropEditPreflight requires
   the original window and element, matching application and system focus,
@@ -485,17 +494,20 @@ Edit after Drop:
   and provider callbacks share one completion. First settle a matching
   live request and verify any write by reading the field back. An empty
   final can settle that request but cannot promote a preview to a command.
-  A cached answer awaiting delivery or a refused write blocks a new request.
+  A pending Smart fragment can give way to the final transcript. Any other
+  cached answer awaiting delivery or a refused write blocks a new request.
 
   On normal completion with a usable nonempty final and a verified target,
-  the selected Edit model gets exactly one final review, even after a
+  the selected Edit model reviews the complete take, even after a
   successful live edit, an acknowledgement, a wait or a failed live call.
   DropEditRequest sets recordingEnded and supplies the complete instruction
   (speech), the original dictated fragment (original), its latest verified
   text (previous) and any handled speech (precedingCommand). If a typed
   separator narrowed the range, DropEditSession.Context.reviewOriginal
   starts with the first verified version of that fragment. The separator
-  and adjacent text stay local.
+  and adjacent text stay local. If the same composer is empty before
+  review and a confirmed live change covers the final speech in the same
+  mode, finish without an incomplete notice. A clear cannot prove a send.
 
   The model can accept the draft, defer an ambiguous change or patch
   only what remains in previous, including a later reversal. After earlier
@@ -525,6 +537,8 @@ Edit after Drop:
   next verified offer as priorAttempts. A final wait or unchanged verdict
   can renew the offer without a paste. DropEditRequest encodes earlier
   attempts separately from the current recording's precedingCommand.
+  A successful silent repeat with no recognized words can restore these
+  clues on the unchanged target until the original offer expires.
   WHY: docs/decisions/2026-12-30-edit-clarifications.md
   DropEditRecovery resolves retained audio on the original speech route
   before closing the draft. Only a proven continuation qualifies for a
@@ -548,8 +562,7 @@ Edit after Drop:
   non-overlapping replacements locally and filters only new speech.
   For a standalone spoken term correction, a single verified term pair
   can cover every matching word in the current draft at Stop. The model
-  chooses the action and spelling. Only fixed phase and rejection labels
-  accompany the decision counts in local diagnostics.
+  chooses the action and spelling.
   WHY: docs/decisions/2026-12-30-edit-repeated-terms.md
   DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
   hesitation sounds in the new speech before the request. Fast append,
@@ -557,25 +570,36 @@ Edit after Drop:
   take keeps the unmodified transcript for History and Retry. A standalone
   Russian request to correct the message allows only edit patches as changes.
   Politeness and comma placement do not change this policy. The local
-  drop-edit log joins model decisions and delivery outcomes by turn UUID.
-  It records the action even if validation rejects it. The earlier
-  final-only flow could retry a cached answer. A closed live Edit
-  permits only recovery to History.
-  Edit asks for a single JSON array after the destination formatting rules.
+  drop-edit log joins decisions and delivery outcomes by turn UUID.
+  It records waits, proposed actions, rejection reasons, timing, sizes,
+  repairs and retries. Local arm64 builds with composition metadata also
+  cache these events in DropEditJournal. See [retention](privacy.md#edit-with-a-second-drop).
+  A closed live Edit permits only recovery to History.
+  Edit normally asks for a single JSON array after the destination formatting rules.
   It accepts one enclosing JSON or unlabelled Markdown fence and escapes
-  literal line breaks and tabs inside JSON strings locally. The complete
-  array still has to pass every action and patch check. A JSON parse error
-  counts as an unclear reply and leaves the draft unchanged.
+  literal line breaks and tabs inside JSON strings locally. Repair one
+  missing list bracket only for a single edit pair with an empty addition
+  and a closed outer tuple. Fast append can wait for words after “добавь”
+  and strip a leading “добавь, что”. A model echo must match the eligible
+  speech. The pasted words come from that speech.
+  A rejected envelope, patch shape or unexpected addition can trigger
+  one extra inference per recording, shared by live and final requests.
+  Only the repair on a custom Chat Completions server requests a strict
+  object schema. DropEditResponseFormat converts a matching object to the
+  usual tuple. All action, patch and field checks still apply.
+  WHY: docs/decisions/2026-12-31-edit-reliability.md
   In a live turn, an incompatible final answer follows the interrupted
   Edit path. The model distinguishes a spoken reversal from a request to
   the recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
   Append pastes only the suffix. Edit and both use a single native paste
   over the verified range. AutoPasteEngine checks the selection at
-  PID-targeted V-down and never restores focus for a repeat. Confirmation
+  PID-targeted V-down and never restores focus for a repeat.
   Completion renews the ten-second offer for a confirmed draft.
   Agent shortcuts stay independent.
-  DropEditTarget rechecks an ambiguous trailing blank paragraph on the
-  next AX poll before pinning the length for Edit. DropEditSession
+  DropEditTarget can account for a disappearing placeholder or blank
+  line break using pre-paste AX markers. A marker-based match or retained
+  break requires two consecutive matching reads. A length difference
+  alone cannot establish the insertion point. DropEditSession
   publishes eligibility while the verified draft matches.
   IslandAgentFlowStore combines it with the current Drop binding and
   gesture for the passive Edit hint in the idle island.

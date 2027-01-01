@@ -1,5 +1,11 @@
 import Foundation
 
+/// Only a rejected Edit response may request a constrained reply. This flag
+/// follows one inference task, never another feature using the same server.
+enum DropEditRepair {
+    @TaskLocal static var active = false
+}
+
 /// Stop ends capture. Settle pending work, then review the complete
 /// instruction against the confirmed draft before closing the editor.
 /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
@@ -65,6 +71,12 @@ final class DropEditLive {
     private static let pauseSeconds: TimeInterval = 0.35
     private var pause: DropAutoStopRule
     private var wordsChangedAt: TimeInterval?
+    private var lastLevel: Float?
+    private var levelChangedAt: TimeInterval?
+    private var settled = false
+    private var repairUsed = false
+    private var heardWords = false
+    private(set) var didFinishSilently = false
     private var sentence: (words: String, since: TimeInterval)?
     private var speech = ""
     private(set) var incompleteWindow = false
@@ -93,6 +105,8 @@ final class DropEditLive {
         var matchesSpeech = true
         var writeRefused = false
         var unanswered = false
+        var repairable = false
+        var provisionalAppend = false
         var finalReview = false
         // A failed field read consumes neither the request nor a cached
         // answer. Limit subsequent probes to the normal pause cadence.
@@ -151,6 +165,7 @@ final class DropEditLive {
         // The on-device decoder can still publish its last preview after
         // Stop. That preview must never be salvaged as a complete command.
         if shifted { incompleteWindow = true }
+        if !heardWords && text.contains(where: { !$0.isWhitespace }) { heardWords = true }
         guard phase == .recording else { return }
         let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed: String
@@ -170,6 +185,8 @@ final class DropEditLive {
         guard updateSpeech(trimmed) else { return }
         pause.transcriptChanged(trimmed, now: now)
         wordsChangedAt = now
+        settled = false
+        quiet = false
         // Track the end of a sentence independently of its still-changing
         // successor. The prefix must survive the same stability interval.
         let prefix = DropEditSpeechProgress.completedPrefix(in: trimmed)
@@ -215,6 +232,9 @@ final class DropEditLive {
     }
 
     private func supersede() {
+        if phase != .retired, let phrase, !writing, phrase.running || phrase.answer != nil {
+            bound?.diagnostics.live(.superseded)
+        }
         phrase = nil
         // Never interrupt read-back of a key event that may have landed.
         if !writing {
@@ -227,11 +247,17 @@ final class DropEditLive {
     func sample(level: Float, now: TimeInterval) -> Task<Void, Never>? {
         guard phase == .recording, isCurrent() else { return nil }
         pause.microphoneLevel(level, now: now)
-        // A rising noise floor can keep the microphone above the original
-        // quietest level for the rest of the take. Let the model decide
-        // whether unchanged words form a complete command after two windows.
-        let stable = wordsChangedAt.map { now - $0 >= 2 * Self.pauseSeconds } ?? false
-        quiet = pause.hasSpeechPause(now: now) || stable
+        // A recognizer may withhold words mid-sentence. A stable transcript
+        // can bridge steady background noise, not a changing voice level.
+        // WHY: docs/decisions/2026-12-31-edit-reliability.md
+        if level > 0 {
+            if let lastLevel, abs(lastLevel - level) > DropAutoStopRule.voiceMargin / 2 { levelChangedAt = now }
+            lastLevel = level
+        }
+        let steady = levelChangedAt.map { now - $0 >= 2 * Self.pauseSeconds } ?? true
+        let age = wordsChangedAt.map { now - $0 } ?? 0
+        quiet = pause.hasSpeechPause(now: now) || (steady && age >= 2 * Self.pauseSeconds)
+        settled = quiet && age >= 3 * Self.pauseSeconds
         guard !needsOverlap, !speech.isEmpty, !writing else { return nil }
 
         let candidate: String?
@@ -255,6 +281,20 @@ final class DropEditLive {
                     guard now >= next, candidate != nil || phrase.answer != nil else { return nil }
                     phrase.nextFieldProbe = now + Self.pauseSeconds
                     guard bound?.target.matches() == true else { return nil }
+                }
+                if phrase.repairable, !repairUsed, settled, !phrase.hasFollowingWords {
+                    return start(phrase)
+                }
+                if phrase.provisionalAppend && phrase.hasFollowingWords {
+                    // The rest arrived before a Smart fragment was posted.
+                    // Ask about the whole sentence without consuming its prefix.
+                    guard let candidate,
+                          case .continuation = DropEditSpeechProgress.delta(applied: phrase.words, current: candidate)
+                    else { return nil }
+                    supersede()
+                    let next = Phrase(candidate, selected)
+                    next.hasFollowingWords = candidate != speech
+                    return start(next)
                 }
                 if phrase.answer != nil {
                     return canWrite(phrase) ? start(phrase) : nil
@@ -320,7 +360,27 @@ final class DropEditLive {
                     // A correction can arrive during the field check. No
                     // request exists to preserve at this point.
                     guard command.matchesSpeech else { self.phrase = nil; return }
-                    command.answer = try await input.validated(self.infer(input, context, selected))
+                    let repair = command.repairable
+                    if repair {
+                        guard !self.repairUsed, command.finalReview ||
+                                (self.settled && !command.hasFollowingWords) else { return }
+                        self.repairUsed = true
+                        command.repairable = false
+                        context.diagnostics.live(.retry)
+                    }
+                    command.unanswered = false
+                    let proposed = try await DropEditRepair.$active.withValue(repair) {
+                        try await self.infer(input, context, selected)
+                    }
+                    command.answer = try input.validated(proposed)
+                    // A generated continuation can invent punctuation on a
+                    // partial sentence. Give the speaker another moment to
+                    // finish. Direct corrections retain the short pause.
+                    if proposed.action == .append || proposed.action == .both, selected == .smart, !command.finalReview,
+                       input.speech.last.map({ !".!?。！？".contains($0) }) == true {
+                        command.provisionalAppend = true
+                        if !self.settled { context.diagnostics.live(.deferred) }
+                    }
                     // The editor may have stopped publishing its selection
                     // during inference. Keep the answer until a verified
                     // write can start, without replaying a paste attempt.
@@ -330,6 +390,15 @@ final class DropEditLive {
                 }
             } catch let failure as FieldUnavailable {
                 guard self.isActive(command) else { return }
+                // The composer may have cleared after the verified live
+                // change. There is nothing left to deliver for identical
+                // speech. Never infer that a message was actually sent.
+                if failure.check == .empty, command.finalReview, command.answer == nil,
+                   !command.unanswered, context.verifiedResult != nil, context.liveMode == selected,
+                   DropEditSpeechProgress.delta(applied: context.liveSpeech, current: snapshot) == .unchanged {
+                    context.diagnostics.live(.alreadyApplied)
+                    return
+                }
                 command.nextFieldProbe = 0
                 context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
                 return
@@ -338,6 +407,12 @@ final class DropEditLive {
                 // A timeout or invalid reply must never revive a failed edit.
                 guard self.isActive(command) else { return }
                 command.unanswered = true
+                // One additional inference per recording, and only for
+                // response-shape errors before any attempted write. A wait,
+                // unsafe quote, provider error or timeout never qualifies.
+                if !self.repairUsed, case DropEditRequest.Failure.invalid(let reason) = error {
+                    command.repairable = [.envelope, .patchShape, .unexpectedAddition].contains(reason)
+                }
                 if command.finalReview, case DropEditRequest.Failure.waiting = error {
                     context.finalAttempt = (snapshot, true)
                 }
@@ -363,20 +438,25 @@ final class DropEditLive {
             defer { self.writing = false }
             let applied = await self.session.applyLive(answer, to: context, using: self.engine) { [weak self] in
                 guard let self, self.isActive(command), command.matchesSpeech else { return false }
+                if command.provisionalAppend { return self.canPostContinuation(command) }
                 return self.phase != .recording || self.quiet || command.hasFollowingWords
             }
             if applied {
+                command.provisionalAppend = false
+                context.diagnostics.live(.confirmed)
                 if !input.rebased && answer.action != .append { context.continuationOnly = false }
                 context.liveMode = selected
                 context.liveSpeech = snapshot
                 if command.finalReview { context.finalAttempt = (snapshot, false) }
             } else if context.mayHavePosted {
+                context.diagnostics.live(.unconfirmed)
                 self.unconfirmedSpeech = snapshot
                 context.liveUnconfirmed = answer
                 self.cancel()
             } else if self.isActive(command), !self.canWrite(command) {
                 command.answer = answer
             } else if self.isActive(command), command.matchesSpeech {
+                context.diagnostics.live(.blocked)
                 command.writeRefused = true
             }
         }
@@ -388,12 +468,19 @@ final class DropEditLive {
         phase != .retired && phrase === command && isCurrent() && selectedMode == command.mode && !Task.isCancelled
     }
 
+    // Recheck at the actual delivery boundary. Speech or Stop can arrive
+    // between selecting the draft and posting the paste.
+    private func canPostContinuation(_ command: Phrase) -> Bool {
+        phase == .recording && settled && !command.hasFollowingWords
+    }
+
     private func canWrite(_ command: Phrase) -> Bool {
         // Once the recognizer has confirmed the earlier phrase and begun
         // another, the speaker need not fall silent a second time.
         // While final recognition drains, keep a ready answer but do not
         // select text until the final words confirm its prefix.
         guard command.matchesSpeech, engine.canPostLiveEdit else { return false }
+        if command.provisionalAppend { return canPostContinuation(command) }
         return phase == .finishing || (phase == .recording && (quiet || command.hasFollowingWords))
     }
 
@@ -437,6 +524,7 @@ final class DropEditLive {
         }
         if let phrase, phrase.mode != selectedMode || !phrase.matchesSpeech { supersede() }
         phase = .finishing
+        didFinishSilently = final.isEmpty && !heardWords && !incompleteWindow
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -445,6 +533,11 @@ final class DropEditLive {
             }
             await self.operation?.value
             guard self.phase == .finishing, self.isCurrent() else { return }
+            if self.phrase?.provisionalAppend == true, self.phrase?.answer != nil, !final.isEmpty {
+                // No write has started. The complete final supersedes the
+                // provisional suffix, including when Stop raced its request.
+                self.supersede()
+            }
             if let phrase = self.phrase, phrase.answer != nil, self.canWrite(phrase) {
                 await self.start(phrase).value
             }
@@ -456,6 +549,9 @@ final class DropEditLive {
             let review = Phrase(final, self.selectedMode)
             review.finalReview = true
             await self.start(review).value
+            if self.isActive(review), review.repairable, !self.repairUsed {
+                await self.start(review).value
+            }
         }
         completion = task
         await task.value
@@ -491,6 +587,7 @@ final class DropEditLive {
     }
 
     func cancelAndSettleWrite() async {
+        bound?.diagnostics.live(.cancelled)
         cancel()
         await settleWrite()
     }

@@ -240,12 +240,12 @@ SETUP_ROWS = (  # feature, speech, text, priority
 # Subtitles use a single audio translation route across the two columns.
 SUBTITLES = "gpt-realtime-translate"
 LOCAL_TITLE = "Local models for Drop and Edit"
+LOCAL_MODEL = "Qwen3.5-4B"
 LOCAL_ROWS = (  # Edit uses the speech route of the active Drop mode.
     ("Drop Fast", "TinyASR", None),
-    ("Drop Smart", "TinyASR", "Smart (Mix05)"),
-    ("Edit", "Via Drop", "Edit (Edit06)"),
+    ("Drop Smart", "TinyASR", LOCAL_MODEL),
+    ("Edit", "Via Drop", LOCAL_MODEL),
 )
-LOCAL_MODEL = "Qwen3.5-4B"
 
 
 def setup_svg(theme, layout):
@@ -268,21 +268,19 @@ def setup_svg(theme, layout):
             out.append(_text(x, y+22, 14 if wide else 12, c["accent"], label, 600))
         return y+34
 
-    def row(y, feature, speech, model, priority=False, adapter=None):
-        extra = not wide and (priority or adapter)
+    def row(y, feature, speech, model, priority=False):
+        extra = not wide and priority
         height = 42 if wide else (52 if extra else 38)
         baseline = y + height//2 + 5
         out.append(_text(x0, baseline, size, c["ink"], feature, 600))
         out.append(_text(x1, baseline, size, c["sub"], speech or "—"))
         if model:
-            if wide and adapter:
-                model += " · " + adapter
             out.append(_text(x2, baseline - (9 if extra else 0), size, c["sub"], model))
         if wide and priority:
             out.append(f'<rect x="{w-x0-74}" y="{baseline-17}" width="74" height="24" rx="7" fill="{c["tint"]}"/>')
             out.append(_text(w-x0-37, baseline, 13, c["accent"], "Priority", 600, "middle"))
         if extra:
-            out.append(_text(x2, baseline+8, 12, c["accent"], adapter or "Priority", 600))
+            out.append(_text(x2, baseline+8, 12, c["accent"], "Priority", 600))
         return y+height
 
     def rule(y):
@@ -296,10 +294,10 @@ def setup_svg(theme, layout):
     rule(y)
     out.append(_text(x0, y+30, 18 if wide else 15, c["ink"], LOCAL_TITLE, 600))
     y = heading(y+48)
-    for i, (name, speech, adapter) in enumerate(LOCAL_ROWS):
+    for i, (name, speech, model) in enumerate(LOCAL_ROWS):
         if i:
             rule(y)
-        y = row(y, name, speech, LOCAL_MODEL if adapter else "—", adapter=adapter)
+        y = row(y, name, speech, model or "—")
     if not wide:
         y += 26
         out.append(_text(w/2, y-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
@@ -318,10 +316,10 @@ def setup_alt():
                  "Translation": "translation"}.get(name, name)
         parts.append(f"For {label}, I use {' and '.join(routes)}.")
     parts.extend([f"Subtitles use OpenAI {SUBTITLES} for audio translation.", LOCAL_TITLE + "."])
-    for name, speech, adapter in LOCAL_ROWS:
+    for name, speech, model in LOCAL_ROWS:
         route = "the active Drop speech model" if speech == "Via Drop" else speech
-        if adapter:
-            route += f" and {LOCAL_MODEL} · {adapter}"
+        if model:
+            route += f" and {model}"
         parts.append(f"{name} uses {route}.")
     return " ".join(parts)
 

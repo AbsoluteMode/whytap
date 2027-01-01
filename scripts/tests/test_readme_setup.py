@@ -14,7 +14,7 @@ spec.loader.exec_module(readme)
 
 
 class ReadmeSetupTests(unittest.TestCase):
-    def test_on_device_llm_and_custom_server_are_distinct_options(self):
+    def test_local_llm_scope_and_model_sources(self):
         guide = readme.README.read_text().split("## Get started", 1)[1].split("## Features", 1)[0]
         text = unescape(re.search(r'alt="(What you need\.[^"]+)"', guide)[1])
         for feature in ("Drop Fast", "Meeting Transcribe"):
@@ -23,20 +23,26 @@ class ReadmeSetupTests(unittest.TestCase):
             self.assertIn(f"For {feature}, use a speech model and an LLM.", text)
         self.assertIn("For Agent Text, use an LLM.", text)
         self.assertLess(text.index("BYOK"), text.index("On this Mac"))
-        local = "Whytap 3.0 supports a local LLM for Drop Smart and Edit on compatible Macs."
-        self.assertIn("On this Mac — Speech on Apple Silicon. Local LLM in Whytap 3.0.", text)
-        self.assertIn(local, text)
-        self.assertIn("Prefer your own server? Run Ollama or LM Studio.", text)
-        self.assertIn("choose On this Mac to download Parakeet Ultra", text)
-        self.assertIn("API keys → Custom server", text)
-        self.assertIn("Drop Smart → Text and for Edit", text)
+        self.assertIn("On this Mac — Speech on Apple Silicon. The local LLM supports Edit and Smart only.", text)
+        self.assertTrue(text.endswith("Self-hosted — Speech and LLM. OpenAI-compatible server."))
         for layout in ("wide", "phone"):
             svg = ElementTree.parse(readme.OUT / "edge" / f"models-{layout}.svg")
-            visible = " ".join("".join(t.itertext()) for t in svg.findall(".//{*}text"))
-            self.assertIn("On this Mac Speech on Apple Silicon v3.0", visible)
-            self.assertIn(local, visible)
-            self.assertIn("Prefer your own server? Run Ollama or LM Studio.", visible)
-            self.assertIn("API keys → Custom server", visible)
+            labels = svg.findall(".//{*}text")
+            visible = " ".join("".join(t.itertext()) for t in labels)
+            self.assertIn("On this Mac Speech on Apple Silicon Edit · Smart", visible)
+            self.assertTrue(visible.endswith("Self-hosted OpenAI-compatible server"))
+            self.assertNotIn("v3.0", visible)
+
+            caption, = [t for t in labels if t.text == "Edit · Smart"]
+            column = [t for t in labels if t.text == "LLM"][-1].get("x")
+            self.assertEqual(caption.get("x"), column)
+            self.assertEqual(caption.get("text-anchor"), "middle")
+            nodes = list(svg.getroot())
+            mark = nodes[nodes.index(caption)-1]
+            self.assertIsNotNone(mark.find("{*}circle"))
+            self.assertIsNotNone(mark.find('{*}path[@class="ink violet"]'))
+            self.assertEqual(mark.get("transform"), f"translate({column} {int(caption.get('y'))-25})")
+            self.assertLess(int(svg.getroot().get("height")) - int(labels[-1].get("y")), 30)
 
             for theme in ("light", "dark"):
                 summary = readme.OUT / f"free-api-summary-{layout}-{theme}.svg"
@@ -72,10 +78,8 @@ class ReadmeSetupTests(unittest.TestCase):
         providers, local = alt.split("Local models for Drop and Edit.")
         self.assertNotIn("TinyASR", providers)
         self.assertNotIn("Qwen", providers)
-        self.assertTrue(local.strip().startswith("Drop Fast uses TinyASR."))
-        self.assertIn("Drop Fast uses TinyASR.", local)
-        self.assertIn("Drop Smart uses TinyASR and Qwen3.5-4B · Smart (Mix05).", local)
-        self.assertIn("Edit uses the active Drop speech model and Qwen3.5-4B · Edit (Edit06).", local)
+        self.assertEqual(local.strip(), "Drop Fast uses TinyASR. Drop Smart uses TinyASR and Qwen3.5-4B. "
+                        "Edit uses the active Drop speech model and Qwen3.5-4B.")
 
         for layout in ("wide", "phone"):
             for theme in ("light", "dark"):
@@ -87,5 +91,9 @@ class ReadmeSetupTests(unittest.TestCase):
                     self.assertIn("Meetings Scribe v3 GPT-6.2 Sol Voice search", labels)
                     self.assertIn("Translation — GPT-6.1 Terra Priority", labels)
                     self.assertIn("Local models for Drop and Edit Feature Speech Language model Drop Fast TinyASR", labels)
-                    self.assertIn("Smart (Mix05)", labels)
-                    self.assertIn("Edit (Edit06)", labels)
+                    self.assertIn("Drop Smart TinyASR Qwen3.5-4B Edit Via Drop Qwen3.5-4B", labels)
+                    rows = [int(t.get("y")) for t in svg.findall("{*}text")
+                            if t.text in ("Drop Fast", "Drop Smart", "Edit")]
+                    self.assertEqual(rows[1]-rows[0], rows[2]-rows[1])
+                    self.assertEqual([int(t.get("y")) for t in svg.findall("{*}text") if t.text == "Qwen3.5-4B"],
+                                     rows[1:])

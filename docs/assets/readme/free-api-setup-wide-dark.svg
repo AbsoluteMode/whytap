@@ -43,9 +43,9 @@
 <path d="M26 428H770" stroke="#2b2d3e"/>
   <text x="26" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#f0f4f8">Drop Smart</text>
   <text x="246" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">TinyASR</text>
-  <text x="465" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">Qwen3.5-4B · Smart (Mix05)</text>
+  <text x="465" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">Qwen3.5-4B</text>
 <path d="M26 470H770" stroke="#2b2d3e"/>
   <text x="26" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#f0f4f8">Edit</text>
   <text x="246" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">Via Drop</text>
-  <text x="465" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">Qwen3.5-4B · Edit (Edit06)</text>
+  <text x="465" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#b5bfcd">Qwen3.5-4B</text>
 </svg>

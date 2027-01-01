@@ -43,24 +43,10 @@ MODELS = (
     ("Agent Text", False, True),
     ("Agent Voice", True, True),
 )
-# The version badge identifies the first release with on-device text processing.
-LOCAL_LLM_VERSION = "3.0"
 MODEL_SOURCES = (
-    ("BYOK", True, True, "Your provider’s API key"),
-    ("On this Mac", True, LOCAL_LLM_VERSION, "Speech on Apple Silicon"),
-    ("Self-hosted", True, True, "OpenAI-compatible server"),
-)
-
-MODEL_GUIDES = (
-    ("On-device processing", (
-        (f"*Whytap {LOCAL_LLM_VERSION}* supports a local LLM for", "*Drop Smart* and *Edit* on compatible Macs."),
-        ("For offline speech, choose *On this Mac*", "to download Parakeet Ultra."),
-    )),
-    ("Prefer your own server?", (
-        ("Run Ollama or LM Studio.", "Open *Settings → Models & keys*."),
-        ("Add it under *API keys → Custom server*.",),
-        ("In *Models → Advanced*, choose it for", "*Drop Smart → Text* and for *Edit*."),
-    )),
+    ("BYOK", True, True, "Your provider’s API key", None),
+    ("On this Mac", True, True, "Speech on Apple Silicon", ("Edit", "Smart")),
+    ("Self-hosted", True, True, "OpenAI-compatible server", None),
 )
 
 DEFS = """
@@ -146,9 +132,6 @@ def rule(x, y, width):
 
 
 def requirement_mark(x, y, needed):
-    if isinstance(needed, str):
-        return (f'<rect x="{x-21}" y="{y-10}" width="42" height="20" rx="6" class="wash"/>'
-                + line(x, y+4, f"v{needed}", 12.5, "strong", "middle"))
     if not needed:
         return f'<path d="M{x-5} {y}h10" class="ink" opacity=".45"/>'
     return (f'<g transform="translate({x} {y})"><circle r="10" class="wash"/>'
@@ -161,6 +144,7 @@ def requirements(compact):
     parts = ["""<style>
   .strong {fill:var(--ink);font-weight:600}
   .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
+  .scope {fill:var(--accent);font-weight:600}
 </style>"""]
 
     def section(y, title, rows):
@@ -172,9 +156,11 @@ def requirements(compact):
             y = model_row(y, *row)
         return y
 
-    def model_row(y, label, speech, llm, detail=None):
+    def model_row(y, label, speech, llm, detail=None, llm_tasks=None):
         stacked = compact and detail is not None
         row_height = (50 if stacked else 34) if compact else 36
+        if llm_tasks:
+            row_height = 54 if compact else 56
         parts.append(rule(20, y, w-40))
         center = y + row_height//2
         parts.append(line(20, center-4 if stacked else center+5, label, 13.5 if compact else 15, "mode"))
@@ -182,21 +168,16 @@ def requirements(compact):
             parts.append(line(20 if stacked else 166, center+13 if stacked else center+5,
                               detail, 12 if compact else 14, "note"))
         parts.append(requirement_mark(columns[0], center, speech))
-        parts.append(requirement_mark(columns[1], center, llm))
+        parts.append(requirement_mark(columns[1], center-9 if llm_tasks else center, llm))
+        if llm_tasks:
+            parts.append(line(columns[1], center+16, " · ".join(llm_tasks),
+                              11.5 if compact else 13, "scope", "middle"))
         return y + row_height
 
     y = section(0, "What you need", MODELS)
     parts.append(rule(20, y, w-40))
     y = section(y, "Model sources", MODEL_SOURCES)
-    parts.append(rule(20, y, w-40))
-    for title, steps in MODEL_GUIDES:
-        y += 30
-        parts.append(line(20, y, title, 15 if compact else 17, "title"))
-        for step in steps:
-            for phrase in step if compact else [" ".join(step)]:
-                y += 18 if compact else 21
-                parts.append(line(20, y, phrase, 13 if compact else 14, "note"))
-    height = y + 20
+    height = y + 8
     return svg(w, height, "\n".join([frame(w, height), *parts]), header=True)
 
 
@@ -206,15 +187,13 @@ def requirements_alt():
         models = [name for name, needed in (("a speech model", speech), ("an LLM", llm)) if needed]
         sentences.append(f"For {feature}, use {' and '.join(models)}.")
     sentences.append("Model sources.")
-    for label, speech, llm, detail in MODEL_SOURCES:
-        if isinstance(llm, str):
-            sentences.append(f"{label} — {detail}. Local LLM in Whytap {llm}.")
+    for label, speech, llm, detail, llm_tasks in MODEL_SOURCES:
+        if llm_tasks:
+            tasks = " and ".join(llm_tasks)
+            sentences.append(f"{label} — {detail}. The local LLM supports {tasks} only.")
         else:
             coverage = [name for name, available in (("Speech", speech), ("LLM", llm)) if available]
             sentences.append(f"{label} — {' and '.join(coverage)}. {detail}.")
-    for title, steps in MODEL_GUIDES:
-        sentences.append(title if title.endswith("?") else title + ".")
-        sentences.extend(" ".join(step).replace("*", "") for step in steps)
     return " ".join(sentences)
 
 

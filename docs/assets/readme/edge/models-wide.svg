@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="690" height="649" viewBox="0 0 690 649" id="dark">
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="492" viewBox="0 0 690 492" id="dark">
 
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
@@ -17,10 +17,11 @@
 </style>
 <style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
          --title:#f0f4f8;--body:#b5bfcd}</style>
-<rect class="paper" x=".5" y=".5" width="689" height="648" stroke="var(--line)" rx="14"/>
+<rect class="paper" x=".5" y=".5" width="689" height="491" stroke="var(--line)" rx="14"/>
 <style>
   .strong {fill:var(--ink);font-weight:600}
   .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
+  .scope {fill:var(--accent);font-weight:600}
 </style>
 <text x="20" y="34" text-anchor="start" font-size="19" class="title">What you need</text>
 <text x="475" y="33" text-anchor="middle" font-size="14" class="strong">Speech</text>
@@ -63,21 +64,14 @@
 <g transform="translate(475 374)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <g transform="translate(615 374)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path stroke="var(--line)" d="M20 392h650"/>
-<text x="20" y="415" text-anchor="start" font-size="15" class="mode">On this Mac</text>
-<text x="166" y="415" text-anchor="start" font-size="14" class="note">Speech on Apple Silicon</text>
-<g transform="translate(475 410)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
-<rect x="594" y="400" width="42" height="20" rx="6" class="wash"/><text x="615" y="414" text-anchor="middle" font-size="12.5" class="strong">v3.0</text>
-<path stroke="var(--line)" d="M20 428h650"/>
-<text x="20" y="451" text-anchor="start" font-size="15" class="mode">Self-hosted</text>
-<text x="166" y="451" text-anchor="start" font-size="14" class="note">OpenAI-compatible server</text>
-<g transform="translate(475 446)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
-<g transform="translate(615 446)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
-<path stroke="var(--line)" d="M20 464h650"/>
-<text x="20" y="494" text-anchor="start" font-size="17" class="title">On-device processing</text>
-<text x="20" y="515" text-anchor="start" font-size="14" class="note"><tspan class="strong">Whytap 3.0</tspan> supports a local LLM for <tspan class="strong">Drop Smart</tspan> and <tspan class="strong">Edit</tspan> on compatible Macs.</text>
-<text x="20" y="536" text-anchor="start" font-size="14" class="note">For offline speech, choose <tspan class="strong">On this Mac</tspan> to download Parakeet Ultra.</text>
-<text x="20" y="566" text-anchor="start" font-size="17" class="title">Prefer your own server?</text>
-<text x="20" y="587" text-anchor="start" font-size="14" class="note">Run Ollama or LM Studio. Open <tspan class="strong">Settings → Models &amp; keys</tspan>.</text>
-<text x="20" y="608" text-anchor="start" font-size="14" class="note">Add it under <tspan class="strong">API keys → Custom server</tspan>.</text>
-<text x="20" y="629" text-anchor="start" font-size="14" class="note">In <tspan class="strong">Models → Advanced</tspan>, choose it for <tspan class="strong">Drop Smart → Text</tspan> and for <tspan class="strong">Edit</tspan>.</text>
+<text x="20" y="425" text-anchor="start" font-size="15" class="mode">On this Mac</text>
+<text x="166" y="425" text-anchor="start" font-size="14" class="note">Speech on Apple Silicon</text>
+<g transform="translate(475 420)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(615 411)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<text x="615" y="436" text-anchor="middle" font-size="13" class="scope">Edit · Smart</text>
+<path stroke="var(--line)" d="M20 448h650"/>
+<text x="20" y="471" text-anchor="start" font-size="15" class="mode">Self-hosted</text>
+<text x="166" y="471" text-anchor="start" font-size="14" class="note">OpenAI-compatible server</text>
+<g transform="translate(475 466)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(615 466)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 </svg>

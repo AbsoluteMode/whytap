@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="328" height="96" viewBox="0 0 328 96">
+  <rect x=".5" y=".5" width="327" height="95" rx="16" fill="#faf9fc" stroke="#e0dfe8"/>
+<path transform="translate(304 14)" d="M0 9 9 0M1 0h8v8" fill="none" stroke="#7254b5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg x="14" y="16" width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M16 8.016A8.522 8.522 0 008.016 16h-.032A8.521 8.521 0 000 8.016v-.032A8.521 8.521 0 007.984 0h.032A8.522 8.522 0 0016 7.984v.032z" fill="url(#prefix__paint0_radial_980_20147)"/><defs><radialGradient id="prefix__paint0_radial_980_20147" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(16.1326 5.4553 -43.70045 129.2322 1.588 6.503)"><stop offset=".067" stop-color="#9168C0"/><stop offset=".343" stop-color="#5684D1"/><stop offset=".672" stop-color="#1BA1E3"/></radialGradient></defs></svg>
+
+  <text x="42" y="32" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Google AI Pro &amp; Ultra</text>
+  <text x="14" y="61" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="600" fill="#7254b5">$10 / $40 / $100</text>
+  <text x="14" y="82" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#535e6d">Monthly · Cloud Billing required</text>
+</svg>

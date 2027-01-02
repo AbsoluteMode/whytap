@@ -346,22 +346,21 @@ def offline_alt():
             f"One {LOCAL_MODEL} model uses a {SMART_ADAPTER} for Drop Smart and an {EDIT_ADAPTER} for Edit.")
 
 
-# "Already paying?": the paid-plan offers in APIHintsView.hints (Claude Max &
-# Ultra, ChatGPT Pro) include monthly API credit, and Whytap spends exactly that
-# credit with the user's own key. Maxim asked for it on 2026-11-21 and then for
-# the plain form: one line and two linked cards (logo, plan, credit), each to
-# the provider's own page about the offer, no other text and no competing apps.
-# The cards sit side by side on desktop and stack in narrow columns.
-# WHY: .project-docs/decisions/2026-11-21-free-api-report.md
+# The plan cards link to the provider's terms. Google's credit is shared
+# with Cloud services and must be claimed on a billing account.
+GOOGLE_PLAN = dict(provider="Google AI Pro & Ultra", assetName="model-google",
+                   allowance="$10 / $40 / $100", cadence="Monthly · Cloud Billing required",
+                   url="https://developers.google.com/profile/help/benefits")
 PLANS_TITLE = "API credits with your plan"
-PLAN_ORDER = ["model-openai", "claude-code"]  # as the title names them
+PLAN_ORDER = ["model-openai", "claude-code", "model-google"]
 PLAN_MARK = {"model-openai": "openai"}  # the app renamed this asset; the card keeps its published mark
 PLAN_LOGO = {"claude-code": "#d97757"}  # Anthropic's mark
-PLAN_SIZE = {"wide": (410, 100), "phone": (328, 96)}
+PLAN_SIZE = {"wide": (266, 118), "phone": (328, 96)}
 
 
 def paid_plans():
     plans = [o for o in offers() if o["access"] == "paidPlan" and o["category"] == "models"]
+    plans.append(GOOGLE_PLAN)
     plans.sort(key=lambda o: PLAN_ORDER.index(o["assetName"]))
     return plans
 
@@ -372,12 +371,12 @@ def plan_card(o, theme, layout):
     wide = layout == "wide"
     color = PLAN_LOGO.get(o["assetName"], c["line"])
     mark = PLAN_MARK.get(o["assetName"], o["assetName"])
-    pad = 20 if wide else 14
+    pad = 16 if wide else 14
     return linked_box(w, h, c, [
         logo(mark, color, pad, 16, 20),
         _text(pad+28, 32, 17 if wide else 16, c["ink"], o["provider"], 600),
-        _text(pad, 77, 27 if wide else 24, c["accent"], o["allowance"], 600),
-        _text(w-pad, 77, 15 if wide else 13, c["sub"], o["cadence"], anchor="end"),
+        _text(pad, 72 if wide else 61, 25 if wide else 22, c["accent"], o["allowance"], 600),
+        _text(pad, 97 if wide else 82, 14 if wide else 13, c["sub"], o["cadence"]),
     ])
 
 
@@ -389,7 +388,9 @@ def plan_html(o):
         for t in THEMES:
             emit(f"free-api-plan-{slug}-{lay}-{t}", plan_card(o, t, lay), OUT)
     alt = f"{o['provider']}: {o['allowance']} {o['cadence']}"
-    return f'<a href="{o["url"]}">' + responsive(f"plan-{slug}", alt, "49%") + "</a>"
+    if o == GOOGLE_PLAN:
+        alt = "Google AI Pro $10, Ultra 5x $40, Ultra 20x $100 per month. Cloud Billing required."
+    return f'<a href="{o["url"]}">' + responsive(f"plan-{slug}", alt, "32.5%") + "</a>"
 
 
 def section():

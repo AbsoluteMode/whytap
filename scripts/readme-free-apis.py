@@ -247,7 +247,6 @@ SETUP_ROWS = (  # Feature, speech, language model
     ("Edit", SPEECH, FLASH),
     ("Meetings", MEETING_SPEECH, HELIUM),
     ("Agent", SPEECH, HELIUM),
-    ("Voice search", SPEECH, None),
 )
 LOCAL_TITLE = "Offline setup"
 LOCAL_SPEECH = ("TinyASR", "Cohere Transcribe 2 Nano")

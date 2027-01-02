@@ -83,7 +83,8 @@ class ReadmeSetupTests(unittest.TestCase):
         self.assertIn("Helium’s project quota", text)
         alt = readme.setup_alt()
         self.assertNotIn("Priority", alt)
-        for feature in ("Drop Fast", "Drop Smart", "Edit", "Agent", "Voice search"):
+        self.assertNotIn("Voice search", alt)
+        for feature in ("Drop Fast", "Drop Smart", "Edit", "Agent"):
             self.assertIn(f"{feature} — ElevenLabs Scribe v3 Live", alt)
         self.assertEqual(alt.count("Gemini 3.5 Flash-Lite"), 2)
         self.assertIn("Meetings — Deepgram Nova-3 and Gemini Helium", alt)
@@ -97,6 +98,7 @@ class ReadmeSetupTests(unittest.TestCase):
                     svg = ElementTree.fromstring(readme.setup_svg(theme, layout))
                     labels = " ".join(t.text for t in svg.findall("{*}text"))
                     online, offline = labels.split("Offline setup")
+                    self.assertNotIn("Voice search", online)
                     for feature in ("Drop Smart", "Edit"):
                         self.assertIn(f"{feature} Scribe v3 Live Gemini 3.5 Flash-Lite", online)
                     self.assertIn("Meetings Deepgram Nova-3 Gemini Helium", online)

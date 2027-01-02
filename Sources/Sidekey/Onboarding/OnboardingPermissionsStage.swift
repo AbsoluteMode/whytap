@@ -139,7 +139,21 @@ struct OnboardingPermissionsStage: View {
         case .restart: return model.restartNote ?? "Restart Whytap to apply keyboard access."
         case .addWhytap where !model.requested.contains(.keyboard):
             return keyboardOnly ? "Use your shortcut to ask Whytap." : "Use your shortcut and insert text."
-        default: return keyboard.instruction(for: model.route?.goal) ?? ""
+        default:
+            if keyboardOnly { return keyboard.instruction(for: .call) ?? "" }
+            return Self.keyboardHint(for: keyboard)
+        }
+    }
+
+    // The shared page has space for two lines below the title, even while
+    // macOS is handling Allow. The separate Agent page has room for the full guide.
+    static func keyboardHint(for action: OnboardingAccessAction) -> String {
+        switch action {
+        case .addWhytap: return "Click + and add Whytap.\nChoose Override System Protections."
+        case .overrideProtection: return "Choose Override System Protections."
+        case .accessibility: return "Turn on Whytap in Accessibility."
+        case .inputMonitoring: return "Add Whytap in Input Monitoring."
+        default: return action.instruction ?? ""
         }
     }
 

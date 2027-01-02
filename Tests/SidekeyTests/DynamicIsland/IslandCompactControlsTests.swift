@@ -60,7 +60,7 @@ final class IslandCompactControlsTests: XCTestCase {
             bridge.setEnabled(false)
             bridge.setContext("fixture")
             var calls = [IslandHoverHitTargetID.UpdateAction]()
-            let geometry = IslandUpdateGeometry(stage: stage)
+            let geometry = IslandUpdateGeometry(stage: stage, edge: side)
             let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
                                                 leading: anchor.opensRight, update: geometry)
             let row = presentation.row(in: CGRect(x: 50, y: 42, width: 328, height: 38))
@@ -120,7 +120,7 @@ final class IslandCompactControlsTests: XCTestCase {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(false)
         let row = HStack(spacing: 0) {
-            IslandUpdateAvailablePill(displayVersion: "1", geometry: .init(stage: .available),
+            IslandUpdateAvailablePill(displayVersion: "1", geometry: .init(stage: .available, edge: .left),
                 onDownload: { XCTFail() }, onSkip: { XCTFail() }, onInstall: {}, onLater: {},
                 restartDeferralReason: nil, hitBridge: bridge)
         }

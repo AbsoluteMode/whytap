@@ -2196,8 +2196,10 @@ Idle dimming:
 Update flow (download-on-action):
   SPUUpdater (hourly, automaticallyDownloadsUpdates = FALSE) + custom
   IslandUpdateUserDriver: no Sparkle windows, everything in the island.
-  An available update appears as a 32 pt Liquid Glass button above the Edge light.
-  Hover or keyboard focus reveals × (Not now) without opening the tools.
+  An available update appears as a 32 pt Liquid Glass button beside the Edge light.
+  On either side of the screen, align the button with the light, 6 pt above
+  or below when space above runs out. Hover or keyboard focus reveals ×
+  (Not now) toward the screen interior without moving the button or opening the tools.
   Activating the arrow starts the download and replaces it in place with a
   passive CALayer spinner (IslandUpdateSpinner) that keeps rotating during
   main-thread stalls. When idle, Whytap installs the requested update and

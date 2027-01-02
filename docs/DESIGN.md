@@ -869,13 +869,15 @@ the user's example; typo correction and model aliases are outside this change.
 
 ## Update actions and first mouse — 2026-12-29
 
-Show only `arrow.down.to.line` in a 32 pt Liquid Glass circle above the
-resting Edge light. On a side edge, use the space below if the circle
-cannot fit above. At the top and bottom, place it toward the center of the
-screen. Keep both controls clear of corners and active panels.
+Show only `arrow.down.to.line` in a 32 pt Liquid Glass circle. On a side
+edge, align its outer edge with the light, 6 pt above it. If there is
+no room above, use the same gap below. At the top and bottom, place
+it toward the center of the screen. Keep both controls clear of corners
+and active panels.
 
-Hover or keyboard focus reveals a 22 pt × to the left of the arrow, even
-with hover tools off. Keep the arrow still and × visible while the pointer
+Hover or keyboard focus reveals a 22 pt ×, even with hover tools off.
+On the left edge, × appears to the right so the arrow can stay against
+the edge. Elsewhere × stays on the left. Keep × visible while the pointer
 crosses the gap. The gap and transparent corners pass clicks through.
 Activating the arrow starts the download. A passive spinner replaces it
 immediately. Reduce Motion uses a static glyph.

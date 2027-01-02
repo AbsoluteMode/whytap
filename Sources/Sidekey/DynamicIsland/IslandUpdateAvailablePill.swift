@@ -30,6 +30,7 @@ enum IslandUpdateHover: Equatable {
 // WHY: docs/DESIGN.md — Update actions and first mouse.
 struct IslandUpdateGeometry: Equatable {
     let stage: IslandUpdateAvailablePillStage
+    let edge: IslandPosition
     static let iconSize: CGFloat = 32
     static let closeSize: CGFloat = 22
     static let closeGap: CGFloat = 5
@@ -38,7 +39,7 @@ struct IslandUpdateGeometry: Equatable {
     var height: CGFloat { isIcon ? Self.iconSize : 38 }
 
     // The hit region is centered on the primary button. Its transparent
-    // padding keeps the primary centered when the left action appears.
+    // padding keeps the primary centered when the close button appears.
     var canvas: CGSize {
         isIcon ? CGSize(width: width + 2 * (Self.closeGap + Self.closeSize), height: height)
                : CGSize(width: 100, height: 43)
@@ -46,7 +47,9 @@ struct IslandUpdateGeometry: Equatable {
 
     private func secondaryFrame(in face: CGRect) -> CGRect {
         let dx = isIcon ? (width + Self.closeSize) / 2 + Self.closeGap : 39
-        return CGRect(x: face.midX - dx - Self.closeSize / 2,
+        // Keep the arrow flush with the light. Only the close disc goes inward.
+        let centerX = isIcon && edge == .left ? face.midX + dx : face.midX - dx
+        return CGRect(x: centerX - Self.closeSize / 2,
                       y: face.midY + (isIcon ? 0 : 13) - Self.closeSize / 2,
                       width: Self.closeSize, height: Self.closeSize)
     }

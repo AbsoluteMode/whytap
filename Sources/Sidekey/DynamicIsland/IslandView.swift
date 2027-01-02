@@ -573,7 +573,7 @@ struct IslandView: View {
         let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
             guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
             let stage = IslandUpdateAvailablePillStage(pending.stage)
-            return IslandUpdateGeometry(stage: stage)
+            return IslandUpdateGeometry(stage: stage, edge: edge.side)
         }
         let timer = appState.meetingRecordingActive
         let computerUse = appState.agentPhase == .executing && appState.agentUsingMac

@@ -231,7 +231,8 @@ def responsive(kind, alt, width, compact_suffix="-phone"):
 GEMINI = dict(provider="Google Gemini", category="models", assetName="model-google",
               allowance="Free tier", cadence="limits vary by model",
               url="https://aistudio.google.com/rate-limit", checked="2027-01-02")
-SETUP_TITLE = "Best free APIs for daily use"
+SETUP_TITLE = "free2use setup"
+API_TITLE = "Best free APIs for daily use"
 SETUP_DETAIL = "No billing required"
 SETUP_CHECKED = "2027-01-02"
 SETUP_KEYS = [("elevenlabs", "ElevenLabs"), ("model-google", "Gemini"),
@@ -255,21 +256,17 @@ SMART_ADAPTER = "Smart adapter"
 EDIT_ADAPTER = "Edit adapter"
 
 
-def setup_svg(theme, layout):
+def setup_svg(theme, layout, *, offline=False):
     c = THEMES[theme]
     wide = layout == "wide"
     w = WIDTH[layout]
     x0, x1, x2 = (26, 211, 465) if wide else (12, 103, 218)
     size = 16 if wide else 13
-    out = []
-    for i, (asset, name) in enumerate(SETUP_KEYS):
-        x = (26, 192, 324, 480)[i] if wide else (14, 177)[i % 2]
-        y = 19 if wide else 15 + i//2 * 30
-        mark = 20 if wide else 17
-        out += [logo(asset, c["line"], x, y, mark),
-                _text(x+mark+7, y+mark-4, 17 if wide else 15, c["ink"], name, 600)]
-    if wide:
-        out.append(_text(w-x0, 35, 14, c["sub"], display(SETUP_CHECKED), anchor="end"))
+    title = LOCAL_TITLE if offline else API_TITLE
+    out = [_text(x0, 30, 18 if wide else 15, c["ink"], title, 600)]
+    if offline or wide:
+        detail = "Apple Silicon" if offline else display(SETUP_CHECKED)
+        out.append(_text(w-x0, 30, 14 if wide else 12, c["sub"], detail, anchor="end"))
 
     def heading(y):
         out.append(f'<rect x="1" y="{y}" width="{w-2}" height="34" fill="{c["tint"]}" opacity=".65"/>')
@@ -301,41 +298,52 @@ def setup_svg(theme, layout):
             out.append(_text(x2, baseline+8, 12, c["accent"], badge, 600))
         return y+height
 
-    y = heading(60 if wide else 78)
-    for feature, speech, model in SETUP_ROWS:
-        search = f"{SEARCH} web search" if feature == "Agent" else None
-        y = row(y, feature, speech, model or "—", search)
+    if offline:
+        tiny, nano = LOCAL_SPEECH
+        speech = f"Drop selects {tiny} or {nano}"
+        condition = "based on your input language."
+        lines = [f"{speech} {condition}"] if wide else [speech, condition]
+        for i, line in enumerate(lines):
+            out.append(_text(x0, 52+i*17, 14 if wide else 12.5, c["sub"], line))
+        y = heading(70 if wide else 86)
+        y = row(y, "Drop Fast", "By language", "—")
         rule(y)
-    out.append(_text(x0, y+30, 18 if wide else 15, c["ink"], LOCAL_TITLE, 600))
-    out.append(_text(w-x0, y+30, 14 if wide else 12, c["sub"], "Apple Silicon", anchor="end"))
-    tiny, nano = LOCAL_SPEECH
-    speech = f"Drop selects {tiny} or {nano}"
-    condition = "based on your input language."
-    lines = [f"{speech} {condition}"] if wide else [speech, condition]
-    for i, line in enumerate(lines):
-        out.append(_text(x0, y+52+i*17, 14 if wide else 12.5, c["sub"], line))
-    y = heading(y+70 if wide else y+86)
-    y = row(y, "Drop Fast", "By language", "—")
-    rule(y)
-    y = row(y, "Drop Smart", "By language", LOCAL_MODEL, SMART_ADAPTER)
-    rule(y)
-    y = row(y, "Edit", "Via Drop", LOCAL_MODEL, EDIT_ADAPTER)
-    if not wide:
-        y += 26
-        out.append(_text(w/2, y-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
+        y = row(y, "Drop Smart", "By language", LOCAL_MODEL, SMART_ADAPTER)
+        rule(y)
+        y = row(y, "Edit", "Via Drop", LOCAL_MODEL, EDIT_ADAPTER)
+    else:
+        for i, (asset, name) in enumerate(SETUP_KEYS):
+            x = (26, 192, 324, 480)[i] if wide else (14, 177)[i % 2]
+            y = 48 if wide else 45 + i//2 * 30
+            mark = 20 if wide else 17
+            out += [logo(asset, c["line"], x, y, mark),
+                    _text(x+mark+7, y+mark-4, 17 if wide else 15, c["ink"], name, 600)]
+        y = heading(86 if wide else 108)
+        for i, (feature, speech, model) in enumerate(SETUP_ROWS):
+            if i:
+                rule(y)
+            search = f"{SEARCH} web search" if feature == "Agent" else None
+            y = row(y, feature, speech, model or "—", search)
+        if not wide:
+            y += 26
+            out.append(_text(w/2, y-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
     return _box(w, y+10, c, "\n".join(out))
 
 
 def setup_alt():
-    parts = [f"{SETUP_TITLE}. {SETUP_DETAIL}. {display(SETUP_CHECKED)}."]
+    parts = [f"{API_TITLE}. {SETUP_DETAIL}. {display(SETUP_CHECKED)}."]
     for name, speech, model in SETUP_ROWS:
         speech = f"ElevenLabs {speech}" if speech == SPEECH else speech
         parts.append(f"{name} — {speech}" + (f" and {model}." if model else "."))
-    parts.extend([f"Web search — {SEARCH}.", f"{LOCAL_TITLE} on Apple Silicon.",
-                  f"Drop Fast and Drop Smart use {LOCAL_SPEECH[0]} or {LOCAL_SPEECH[1]} based on the input language.",
-                  "Edit uses the active Drop speech model.",
-                  f"One {LOCAL_MODEL} model uses a {SMART_ADAPTER} for Drop Smart and an {EDIT_ADAPTER} for Edit."])
+    parts.append(f"Web search — {SEARCH}.")
     return " ".join(parts)
+
+
+def offline_alt():
+    return (f"{LOCAL_TITLE} on Apple Silicon. "
+            f"Drop Fast and Drop Smart use {LOCAL_SPEECH[0]} or {LOCAL_SPEECH[1]} based on the input language. "
+            "Edit uses the active Drop speech model. "
+            f"One {LOCAL_MODEL} model uses a {SMART_ADAPTER} for Drop Smart and an {EDIT_ADAPTER} for Edit.")
 
 
 # "Already paying?": the paid-plan offers in APIHintsView.hints (Claude Max &
@@ -414,6 +422,7 @@ def section():
         for t in THEMES:
             emit(f"free-api-summary-{lay}-{t}", banner(t, lay, newest), OUT)
             emit(f"free-api-setup-{lay}-{t}", setup_svg(t, lay), OUT)
+            emit(f"free-api-offline-{lay}-{t}", setup_svg(t, lay, offline=True), OUT)
     alt = ("; ".join(f"{way['title']} ({way['sub']})" for way in WAYS) + f". {QUOTAS} "
            + ", ".join(facts(newest)) + f". Similar paid apps cost about {PAID_YEARLY} a year; Whytap is $0.")
     return "\n".join([
@@ -449,6 +458,8 @@ def section():
         f"[Tavily](https://www.tavily.com/pricing) includes 1,000. Deepgram’s {allowances['Deepgram']} credit is a one-time offer. "
         f"Agent and meeting summaries share [Helium’s project quota]({GEMINI['url']}). "
         "Check [Gemini free-tier eligibility](https://aistudio.google.com/docs/billing) before you start.",
+        "",
+        f'<p align="center">{responsive("offline", offline_alt(), "100%")}</p>',
         "",
         "</details>",
     ]) + "\n"

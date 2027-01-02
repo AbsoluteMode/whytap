@@ -58,18 +58,19 @@ class ReadmeSetupTests(unittest.TestCase):
 
     def test_setup_images_and_accessible_text_are_current(self):
         text = readme.README.read_text()
-        self.assertIn(readme.responsive("setup", readme.setup_alt(), "100%"), text)
-        for layout in ("wide", "phone"):
-            for theme in ("light", "dark"):
-                with self.subTest(layout=layout, theme=theme):
-                    image = readme.OUT / f"free-api-setup-{layout}-{theme}.svg"
-                    self.assertIn(image.relative_to(ROOT).as_posix(), text)
-                    self.assertEqual(image.read_text(), readme.setup_svg(theme, layout))
-                    ElementTree.parse(image)
+        for kind, alt in (("setup", readme.setup_alt()), ("offline", readme.offline_alt())):
+            self.assertIn(readme.responsive(kind, alt, "100%"), text)
+            for layout in ("wide", "phone"):
+                for theme in ("light", "dark"):
+                    with self.subTest(kind=kind, layout=layout, theme=theme):
+                        image = readme.OUT / f"free-api-{kind}-{layout}-{theme}.svg"
+                        self.assertIn(image.relative_to(ROOT).as_posix(), text)
+                        self.assertEqual(image.read_text(), readme.setup_svg(theme, layout, offline=kind == "offline"))
+                        ElementTree.parse(image)
 
     def test_agent_and_codex_have_separate_setup_links(self):
         text = readme.README.read_text()
-        setup = text.split('alt="Best free APIs for daily use · ', 1)[1].split("</details>", 1)[0]
+        setup = text.split('alt="free2use setup · ', 1)[1].split("</details>", 1)[0]
         links = dict(re.findall(r'<a href="([^"]+)"><picture>.*?<img [^>]+alt="([^"]+)"', setup))
         self.assertIn("supports tools", links["docs/agent.md#connect"])
         self.assertIn("Codex", links["#plugins"])
@@ -77,11 +78,14 @@ class ReadmeSetupTests(unittest.TestCase):
     def test_free_and_offline_routes(self):
         text = readme.README.read_text().split("## Free to use", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("My setup", text)
-        self.assertIn("Best free APIs for daily use · No billing required", text)
-        self.assertIn("Free quotas apply", text)
+        self.assertIn("free2use setup · No billing required", text)
+        self.assertLess(text.index("free-api-setup-"), text.index("Free quotas apply"))
+        self.assertLess(text.index("Free quotas apply"), text.index("free-api-offline-"))
         self.assertIn("one-time offer", text)
         self.assertIn("Helium’s project quota", text)
         alt = readme.setup_alt()
+        self.assertTrue(alt.startswith("Best free APIs for daily use."))
+        self.assertNotIn("Offline setup", alt)
         self.assertNotIn("Priority", alt)
         self.assertNotIn("Voice search", alt)
         for feature in ("Drop Fast", "Drop Smart", "Edit", "Agent"):
@@ -90,14 +94,21 @@ class ReadmeSetupTests(unittest.TestCase):
         self.assertIn("Meetings — Deepgram Nova-3 and Gemini Helium", alt)
         self.assertIn("Agent — ElevenLabs Scribe v3 Live and Gemini Helium", alt)
         self.assertIn("Web search — Tavily", alt)
-        self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on the input language", alt)
-        self.assertIn("One Qwen3.5-4B model", alt)
+        local = readme.offline_alt()
+        self.assertTrue(local.startswith("Offline setup on Apple Silicon."))
+        self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on the input language", local)
+        self.assertIn("One Qwen3.5-4B model", local)
         for layout in ("wide", "phone"):
             for theme in ("light", "dark"):
                 with self.subTest(layout=layout, theme=theme):
                     svg = ElementTree.fromstring(readme.setup_svg(theme, layout))
-                    labels = " ".join(t.text for t in svg.findall("{*}text"))
-                    online, offline = labels.split("Offline setup")
+                    online = " ".join(t.text for t in svg.findall("{*}text"))
+                    local_svg = ElementTree.fromstring(readme.setup_svg(theme, layout, offline=True))
+                    offline = " ".join(t.text for t in local_svg.findall("{*}text"))
+                    self.assertTrue(online.startswith("Best free APIs for daily use "))
+                    self.assertTrue(offline.startswith("Offline setup Apple Silicon "))
+                    self.assertNotIn("Qwen", online)
+                    self.assertNotIn("Gemini", offline)
                     self.assertNotIn("Voice search", online)
                     for feature in ("Drop Smart", "Edit"):
                         self.assertIn(f"{feature} Scribe v3 Live Gemini 3.5 Flash-Lite", online)
@@ -105,9 +116,9 @@ class ReadmeSetupTests(unittest.TestCase):
                     self.assertIn("Agent Scribe v3 Live Gemini Helium Tavily web search", online)
                     self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on your input language.", offline)
                     self.assertIn("Drop Fast By language — Drop Smart By language Qwen3.5-4B Smart adapter", offline)
-                    rows = [t.get("y") for t in svg.findall("{*}text") if t.text in ("Drop Fast", "Drop Smart")]
-                    cells = [t.get("y") for t in svg.findall("{*}text") if t.text == "By language"]
-                    self.assertEqual(cells, rows[-2:])
+                    rows = [t.get("y") for t in local_svg.findall("{*}text") if t.text in ("Drop Fast", "Drop Smart")]
+                    cells = [t.get("y") for t in local_svg.findall("{*}text") if t.text == "By language"]
+                    self.assertEqual(cells, rows)
                     self.assertIn("Edit Via Drop Qwen3.5-4B Edit adapter", offline)
 
     def test_gemini_links_to_project_limits_beside_fixed_offers(self):

@@ -25,6 +25,28 @@ final class OpenRouterLLMClientTests: XCTestCase {
         super.tearDown()
     }
 
+    func testPartialAndEmbeddedFailuresNeverBecomeCompletedText() async throws {
+        for endpoint in [OpenAICompatibleLLMEndpoint.openAI(apiKey: "example"), .openRouter(apiKey: "example"),
+                         .custom(baseURL: URL(string: "https://fixture.invalid")!, apiKey: nil)] {
+            for (body, reason) in [
+                (#"{"choices":[{"message":{"content":"half"},"finish_reason":"length"}]}"#, ModelFailure.Kind.incomplete),
+                (#"{"choices":[{"error":{"code":503},"message":{"content":"half"}}]}"#, .unavailable),
+                (#"{"error":{"code":429,"type":"insufficient_quota"},"choices":[{"message":{"content":"half"}}]}"#, .billing)
+            ] {
+                StubURLProtocol.handler = { _ in (200, [:], Data(body.utf8)) }
+                do {
+                    _ = try await client.complete(endpoint: endpoint, model: "fixture",
+                                                   messages: [.init(role: "user", content: "prompt")])
+                    XCTFail("A fragment passed through")
+                } catch let failure as ModelFailure {
+                    XCTAssertEqual(failure.kind, reason)
+                    XCTAssertEqual(failure.preview, reason == .incomplete ? "half" : nil)
+                    XCTAssertFalse(failure.description.contains("half"))
+                }
+            }
+        }
+    }
+
     func testFreshTranslationClientsShareOnlyPublicCatalogMetadata() async throws {
         StubURLProtocol.handler = { request in
             XCTAssertEqual(request.url?.host, "fixture.invalid")
@@ -252,6 +274,10 @@ final class OpenRouterLLMClientTests: XCTestCase {
                 _ = try await client.complete(endpoint: .anthropic(apiKey: "key"), model: "selected",
                                                 messages: [.init(role: "user", content: "example")])
                 XCTFail("Expected incomplete output to fail")
+            } catch let failure as ModelFailure {
+                XCTAssertEqual(expected, .outputLimitReached)
+                XCTAssertEqual(failure, ModelFailure(.incomplete, preview: "partial"))
+                XCTAssertFalse(failure.description.contains("partial"))
             } catch { XCTAssertEqual(error as? OpenRouterLLMError, expected) }
         }
     }

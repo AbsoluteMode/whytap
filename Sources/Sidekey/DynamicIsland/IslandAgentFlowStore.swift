@@ -231,6 +231,7 @@ final class IslandAgentFlowStore: ObservableObject {
         case .finishing:
             return DropFace(wing: .acting, label: Self.finishingLabel)
         case .deliveryFailed:
+            if DropTake.shared.recoveryID != nil { return DropFace(wing: .hidden) }
             return DropFace(wing: .deliveryFailed(message: dropDeliveryFailureMessage ?? Self.deliveryFailedMessage))
         case .inserting, .idle:
             return DropFace(wing: .hidden)

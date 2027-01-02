@@ -16,6 +16,7 @@ enum TranslationTarget: Equatable {
 struct TranslationIssue: Equatable {
     let message: String
     var feature: AIFeature? = nil
+    var failure: ModelFailure? = nil
 
     static func from(_ error: Error, feature: AIFeature) -> Self {
         if let routeError = error as? FeatureRouteError {
@@ -23,6 +24,12 @@ struct TranslationIssue: Equatable {
                 return Self(message: reason.localizedDescription, feature: routeError.feature)
             }
             return Self(message: "Choose a provider and model for \(routeError.feature.title) in Keys & models.", feature: routeError.feature)
+        }
+        if feature == .translation {
+            let fault = ModelFailure(error: error)
+            if ![.key, .access, .configuration].contains(fault.kind) || error is ModelFailure {
+                return Self(message: fault.description, feature: fault.setupAction == nil ? nil : feature, failure: fault)
+            }
         }
         if let llm = error as? OpenRouterLLMError {
             switch llm {
@@ -276,10 +283,10 @@ final class TextTranslationModel: ObservableObject {
     }
 
     @discardableResult func translate() -> Task<Void, Never>? {
-        guard canTranslate else { return nil }
+        guard canTranslate, (issue?.failure?.retryAt ?? .distantPast) <= Date() else { return nil }
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         refreshSwap()
-        invalidate()
+        invalidate(clearResult: false)
         let token = generation
         let target = activeTarget
         isTranslating = true
@@ -294,7 +301,13 @@ final class TextTranslationModel: ObservableObject {
                 self.result = translated
             } catch {
                 guard self.generation == token, !Task.isCancelled else { return }
-                self.issue = .from(error, feature: .translation)
+                let fault = ModelFailure(error: error)
+                var issue = TranslationIssue.from(error, feature: .translation)
+                issue.failure = fault
+                self.issue = issue
+                if ModelRecoveryCenter.shared.settings != nil {
+                    fault.record(for: AIRoutingStore.shared.route(for: .translation)?.account)
+                }
             }
             guard self.generation == token else { return }
             self.isTranslating = false

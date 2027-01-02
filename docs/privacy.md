@@ -4,6 +4,20 @@ Whytap has no accounts, no Whytap-operated servers and no telemetry. This
 document lists every way data can leave the Mac, so that "no Whytap servers"
 is a verifiable claim rather than a slogan.
 
+## Recovering a failed model request
+
+A pending recovery card can hold audio, text and an incomplete answer in
+memory on this Mac until you finish, discard it or quit Whytap. Minimizing
+a card or starting another dictation keeps it available. To keep a copy
+outside Whytap, use Save audio or Copy. Recovery cards add no disk archive.
+A retry uses the retained input for the failed step. If Smart has already
+received a transcript, retrying Smart does not upload the recording again.
+
+Meetings use their existing on-disk transcript and temporary recording.
+When the recording is available, the failed meeting shows its cleanup time
+and lets you save a WAV to a location you choose. This copy is yours to
+remove. Reconnecting subtitles resumes live capture from that point.
+
 ## Edit with a second Drop
 
 **Settings → Features → Drop → Edit** is off by default. When enabled,

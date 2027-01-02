@@ -236,6 +236,28 @@ final class SpeechTranslationModelTests: XCTestCase {
         XCTAssertFalse(model.lines.isEmpty)
     }
 
+    func testReconnectPreservesCompletedSubtitles() async throws {
+        let first = FakeSpeechTranslation(), second = FakeSpeechTranslation()
+        var remaining = [first, second]
+        // A stopped capture stream is terminal. Reconnect creates a fresh tap.
+        let model = LiveSubtitleModel(flushInterval: .milliseconds(5),
+            makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in remaining.removeFirst() })
+        model.sourceCode = "en"
+        model.targetCode = "ru"
+        model.start()
+        try await wait(model.phase == .listening)
+        first.yieldRecorded(until: 6_000)
+        try await wait(!model.lines.isEmpty)
+        first.pair.continuation.yield(.failed(.connectionLost))
+        try await wait(model.phase == .failed)
+        let kept = model.lines.map(\.id)
+        model.start()
+        try await wait(model.phase == .listening)
+        XCTAssertEqual(model.lines.map(\.id), kept)
+        XCTAssertNil(model.issue)
+        await model.cancel().value
+    }
+
     func testAConnectionLostAfterStopKeepsTheTranslatedTailAndSaysSo() async throws {
         let session = FakeSpeechTranslation()
         session.closesOnEndInput = false

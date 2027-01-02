@@ -35,6 +35,32 @@ final class MeetingsStagedAudioRetentionTests: XCTestCase {
         super.tearDown()
     }
 
+    func testFailedSpeechOffersAtomicAudioCopyAndOneRecordingRetry() async throws {
+        let store = try makeStore()
+        let id = UUID()
+        try await store.upsertProgress(meta: meta(id: id, status: .failed), status: .failed, failureReason: "busy")
+        let dir = try stageRecording(id: id, lastChunkHoursAgo: 2)
+        let pcm = Data([1,2,3,4])
+        for name in ["chunk-000.wav", "chunk-001.wav"] {
+            try TurnAudioBuffer.wav(fromPCM16: pcm).write(to: dir.appendingPathComponent(name))
+        }
+        let processor = SpyDirectProcessor()
+        let coordinator = makeCoordinator(store: store, processor: processor)
+        let audio = try XCTUnwrap(coordinator.recoverableAudio(id))
+        XCTAssertEqual(audio.expires.timeIntervalSinceNow, 86400, accuracy: 10)
+        let url = tempRoot.appendingPathComponent("copy.wav")
+        try audio.write(to: url)
+        XCTAssertEqual(try MeetingAudioUpload.pcmBody(url), pcm + pcm)
+        let invalid = MeetingAudioRecovery(chunks: [dir.appendingPathComponent("missing.wav")], expires: Date())
+        XCTAssertThrowsError(try invalid.write(to: url))
+        XCTAssertEqual(try MeetingAudioUpload.pcmBody(url), pcm + pcm)
+        let success = await coordinator.retryNotes(meetingId: id)
+        XCTAssertTrue(success)
+        XCTAssertEqual(processor.processedIds, [id])
+        XCTAssertTrue(processor.notesRetries.isEmpty)
+        await store.close()
+    }
+
     // MARK: - First processing after an interruption
 
     func test_legacy_quit_without_a_progress_row_gets_one_attempt_but_no_new_retry_window() async throws {

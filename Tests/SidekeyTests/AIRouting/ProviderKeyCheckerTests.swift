@@ -81,6 +81,13 @@ final class ProviderKeyCheckerTests: XCTestCase {
 
     // MARK: Status tables
 
+    func testQuotaIsNotAnInvalidKeyOrATemporaryRateLimit() async {
+        let billing = await check(checker(status: 429, body: #"{"error":{"code":"insufficient_quota"}}"#), .openAI)
+        let rate = await check(checker(status: 429), .openAI)
+        XCTAssertEqual(billing, .rejected(.outOfCredit))
+        XCTAssertEqual(rate, .unreachable)
+    }
+
     func test_soniox_codes() async {
         let table: [(Int, KeyStatus)] = [
             (200, .valid), (204, .valid), (401, .rejected(.invalidKey)),
@@ -184,7 +191,7 @@ final class ProviderKeyCheckerTests: XCTestCase {
     func test_server_codes() async {
         let table: [(Int, KeyStatus)] = [
             (200, .valid), (404, .valid),
-            (401, .rejected(.invalidKey)), (403, .rejected(.invalidKey)),
+            (401, .rejected(.invalidKey)), (403, .limited),
         ]
         for (code, expected) in table {
             let status = await check(checker(status: code), .server(UUID()), server: server())

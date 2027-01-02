@@ -343,16 +343,28 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             line.effortRefused = refusedEffort
             diagnostics(line)
         }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let failure = ModelFailure.http(http, body: data)
+            if failure.retryAt != nil || failure.kind != ModelFailure.http(http.statusCode).kind {
+                throw failure
+            }
+        }
         try validate(response: response, body: data)
         if let context = AIUsageTaskScope.context {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             usageSink(.textCompletion(context: context, endpoint: endpoint, response: object ?? [:]))
         }
 
+        if let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            let first = (object["choices"] as? [[String: Any]])?.first
+            if object["error"] is [String: Any] { throw ModelFailure.http(200, object: object) }
+            if first?["error"] is [String: Any] { throw ModelFailure.http(200, object: first) }
+        }
         struct ChatResponse: Decodable {
             struct Choice: Decodable {
                 struct Message: Decodable { let content: String? }
                 let message: Message
+                let finish_reason: String?
             }
             struct Usage: Decodable {
                 struct Details: Decodable { let reasoning_tokens: Int? }
@@ -366,6 +378,12 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
 
         do {
             let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+            if let reason = decoded.choices.first?.finish_reason, !["stop", "end_turn", "eos", "eos_token"].contains(reason) {
+                if ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS"].contains(reason) {
+                    throw ModelFailure(.incomplete, preview: decoded.choices.first?.message.content)
+                }
+                throw OpenRouterLLMError.inputRejected
+            }
             guard let content = decoded.choices.first?.message.content,
                   !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else {
@@ -376,6 +394,8 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             // does not prove it (a proxy can answer 200 with its own page).
             if refusedEffort { reasoningRefusals.record(.openAI, model: trimmedModel) }
             return editFormat?.tuple(from: content) ?? content
+        } catch let error as ModelFailure {
+            throw error
         } catch let error as OpenRouterLLMError {
             throw error
         } catch {

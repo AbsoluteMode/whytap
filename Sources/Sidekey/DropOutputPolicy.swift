@@ -102,6 +102,13 @@ struct DropPasteRetry {
         needsInputField = false
     }
 
+    @MainActor static func verifiedRecipient(original: AutoPasteEngine.RememberedTarget?,
+                                             current: AutoPasteEngine.RememberedTarget?) -> AutoPasteEngine.RememberedTarget? {
+        guard let original, current?.pid == original.pid,
+              let field = original.returnedField, field.focused() else { return nil }
+        return original
+    }
+
     /// A later partial Retry must not create another history row.
     private(set) var historyID: Int64?
 
@@ -157,7 +164,7 @@ struct DropPasteRetry {
     }
 }
 
-/// Retained only in memory until Retry succeeds or a new take discards it.
+/// A later take detaches the transcript for copy-only recovery.
 struct DropProcessingRetry {
     let rawText: String
     let targetApp: String?

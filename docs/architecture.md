@@ -247,9 +247,11 @@ Voice flow (Drop / dictation):
             The old feature ID remains for historical usage decoding only;
             Decision-only catalog entries stay excluded from text/agent pickers.
             WHY: .project-docs/decisions/2026-10-22-smart-editor-pass.md
-            Smart failures retain the transcript in memory and show Retry with
-            the original mode and target; configuration errors open Keys & models on
-            the Drop Smart cleanup row.
+            Smart failures retain the transcript. ModelFailure classifies
+            refusals, retry deadlines and interrupted replies. ModelRecoveryCenter
+            keeps pending requests in memory and offers the relevant settings.
+            A retry after changing focus needs the original field or a separate
+            paste decision. An interrupted completion is for review only.
             Full, batch-recovered and partial transcripts use the same rule.
             In both modes DropPunctuationSpacing then removes an ordinary
             space a provider left before closing punctuation ("word ?"),
@@ -258,7 +260,9 @@ Voice flow (Drop / dictation):
             would change the address) and never editing an explicit Markdown
             destination; a result that changes any detected destination is
             discarded.
-            A new take discards the old retry. The island observes persisted
+            A new take detaches previous model retries for copy-only recovery.
+            See docs/decisions/2027-01-02-model-recovery.md.
+            The island observes persisted
             mode changes from every control. The cleanup provider mark appears
             only during Smart processing. Insertion hides the Drop readout.
             The take keeps hover priority until delivery ends. WHY:

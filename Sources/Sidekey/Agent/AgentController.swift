@@ -1494,12 +1494,24 @@ final class AgentController: ObservableObject {
                 // land. Every streaming session drives this sink; the protocol
                 // requirement lets us wire it without a concrete down-cast.
                 // No-op when no island flow is present.
+                let destination = RecoveryDestination(.agentVoice)
+                var partial = ""
                 session.onTranscriptUpdate = { [weak self] text in
+                    partial = text
                     self?.islandAgentFlow?.transcriptUpdated(text)
                 }
                 self.realtimeVoiceSession = session
                 let result = await session.run()
+                guard !Task.isCancelled, self.realtimeVoiceSession === session else { return }
+                let audio = (session as? any StreamingSessionRunning)?.capturedAudioPCM16() ?? Data()
                 await self.handleStreamResult(result)
+                switch result {
+                case .failed(let error):
+                    self.keepVoiceRequest(error, audio: audio, partial: partial, destination: destination)
+                case .degraded:
+                    self.keepVoiceRequest(ModelFailure(.unavailable), audio: audio, partial: partial, destination: destination)
+                default: break
+                }
             }
             return
         }
@@ -1684,7 +1696,7 @@ final class AgentController: ObservableObject {
         // Voice always goes through STT -> text -> the local agent CLI.
         responseStore.markLocalStatus(.transcribing)
         setAgentPhase(.transcribing)
-
+        let destination = RecoveryDestination(.agentVoice)
         do {
             let languageCode = privacyPreferences.selectedLanguage?.code
             let text = try await audioTranscriber.transcribe(
@@ -1707,7 +1719,9 @@ final class AgentController: ObservableObject {
             setAgentPhase(.executing)
             submitQuery(text, snapshot: snapshot, mode: .voice)
         } catch {
+            guard !Task.isCancelled else { return }
             showTranscriptionError(error)
+            keepVoiceRequest(error, audio: audio, partial: "", destination: destination)
         }
     }
 
@@ -1888,6 +1902,21 @@ final class AgentController: ObservableObject {
         consumeGeneration = UUID()
         consumeTask?.cancel()
         consumeTask = nil
+    }
+
+    func keepVoiceRequest(_ error: Error, audio: Data, partial: String, destination: RecoveryDestination) {
+        guard ModelRecoveryCenter.shared.settings != nil else { return }
+        let item = ModelRecovery.voice(.agentVoice, error: error, audio: audio, partial: partial,
+            destination: destination) { [weak self] in
+                guard let self, self.state == .idle else { return }
+                self.handleHoldStart()
+            }
+        item.alternate = ("Type request", { [weak self] in
+            guard let self, self.state == .idle else { return }
+            self.handleTap()
+            ModelRecoveryCenter.shared.collapsed = true
+        })
+        ModelRecoveryCenter.shared.offer(item)
     }
 
     private func showTranscriptionError(_ error: Error) {

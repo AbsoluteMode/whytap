@@ -19,6 +19,9 @@ final class GoogleSearchController {
     private let onVoiceRecordingChanged: (Bool) -> Void
     private let preferences: UserPreferencesCache?
     private var capabilityChanges: AnyCancellable?
+    var onRecognitionFailure: ((Error, Data, String, RecoveryDestination) -> Void)?
+    private var partial = ""
+    private var destination: RecoveryDestination?
     private var stopping = false
 
     private var runTask: Task<Void, Never>?
@@ -64,6 +67,8 @@ final class GoogleSearchController {
     func handleHoldStart() {
         teardownVoiceSession()
         guard preferences?.currentGoogleEnabled != false else { return }
+        partial = ""
+        destination = onRecognitionFailure == nil ? nil : RecoveryDestination(.voiceSearch)
         runTask = Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return }
             guard let session = await self.voiceSessionFactory() else {
@@ -75,11 +80,12 @@ final class GoogleSearchController {
             // voice path does — without this the Google wing shows no words.
             session.onTranscriptUpdate = { [weak self, weak session] text in
                 guard let self, let session, self.voiceSession === session else { return }
+                self.partial = text
                 self.onTranscript(text)
             }
             self.voiceSession = session
             let result = await session.run()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.voiceSession === session else { return }
             self.handleStreamResult(result)
         }
         onVoiceRecordingChanged(true)
@@ -117,15 +123,20 @@ final class GoogleSearchController {
     }
 
     private func handleStreamResult(_ result: StreamingSessionResult) {
+        let audio = voiceSession?.capturedAudioPCM16() ?? Data()
+        let partial = self.partial
+        self.partial = ""
+        let destination = self.destination
+        self.destination = nil
         finishRecording()
         switch result {
         case .transcript(let text), .endpointDetected(let text):
             submitText(text)
-        case .failed, .cancelled, .degraded:
-            // `.degraded` (Drop resilient-delivery) has no batch-recovery path
-            // here — Google search voice has no retained-audio fallback — so
-            // treat a broken live stream as a no-op like `.failed`.
-            break
+        case .failed(let error):
+            if let destination { onRecognitionFailure?(error, audio, partial, destination) }
+        case .degraded:
+            if let destination { onRecognitionFailure?(ModelFailure(.unavailable), audio, partial, destination) }
+        case .cancelled: break
         }
     }
 

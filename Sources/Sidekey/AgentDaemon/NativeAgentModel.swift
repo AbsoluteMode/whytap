@@ -39,7 +39,7 @@ extension NativeAgentToolResult {
 /// OpenAI reasoning items and Anthropic thinking signatures.
 struct NativeAgentModel {
     let options: AgentRunOptions
-    let key: String?
+    var key: String?
     var system: String
     var messages: [[String: Any]]
     private var promptIndex: Int

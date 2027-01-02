@@ -232,7 +232,7 @@ actor SonioxMeetingTranscriber: MeetingRecordedTranscribing {
     private static func validate(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw MeetingBYOKProcessingError.upstreamError("Soniox file API HTTP \(code). The recording is saved for retry.")
+            throw MeetingBYOKProcessingError.upstreamError("Soniox file API HTTP \(code). \(ModelFailure.http(code).description). The recording is saved for retry.")
         }
     }
 

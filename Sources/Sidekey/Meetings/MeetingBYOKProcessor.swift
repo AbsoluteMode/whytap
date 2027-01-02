@@ -41,6 +41,10 @@ struct MeetingNotesFailure: Error, CustomStringConvertible, Equatable {
 
     init(_ error: Error, isLaterPart: Bool = false) {
         self.isLaterPart = isLaterPart
+        if let failure = error as? ModelFailure {
+            reason = failure.description + "."
+            return
+        }
         switch error as? OpenRouterLLMError {
         case .notConfigured, .missingModel:
             reason = "Meeting notes has no model. Choose one in Settings > Keys & models."
@@ -703,9 +707,9 @@ struct MeetingBYOKTranscriber {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { return trimmed }
                 return finals.joined(separator: " ")
-            case .error(let message):
+            case .error:
                 await session.close()
-                throw MeetingBYOKProcessingError.upstreamError(message)
+                throw MeetingBYOKProcessingError.upstreamError(ModelFailure(.unavailable).description)
             }
         }
 

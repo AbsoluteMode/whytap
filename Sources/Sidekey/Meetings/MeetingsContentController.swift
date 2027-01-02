@@ -441,21 +441,32 @@ final class MeetingsContentController: NSViewController {
         guard mayApplyDetailLoad(id: id, generation: generation) else { return }
         let meta = sidebarController.meetings.first { $0.id == id }
         let hasKept = kept?.isEmpty == false
-        let canRetry = hasKept && meta?.progressStatus == .failed
+        let audio = meta?.progressStatus == .failed ? notesRecovery?.audio(id) : nil
+        let canRetry = notesRecovery != nil && (hasKept || audio != nil) && meta?.progressStatus == .failed
+        let message: String
+        if hasKept && meta?.progressStatus == .failed {
+            message = (meta?.failureReason?.nilIfBlank ?? MeetingNotesFailure.transcriptKept)
+                + (audio.map { "\n" + $0.retentionMessage } ?? "")
+        } else if let audio {
+            let reason = meta?.failureReason?.nilIfBlank ?? "No transcript yet."
+            message = reason + "\n" + audio.retentionMessage
+        } else {
+            message = unavailableMessage(for: id)
+        }
         detailView.loadUnavailableMeeting(
             id: id,
-            message: hasKept && meta?.progressStatus == .failed
-                ? (meta?.failureReason?.nilIfBlank ?? MeetingNotesFailure.transcriptKept)
-                : unavailableMessage(for: id),
+            message: message,
             transcript: kept,
             onRetryNotes: canRetry ? { [weak self] in
                 guard let self, let recovery = self.notesRecovery else { return }
                 self.detailView.loadUnavailableMeeting(
-                    id: id, message: "Writing the notes from the saved transcript…", isLoading: true, transcript: kept
+                    id: id, message: hasKept ? "Writing the notes from the saved transcript…" : "Transcribing the recording…",
+                    isLoading: true, transcript: kept
                 )
                 Task { @MainActor in await recovery.retryNotes(id) }
             } : nil,
-            preservingTab: preservingTab
+            notesAction: hasKept ? .retryNotes : .retryTranscription,
+            audio: audio, preservingTab: preservingTab
         )
     }
 
@@ -505,7 +516,7 @@ final class MeetingsContentController: NSViewController {
             return "The transcript is ready and the meeting note is being prepared."
         case .failed:
             if let failureReason = meta.failureReason, !failureReason.isEmpty {
-                return "The recording is saved on this Mac. \(failureReason)"
+                return failureReason
             }
             return "Processing failed, but this meeting will not open an older note."
         case .ready:
@@ -556,6 +567,7 @@ extension MeetingsContentController: MeetingsSidebarDelegate {
 struct MeetingNotesRecovery {
     let keptTranscript: @MainActor (UUID) async throws -> [TranscriptSegment]?
     let retryNotes: @MainActor (UUID) async -> Void
+    var audio: @MainActor (UUID) -> MeetingAudioRecovery? = { _ in nil }
 }
 
 private extension String {

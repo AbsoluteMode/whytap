@@ -26,6 +26,7 @@ final class DropEditSession {
         // Earlier takes are hints only. Only the current take advances liveSpeech.
         // WHY: docs/decisions/2026-12-30-edit-clarifications.md
         fileprivate(set) var priorAttempts: [String] = []
+        var failedReview: (ModelFailure, DropEditLive.Input, TranscriptionMode)?
         var finalAttempt: (speech: String, waiting: Bool)?
         var liveSpeech = ""
         var liveMode: TranscriptionMode?

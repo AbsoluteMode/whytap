@@ -224,6 +224,9 @@ final class NativeAgentProvider: CLIProvider {
             // Do not feed the request back to the model or replay it here.
             issue = telegram ? .deliveryUnconfirmed : .actionUnconfirmed
         }
+        if request.target.service == .gmail, issue == .actionUnconfirmed, ModelRecoveryCenter.shared.settings != nil {
+            ModelRecoveryCenter.shared.checkSentMail()
+        }
         try Task.checkCancellation()
         return issue?.event ?? .actionCompleted
     }
@@ -278,9 +281,11 @@ final class NativeAgentProvider: CLIProvider {
                     remember()
                     guard !Task.isCancelled else { return }
                     let message = AgentAttachmentRequest.failure(error, attachments: options.attachments)
+                        ?? (error as? ModelFailure)?.description
                         ?? (error as? NativeAgentError)?.localizedDescription
                         ?? "Couldn’t complete the request. Check your connection, provider settings and workspace permissions."
-                    continuation.yield(.error(code: "native_agent", message: message, retryable: true))
+                    continuation.yield(.error(code: "native_agent", message: message,
+                        retryable: !memo.unconfirmed && !message.contains(NativeAgentFinalAnswer.actionWarning)))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -551,7 +556,10 @@ final class NativeAgentProvider: CLIProvider {
             var text = ""
             do {
                 do {
-                    (text, calls) = try await model.next(tools: definitions, structuredCompletion: true)
+                    (text, calls) = try await model.nextRecovering(
+                        tools: definitions, structuredCompletion: true, allowed: !actionsAttempted && !memo.unconfirmed,
+                        allowSearchFallback: !accepted && search.isBuiltIn && options.openCodeProvider == .openRouter
+                    ) { try options.nativeAPIKey(keys: keys, routing: routing) }
                 } catch NativeAgentError.service(_, let status, let shape) where !accepted && search.isBuiltIn
                             && ((status == 400 && shape.rejectsWebSearch == true)
                                 || (status == 403 && options.openCodeProvider == .openRouter
@@ -571,7 +579,9 @@ final class NativeAgentProvider: CLIProvider {
                     model.builtInSearch = false
                     model.system = baseSystem + "\n" + search.promptLine
                     definitions = catalogNow()
-                    (text, calls) = try await model.next(tools: definitions, structuredCompletion: true)
+                    (text, calls) = try await model.nextRecovering(
+                        tools: definitions, structuredCompletion: true, allowed: !actionsAttempted && !memo.unconfirmed
+                    ) { try options.nativeAPIKey(keys: keys, routing: routing) }
                 }
                 accepted = true
             } catch {

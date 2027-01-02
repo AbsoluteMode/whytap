@@ -79,10 +79,8 @@ class ReadmeSetupTests(unittest.TestCase):
         text = readme.README.read_text().split("## Free to use", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("My setup", text)
         self.assertIn("free2use setup · No billing required", text)
-        self.assertLess(text.index("free-api-setup-"), text.index("Free quotas apply"))
-        self.assertLess(text.index("Free quotas apply"), text.index("free-api-offline-"))
-        self.assertIn("one-time offer", text)
-        self.assertIn("Helium’s project quota", text)
+        self.assertNotIn("Free quotas apply", text)
+        self.assertLess(text.index("free-api-setup-"), text.index("free-api-offline-"))
         alt = readme.setup_alt()
         self.assertTrue(alt.startswith("Best free APIs for daily use."))
         self.assertNotIn("Offline setup", alt)

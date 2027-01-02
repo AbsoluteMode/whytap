@@ -401,7 +401,6 @@ def section():
     rows.sort(key=lambda o: order.index(o["category"]))  # stable: Swift order within a category
     rows.append(GEMINI)
     newest = max(o["checked"] for o in rows)
-    allowances = {o["provider"]: o["allowance"] for o in rows}
     if "--check" not in sys.argv:
         for old in OUT.glob("free-api-*.svg"):
             old.unlink()
@@ -453,11 +452,6 @@ def section():
         f'<p align="center">{agent}{codex}</p>',
         "",
         f"<p align=\"center\">{responsive('setup', setup_alt(), '100%')}</p>",
-        "",
-        f"> **Free quotas apply.** ElevenLabs includes {allowances['ElevenLabs']} credits a month and "
-        f"[Tavily](https://www.tavily.com/pricing) includes 1,000. Deepgram’s {allowances['Deepgram']} credit is a one-time offer. "
-        f"Agent and meeting summaries share [Helium’s project quota]({GEMINI['url']}). "
-        "Check [Gemini free-tier eligibility](https://aistudio.google.com/docs/billing) before you start.",
         "",
         f'<p align="center">{responsive("offline", offline_alt(), "100%")}</p>',
         "",

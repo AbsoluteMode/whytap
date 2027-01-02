@@ -9,7 +9,7 @@ final class IslandUpdateAvailablePillTests: XCTestCase {
 
     func testCornerOnlyOwnsDiscAndVisibleFaceOwnsRest() {
         for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall, .downloading] {
-            let layout = IslandUpdateGeometry(stage: stage)
+            let layout = IslandUpdateGeometry(stage: stage, edge: .right)
             let face = CGRect(x: 50, y: 5, width: layout.width, height: layout.height)
             let primary: Action? = stage == .available ? .download : stage == .readyToInstall ? .install : nil
             XCTAssertEqual(layout.action(at: CGPoint(x: face.midX, y: face.midY), in: face), primary)
@@ -54,7 +54,7 @@ final class IslandUpdateAvailablePillTests: XCTestCase {
             for side in [IslandPosition.left, .right, .top, .bottom] {
                 for fraction in [0.02, 0.2, 0.5, 0.85, 0.98] {
                     let anchor = EdgeAnchor(side: side, fraction: fraction)
-                    let update = IslandUpdateGeometry(stage: .readyToInstall)
+                    let update = IslandUpdateGeometry(stage: .readyToInstall, edge: side)
                     let light = EdgeFanStatus(permitsHover: false, recording: true, dimmed: false, indicatorOnly: true)
                     let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
                         leading: anchor.opensRight, indicator: light, update: update)
@@ -79,7 +79,7 @@ final class IslandUpdateAvailablePillTests: XCTestCase {
         bridge.setContext("fixture")
         var calls = [Action]()
         func content(_ stage: IslandUpdateAvailablePillStage, blocked: Bool = false) -> some View {
-            IslandUpdateAvailablePill(displayVersion: "3.0.0", geometry: .init(stage: stage),
+            IslandUpdateAvailablePill(displayVersion: "3.0.0", geometry: .init(stage: stage, edge: .right),
                 onDownload: { calls.append(.download) }, onSkip: { calls.append(.skip) },
                 onInstall: { calls.append(.install) }, onLater: { calls.append(.later) },
                 restartDeferralReason: blocked ? "Finish recording." : nil, hitBridge: bridge)

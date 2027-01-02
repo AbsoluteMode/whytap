@@ -181,7 +181,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 - Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass skips review only for connectors with sending enabled.
 - Без аккаунта, без серверов Whytap, без телеметрии
 - Sparkle checks GitHub Releases for updates. Activate the download arrow
-  above the Edge light or choose Update in Settings to start downloading.
+  next to the Edge light or choose Update in Settings to start downloading.
   Hover or keyboard focus reveals × (Not now), which hides the arrow until
   the next launch. Update remains available in Settings.
 - Bundle `com.rootwise.sidekey`

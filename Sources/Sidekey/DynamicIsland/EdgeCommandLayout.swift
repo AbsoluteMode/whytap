@@ -105,7 +105,7 @@ struct EdgeCommandLayout {
     }
 
     // Keep the download button and spinner in the same place. Reserve the
-    // left close button even when hidden, so hovering never moves the icon.
+    // close button even when hidden, so hovering never moves the icon.
     private static func iconOffset(anchor: EdgeAnchor, in area: CGRect, row: CGRect,
                                    footprint: CGRect, occupied: [CGRect]) -> CGPoint {
         let orb = anchor.orbCenter(in: area)
@@ -113,16 +113,23 @@ struct EdgeCommandLayout {
         let inset = EdgeFanLayout.lightInset - EdgeFanLayout.lightWidth / 2
         let bounds = area.insetBy(dx: inset, dy: inset)
         let trigger = EdgeFanLayout.passiveInset
-        let gap = EdgeFanLayout.lightLength / 2 + EdgeInputLayout.gap
         let x: CGFloat
         let y: CGFloat
         if side.horizontal {
             x = orb.x - row.midX
             y = side == .top ? orb.y - trigger - row.maxY : orb.y + trigger - row.minY
         } else {
-            x = side == .left ? bounds.minX - footprint.minX : bounds.maxX - footprint.maxX
-            let fitsAbove = orb.y + gap + row.height <= bounds.maxY
-            y = fitsAbove ? orb.y + gap - row.minY : orb.y - gap - row.maxY
+            // The icon follows the light along the edge, clear of its trigger.
+            // Try the opposite end before moving away from the screen edge.
+            let gap = max(trigger, EdgeFanLayout.lightLength / 2 + 6)
+            x = side == .left ? bounds.minX - row.minX : bounds.maxX - row.maxX
+            let above = orb.y + gap - row.minY
+            let below = orb.y - gap - row.maxY
+            let upper = footprint.offsetBy(dx: x, dy: above)
+            let lower = footprint.offsetBy(dx: x, dy: below)
+            let lowerIsFree = bounds.contains(lower) && !occupied.contains(where: lower.intersects)
+            let flip = !bounds.contains(upper) || (occupied.contains(where: upper.intersects) && lowerIsFree)
+            y = flip ? below : above
         }
         let proposed = footprint.offsetBy(dx: x, dy: y)
         // A detached translation or caption may displace the whole group.

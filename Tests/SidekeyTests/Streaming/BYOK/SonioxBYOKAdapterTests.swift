@@ -8,13 +8,23 @@ final class SonioxBYOKAdapterTests: XCTestCase {
         return try JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any]
     }
 
-    func testOpenSendsConfigWithUserKeyModelFormatAndContext() async throws {
+    func testOpenAuthenticatesOnlyOnUpgradeAndPreservesModelFormatAndContext() async throws {
         let stub = StubWebSocketTransport()
-        let adapter = SonioxBYOKAdapter(apiKey: "user-soniox-key", model: "stt-rt-v5") { stub }
-        _ = try await adapter.open(language: "ru", terms: ["Whytap"])
+        var upgrade: URLRequest?
+        let adapter = SonioxBYOKAdapter(apiKey: "test-soniox-key", model: "stt-rt-v6") { request in
+            upgrade = request
+            return stub
+        }
+        let session = try await adapter.open(language: "ru", terms: ["Whytap"])
+        await session.close()
+        let request = try XCTUnwrap(upgrade)
+        XCTAssertEqual(request.url?.absoluteString, "wss://stt-rt.soniox.com/transcribe-websocket")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-soniox-key")
+        guard case .text(let first)? = stub.sent.first else { return XCTFail("Missing config") }
+        XCTAssertFalse(first.contains("test-soniox-key"))
         let cfg = try configFromFirstFrame(stub)
-        XCTAssertEqual(cfg["api_key"] as? String, "user-soniox-key")
-        XCTAssertEqual(cfg["model"] as? String, "stt-rt-v5")
+        XCTAssertNil(cfg["api_key"])
+        XCTAssertEqual(cfg["model"] as? String, "stt-rt-v6")
         XCTAssertEqual(cfg["audio_format"] as? String, "pcm_s16le")
         XCTAssertEqual(cfg["sample_rate"] as? Int, 16_000)
         XCTAssertEqual(cfg["num_channels"] as? Int, 1)
@@ -24,12 +34,26 @@ final class SonioxBYOKAdapterTests: XCTestCase {
         XCTAssertEqual(context?["terms"] as? [String], ["Whytap"])
     }
 
+    func testFailedUpgradeClosesSocketAndPropagatesTheFailure() async {
+        let stub = StubWebSocketTransport()
+        stub.sendError = URLError(.userAuthenticationRequired)
+        let adapter = SonioxBYOKAdapter(apiKey: "fixture", model: "stt-rt-v6") { _ in stub }
+        do {
+            _ = try await adapter.open(language: nil, terms: [])
+            XCTFail("Expected the failed upgrade to end the session")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .userAuthenticationRequired)
+        }
+        XCTAssertTrue(stub.cancelled)
+        XCTAssertTrue(stub.sent.isEmpty)
+    }
+
     /// Direct Soniox BYOK emits one `.final` per Soniox token — the same
     /// per-token semantics as the hub — so its session must also declare
     /// `.verbatim` composition (tokens carry their own leading spaces).
     func testSonioxSessionDeclaresVerbatimFinalsJoin() async throws {
         let stub = StubWebSocketTransport()
-        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }
+        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }
         let session = try await adapter.open(language: nil, terms: [])
         XCTAssertEqual(session.finalsJoin, .verbatim)
         await session.close()
@@ -39,7 +63,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
         let stub = StubWebSocketTransport()
         var recorded: [AIUsageEvent] = []
         let adapter = AIUsageMeteredAdapter(
-            adapter: SonioxBYOKAdapter(apiKey: "fixture", model: "stt-rt-v5") { stub },
+            adapter: SonioxBYOKAdapter(apiKey: "fixture", model: "stt-rt-v5") { _ in stub },
             context: .init(feature: .agentVoice, account: .soniox, model: "stt-rt-v5"), record: { recorded.append($0) })
         let session = try await adapter.open(language: nil, terms: [])
         let reference = try XCTUnwrap(configFromFirstFrame(stub)["client_reference_id"] as? String)
@@ -53,7 +77,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testSendAudioIsRawBinaryAndEndInputIsEmptyString() async throws {
         let stub = StubWebSocketTransport()
-        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }
+        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }
         let session = try await adapter.open(language: nil, terms: [])
         await session.sendAudio(Data([0xAA, 0xBB]))
         await session.endInput()
@@ -64,7 +88,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testEventsAccumulateFinalsAndDoneOnFinished() async throws {
         let stub = StubWebSocketTransport()
-        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }
+        let adapter = SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }
         let session = try await adapter.open(language: nil, terms: [])
         stub.deliverText(#"{"tokens":[{"text":"Privet","is_final":true},{"text":" mir","is_final":false}]}"#)
         stub.deliverText(#"{"tokens":[{"text":" mir","is_final":true}],"finished":true}"#)
@@ -76,7 +100,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
     }
     func testManualFinalizationCoversDrainedAudioAndFinCompletesWithoutSocketEOF() async throws {
         let stub = StubWebSocketTransport()
-        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }.open(language: nil, terms: [])
+        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }.open(language: nil, terms: [])
         await session.sendAudio(Data([1, 2]))
         await session.endInput()
         let tail = Array(stub.sent.suffix(4))
@@ -91,7 +115,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testProviderErrorEndsStreamImmediatelyWithoutLeakingMessage() async throws {
         let stub = StubWebSocketTransport()
-        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }.open(language: nil, terms: [])
+        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }.open(language: nil, terms: [])
         stub.deliverText(#"{"error_code":429,"error_message":"private provider details"}"#)
         var events: [BYOKStreamEvent] = []
         for await event in session.events { events.append(event) }
@@ -101,7 +125,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testAudioSendFailureIsNotSilentlyTreatedAsDelivered() async throws {
         let stub = StubWebSocketTransport()
-        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }.open(language: nil, terms: [])
+        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }.open(language: nil, terms: [])
         stub.sendError = URLError(.networkConnectionLost)
         await session.sendAudio(Data([1, 2]))
         var events: [BYOKStreamEvent] = []
@@ -111,7 +135,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testBinaryJSONAndEmptyPartialFlushFinalOnlyFrame() async throws {
         let stub = StubWebSocketTransport()
-        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }.open(language: nil, terms: [])
+        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }.open(language: nil, terms: [])
         stub.deliverText(#"{"tokens":[]}"#) // heartbeat is not transcription progress
         stub.deliver(.success(.data(Data(#"{"tokens":[{"text":"done","is_final":true}],"finished":true}"#.utf8))))
         var events: [BYOKStreamEvent] = []
@@ -121,7 +145,7 @@ final class SonioxBYOKAdapterTests: XCTestCase {
 
     func testEndInputIsIdempotentAndCancelCannotDeliverLateFinal() async throws {
         let stub = StubWebSocketTransport()
-        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { stub }.open(language: nil, terms: [])
+        let session = try await SonioxBYOKAdapter(apiKey: "k", model: "stt-rt-v5") { _ in stub }.open(language: nil, terms: [])
         await session.endInput()
         let count = stub.sent.count
         await session.endInput()

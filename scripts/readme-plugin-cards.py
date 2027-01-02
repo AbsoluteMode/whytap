@@ -276,9 +276,9 @@ def paste_labels():
     return tags
 
 
-def client_directory():
+def client_directory(*, plain=False):
     blocks = client_blocks()
-    tags = paste_labels()
+    tags = {} if plain else paste_labels()
     rows = []
     for provider, names in GROUPS:
         content = []
@@ -292,6 +292,14 @@ def client_directory():
                 title = name
                 if name == "OpenCode":
                     title += " v1" if settings else " v2"
+                if plain:
+                    heading = f"**{title}** · {target}"
+                    if settings:
+                        heading += " · Merge with existing settings"
+                    if hint:
+                        heading += "\n\n" + hint.replace("<code>", "`").replace("</code>", "`")
+                    content += [heading, block]
+                    continue
                 heading = f'{tags[target]} &nbsp;<b>{html.escape(title)}</b>'
                 if settings:
                     heading += " &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em>"
@@ -300,6 +308,9 @@ def client_directory():
                 content += [f"<p>{heading}</p>", block]
         # Independent rows avoid shifting a later header when a previous
         # snippet closes. Each code fence gets GitHub's own copy action.
+        if plain:
+            rows.append("\n\n".join([f"##### {provider}", *content]))
+            continue
         header = provider_header(provider, names)
         rows.append("\n\n".join([f"<details>\n{header}", *content, "</details>"]))
     return "\n\n".join(rows)
@@ -366,5 +377,6 @@ if __name__ == "__main__":
             sys.exit("README.md Plugins section is out of date: run scripts/readme-plugin-cards.py")
         print("README.md Plugins section is current")
     else:
-        README.write_text(result)
+        from readme_text import with_text_readme
+        README.write_text(with_text_readme(result))
         print("ok")

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="36" viewBox="0 0 256 36" id="dark">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+<style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}</style>
+
+<rect class="paper" x=".5" y=".5" width="255" height="35" rx="17.5" stroke="var(--line)"/>
+<g class="ink" transform="translate(14 9)">
+  <path d="M1 1H10L14 5V17H1Z M10 1V5H14"/>
+  <path class="violet" d="M4 8H11M4 11H11M4 14H8"/>
+</g>
+<text x="36" y="23" font-size="13.5" textLength="205" lengthAdjust="spacingAndGlyphs"
+      class="note"><tspan class="title">Text README</tspan> for agents and search</text>
+</svg>

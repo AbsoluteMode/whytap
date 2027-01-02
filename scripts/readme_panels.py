@@ -420,6 +420,14 @@ def horizon(compact=False):
 
 
 if __name__ == "__main__":
+    emit("text-readme", svg(256, 36, """
+<rect class="paper" x=".5" y=".5" width="255" height="35" rx="17.5" stroke="var(--line)"/>
+<g class="ink" transform="translate(14 9)">
+  <path d="M1 1H10L14 5V17H1Z M10 1V5H14"/>
+  <path class="violet" d="M4 8H11M4 11H11M4 14H8"/>
+</g>
+<text x="36" y="23" font-size="13.5" textLength="205" lengthAdjust="spacingAndGlyphs"
+      class="note"><tspan class="title">Text README</tspan> for agents and search</text>""", header=True))
     emit("horizon-wide", horizon())
     emit("horizon-phone", horizon(compact=True))
     license_bar = disclosure("license", "Apache 2.0", "Whytap core since 2.3.1")
@@ -443,4 +451,5 @@ if __name__ == "__main__":
         if updated != text:
             raise SystemExit("The header, license or footer is stale. Run python3 scripts/readme_panels.py.")
     else:
-        path.write_text(updated)
+        from readme_text import with_text_readme
+        path.write_text(with_text_readme(updated))

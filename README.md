@@ -860,3 +860,623 @@ pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 <p align="center">
   <a href="https://github.com/AbsoluteMode/whycode"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/related-projects.svg?theme=dark#dark"><img src="docs/assets/readme/edge/related-projects.svg" alt="You might also like WhyCode on GitHub" align="absmiddle"></picture></a>
 </p>
+
+<!-- Text README -->
+<details>
+<summary><picture><source media="(max-width: 360px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/text-readme.svg?theme=dark#dark" width="226"><source media="(max-width: 360px)" srcset="docs/assets/readme/edge/text-readme.svg" width="226"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/text-readme.svg?theme=dark#dark"><img src="docs/assets/readme/edge/text-readme.svg" alt="Text README for agents and search" align="absmiddle"></picture></summary>
+
+### Whytap — Space to think
+
+Whytap is a free macOS app for voice dictation, meeting notes and AI assistance across apps.
+
+Agent finds the launch brief in #launch and asks before sending Sasha the link on Slack. Computer Use fills in a form from an open email for you to review. Drop types a meeting invitation and Edit makes it a question. Meeting Notes records a call and captures the launch date and pricing deadline.
+
+[Whytap website](https://whytap.ai/) · [Download Whytap for Mac](https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg) · [Contact Me](https://maxbutorin.dev/)
+
+[macOS 14.2+ · Notarized](docs/install.md#download-and-open) · [Homebrew](#get-started) · [Help](https://whytap.ai/help/) · [Privacy](docs/privacy.md) · [Apache 2.0](LICENSE)
+
+Star this repo to help others find Whytap.
+
+### Get started
+
+[Download the DMG](https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg). Open it and drag Whytap to Applications.
+
+**Homebrew**
+
+```sh
+brew install absolutemode/tap/whytap
+```
+
+Use *Continue* to browse the tour. Set up only the tools you want.
+
+- **Drop** — Hold *Space* in a text field. Dictate a reply, a long note, or a prompt for your agent. Release to insert the text.
+- **Meeting Notes** — When a call starts, choose *Take notes* to record it. Open *Notes* for the transcript or a recap with next steps.
+- **Agent** — Tap *Right Command* to type or hold it to speak. Ask a quick question or give Agent a task across several apps.
+
+#### What you need
+
+- **Drop Fast** — Speech
+- **Drop Smart** — Speech and LLM
+- **Edit** — Speech and LLM
+- **Meeting Transcribe** — Speech
+- **Meeting Notes** — Speech and LLM
+- **Agent Text** — LLM
+- **Agent Voice** — Speech and LLM
+
+#### Model sources
+
+- BYOK — Speech and LLM. Your provider’s API key.
+- On this Mac — Speech on Apple Silicon. The local LLM supports Edit and Smart only.
+- Self-hosted — Speech and LLM. OpenAI-compatible server.
+
+[Help Center](https://whytap.ai/help/). Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent.
+
+[Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider.](https://whytap.ai/help/)
+
+### Features
+
+#### Agent — Ask a question or work across apps
+
+**One request, several apps.** Ask by voice or text. Whytap Agent can search connected apps in parallel, compare results and act with your permission.
+
+- **During a call** — “Did we merge the fix for APP-142?”
+- **Slack + GitHub** — “Which fixes from #release are still waiting for review?”
+- **Meeting Notes + Gmail** — “Email today’s decisions to maya@example.com.”
+- **Files on your Mac** — “Find the signed lease. When does it expire?”
+- **Computer Use** — “Fill in this form from the invoice. Leave it open for review.”
+- **Follow the steps in Edge** — Hover over a step or the dots. Click × to stop the remaining steps.
+
+- **Settings → Overview → Ask Whytap** — Choose a model that supports tools. Turn on Ask Whytap. For Computer Use, pick a model that also supports vision.
+- **Settings → Integrations → Connectors** — Click Add connector… to link an app. New connections start in Read only. Choose Off to pause access.
+- **Actions on your Mac** — Turn off “Allow file edits and commands” for read-only access. To let Agent click and type, enable it and Computer Use.
+- **Sending through connectors** — Use Ask before sending to review each action. In Bypass mode, this becomes Read and send with no review.
+
+[Explore Agent](https://whytap.ai/#agent/team)
+
+#### Meeting Notes — Get a transcript, decisions and tasks
+
+**Who agreed to what?** Whytap detects your call. Once everyone agrees, click Take notes to record it and get a recap.
+
+- **Interviews** — Check a quote against the transcript.
+- **Decisions** — Did we agree to launch Monday or Friday?
+- **Action items** — See who’s sending the estimate and when.
+- **Follow-ups** — Save “Send the estimate” to To Do.
+- **Missed a call?** — Drag a recording to Note in Edge for a recap.
+- **Share with the team** — Send the notes as HTML or Markdown.
+
+[See a meeting recap](https://whytap.ai/#record/finish)
+
+#### Drop — Dictate wherever you type
+
+**Write as you speak.** Hold Space to dictate. Fast gives you a transcript. Smart can clean it up with a local LLM.
+
+- **Quick reply** — Dictate “Start without me” right in a chat.
+- **Self-correction** — “Tuesday, sorry, Friday” → “Friday”
+- **Hesitations** — “Um, we’re ready.” → “We’re ready.”
+- **Checklists** — Dictate three tasks. Smart makes a list.
+- **Product names** — Add “Whytap” to your vocabulary.
+- **Repeated edits** — Fix a name twice. Drop can offer to save it.
+
+[Try voice typing](https://whytap.ai/#drop/correction)
+
+#### Edit — Revise your last dictation by voice
+
+**Say what to change.** Enable “Revise with your voice” and say “Let’s meet on Tuesday at three.” Within ten seconds, hold Space again and say what to change.
+
+- **Reschedule** — “Move it to Friday at the same time.”
+- **Ask a question** — “Ask if that works for everyone.”
+- **Add a location** — “Say we’ll meet in the lobby.”
+- **Add a greeting** — “Say hi to Maya first.”
+- **Remove a detail** — “Leave out the time.”
+- **Translate** — “Write the whole message in French.”
+
+- **Editing on your Mac** — You can choose a local LLM for Edit. It handles both takes, even in Fast.
+
+[See a voice edit](https://whytap.ai/#edit/date)
+
+#### Translate — Read and reply in another language
+
+**Reply in their language.** Select text, use your Translate shortcut and press Return. You can also type or dictate.
+
+- **Client email** — “¿Te va bien?” → “Does that work for you?”
+- **Voice reply** — Dictate in English. Drop Smart types it in German.
+- **Team update** — Translate one draft into French and German.
+- **Two-way chat** — Read in English and reply in Spanish.
+- **Travel plans** — Copy one line from translated directions.
+- **Live calls** — Write a reply while subtitles stay on.
+
+[See translated dictation](https://whytap.ai/#outputLang/german)
+
+#### Type Helper (beta) — Fix typos, punctuation and keyboard layout
+
+**The next word matters.** Fix English and Russian typos on your Mac. Choose spelling, punctuation or layout fixes.
+
+- **In context** — I need thi money → I need the money
+- **Same typo** — I need thi one → I need this one
+- **Two typos** — I cnat beleive it → I can’t believe it
+- **Extra space** — see you tom orrow → see you tomorrow
+- **Punctuation** — Hello ,Whytap → Hello, Whytap
+- **Wrong layout** — ghbdtn → привет
+
+[See typing corrections](https://whytap.ai/#layoutSwitch/typo)
+
+#### Subtitles — Follow calls and videos in two languages
+
+**Two languages, live.** Choose the spoken language and the translation language. Press Start to caption audio playing on your Mac.
+
+- **Client calls** — They speak French. You read English in real time.
+- **Product demos** — Move captions clear of the slides.
+- **Missed a date?** — Scroll back while the speaker keeps talking.
+- **Language practice** — Compare a phrase with its translation.
+- **Online courses** — Follow a lecture in your own language.
+- **Study notes** — Copy recent translations into your notes.
+
+[See live subtitles](https://whytap.ai/#subtitles/live)
+
+#### Calendar — Connect multiple calendars in one place
+
+**One day, all your calendars.** Connect the calendars on your Mac to see Google, Outlook and iCloud together in Edge.
+
+- **Work and home** — Spot a call that overlaps school pickup.
+- **Free time** — Check if lunch fits between two meetings.
+- **One project** — Show only the calendar for the launch team.
+- **Office visits** — Hover to see the room and guest list.
+- **Video calls** — Click the event to join the Zoom call.
+- **Change of plans** — Open the original event to move lunch.
+
+[See how to add calendars](https://whytap.ai/#calendar/connect)
+
+#### To Do — Keep tasks in sight while you work
+
+**Keep the next step handy.** Add tasks in Edge or pull the list out to keep it above your other windows.
+
+- **During a call** — Jot down “Ask Maya for the final quote.”
+- **Meeting Notes** — Save a follow-up with its owner and due date.
+- **With your agent** — Turn a launch plan into a checklist.
+- **While writing** — Check off edits without losing your place.
+- **Review queue** — See how many tasks are ready for review.
+- **Closed too soon?** — Reopen a finished task from History.
+
+[See To Do](https://whytap.ai/#tasks/add)
+
+#### History — Find and reuse things you copied or said
+
+**Paste it all in one go.** Command-click items across the History tabs. Press Return to paste them in that order.
+
+- **Clipboard** — Recover a link after copying something else.
+- **Dictation** — Reuse a reply you dictated in another app.
+- **Agent answers** — Paste a suggested fix into a bug report.
+- **Screenshots** — Preview similar screenshots before pasting.
+- **Mix sources** — Pair a dictated update with a copied link.
+- **Invitations** — Paste the time, venue and address together.
+
+[See how to paste several clips](https://whytap.ai/#history/combine)
+
+#### Shot — Capture, annotate and redact screenshots
+
+**Capture what matters.** Freeze the screen and select an area. Mark it up, then copy or save the image.
+
+- **Bug report** — Point to a fleeting error with an arrow.
+- **How-to guide** — Number each click in one screenshot.
+- **Travel plans** — Cover the booking code before sharing.
+- **Tracking number** — Copy the tracking number from a photo of the label.
+- **Instructions** — Pin a checklist above the app you’re using.
+- **Scrolling shots** — Capture a long chat or a wide spreadsheet.
+
+[See screenshot tools](https://whytap.ai/#screenshot/redact)
+
+#### Notify — Get alerts from your scripts and builds
+
+**Know when it’s ready.** Get alerts for meeting notes and tasks. Ask your coding agent to add other sources.
+
+- **After a call** — Open the recap from the notification.
+- **Task updates** — Jump to work that’s ready for review.
+- **Preview builds** — Open your site as soon as the build finishes.
+- **Failed tests** — Open the log for the test that failed.
+- **Agent requests** — Get a sound alert when your agent needs a decision.
+- **Missed an alert?** — Find yesterday’s preview link in your notification history.
+
+[See a build alert](https://whytap.ai/#notifs/preview)
+
+#### Dash — Track live metrics in Edge
+
+**What changed today?** Ask your coding agent to build a dashboard from your data, then open it in Edge.
+
+- **Sales** — Compare this week’s revenue by channel.
+- **New signups** — Did the redesign bring in more signups?
+- **API latency** — Did checkout get faster after the deploy?
+- **Server health** — Spot the server running low on memory.
+- **Support queue** — How long has the oldest ticket been open?
+- **AI budget** — Track API spend against your monthly limit.
+
+[Explore Dash](https://whytap.ai/#monitor/latency)
+
+#### Case — Choose which keys your agents can use
+
+**Keep keys out of chat.** Save API keys by project on your Mac. Connected agents can request them by name.
+
+- **Environments** — Keep staging and production keys separate.
+- **New integration** — Run a script without pasting its token.
+- **One-time access** — Review a deploy command and allow it once.
+- **Per-agent access** — Let one agent use only the reporting key.
+- **Key rotation** — Update a key and keep its permissions.
+- **Case Protect** — Spot saved keys you paste into supported AI chats.
+
+[See a key request](https://whytap.ai/#caseVault/project)
+
+#### Plugins — Control Whytap with your own AI agent
+
+**Use the agent you know.** Connect your agent to Whytap via local MCP. Ask it to make changes right from your chat.
+
+- **Dictation** — “Switch Drop to Smart.”
+- **Shortcuts** — “Reset my Drop shortcut to Space.”
+- **Languages** — “Detect the language I speak automatically.”
+- **Toolbox** — “Put Calendar first in my toolbox.”
+- **To Do** — “Add these launch steps to To Do.”
+- **Models** — “Which model writes my meeting notes?”
+
+- **Settings → Integrations → Plugins** — Under Coding tools, manage access for Claude Code and Codex.
+
+[Connect your agent](#plugins)
+
+### Plugins
+
+Control Whytap with your AI agent · Local MCP · stdio
+
+- **Meetings** — “What price did we quote Atlas?” → $24 per seat · 12:08
+- **To Do** — “Save my follow-ups from the Atlas call” → Send revised quote
+- **Notify** — “Ping me when a PR needs my review” → #42 · Fix checkout
+- **Dash** — “Chart weekly sales from orders.csv” → $8,420 this week
+- **Models** — “Set up dictation for my flight” → Drop Fast · Offline
+- **Case** — “Check Case against .env.example” → Missing STRIPE_KEY
+
+#### Installation
+
+Keep Whytap open. Pick your client and copy the snippet. Or send it with your client’s name to an agent with access to your Mac.
+
+##### Anthropic
+
+**Claude Code** · Terminal
+
+```bash
+claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Claude Desktop** · Settings · Merge with existing settings
+
+Settings → Developer → Edit Config · Restart Claude after saving
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+##### OpenAI
+
+**Codex CLI** · Terminal
+
+```bash
+codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Codex App** · Settings · Merge with existing settings
+
+`$HOME/.codex/config.toml` · Skip if you used the CLI
+
+```toml
+[mcp_servers.whytap]
+command = "/Applications/Whytap.app/Contents/Helpers/whytap"
+args = ["mcp"]
+```
+
+##### Google
+
+**Gemini CLI** · Terminal
+
+Use a trusted folder.
+
+```sh
+gemini mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Antigravity** · Terminal
+
+Shared with the app and IDE.
+
+```sh
+agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Antigravity** · Settings · Merge with existing settings
+
+Without `agy` · `$HOME/.gemini/config/mcp_config.json`
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+##### GitHub
+
+**Copilot CLI** · Terminal
+
+```sh
+copilot mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**VS Code** · Terminal
+
+```sh
+code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.app/Contents/Helpers/whytap","args":["mcp"]}'
+```
+
+##### Cognition
+
+**Devin CLI** · Terminal
+
+User scope
+
+```sh
+devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Windsurf** · Settings · Merge with existing settings
+
+Cascade → MCP → Open MCP config file
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+##### Editors
+
+**Cursor** · Settings · Merge with existing settings
+
+`$HOME/.cursor/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Cline** · Terminal
+
+Confirm the prefilled fields.
+
+```sh
+cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Cline** · Settings · Merge with existing settings
+
+Extension → MCP Servers → Configure → Configure MCP Servers
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Kiro** · Settings · Merge with existing settings
+
+`$HOME/.kiro/settings/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Zed** · Settings · Merge with existing settings
+
+Command palette → `zed: open settings file`
+
+```json
+{
+  "context_servers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"],
+      "env": {}
+    }
+  }
+}
+```
+
+##### Coding agents
+
+**Kimi Code** · Settings · Merge with existing settings
+
+`$HOME/.kimi-code/mcp.json` or `$KIMI_CODE_HOME/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Muse Code** · Settings · Merge with existing settings
+
+`$HOME/.config/muse/settings.json` or `$XDG_CONFIG_HOME/muse/settings.json`
+
+```json
+{
+  "schema_version": 1,
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**OpenCode v2** · Terminal
+
+```sh
+opencode mcp add whytap --global -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**OpenCode v1** · Settings · Merge with existing settings
+
+`$HOME/.config/opencode/opencode.json` or `opencode.jsonc`
+
+```json
+{
+  "mcp": {
+    "whytap": {
+      "type": "local",
+      "command": ["/Applications/Whytap.app/Contents/Helpers/whytap", "mcp"],
+      "enabled": true
+    }
+  }
+}
+```
+
+**Qwen Code** · Terminal
+
+```sh
+qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+##### Terminal
+
+**Factory Droid** · Terminal
+
+```sh
+droid mcp add whytap "/Applications/Whytap.app/Contents/Helpers/whytap mcp" --type stdio
+```
+
+**Grok Build CLI** · Terminal
+
+Skip if Whytap is already listed.
+
+```sh
+grok mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+**Hermes Agent** · Terminal
+
+Choose which tools to enable.
+
+```sh
+hermes mcp add whytap --command /Applications/Whytap.app/Contents/Helpers/whytap --args mcp
+```
+
+**Pi** · Terminal
+
+Run `/reload` in open sessions.
+
+```sh
+pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+##### Custom
+
+**Other MCP clients** · Local stdio
+
+Name `whytap` · Full command
+
+```sh
+/Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+### Free to use
+
+No Whytap account. No telemetry.
+
+Whytap is free. Your providers bill your own keys.
+
+- **Your own keys** — BYOK, billed by the provider
+- **On this Mac** — Speech · Drop Smart and Edit in 3.0
+- **Self-hosted** — OpenAI-compatible servers
+
+Similar paid apps cost about $600 a year. Whytap is $0.
+
+#### Free quotas · Checked January 2, 2027
+
+No card needed. Reviewed monthly.
+
+- [Deepgram: $200 one-time starter credit (Speech to text)](https://deepgram.com/pricing)
+- [ElevenLabs: 10,000 free credits each month (Speech to text)](https://elevenlabs.io/pricing)
+- [OpenRouter: 50 / day free model requests (Language models)](https://openrouter.ai/models?max_price=0)
+- [Google Gemini: Free tier limits vary by model (Language models)](https://aistudio.google.com/rate-limit)
+
+#### API credits with your plan
+
+- [ChatGPT Pro: $100–500 API credit each month](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)
+- [Claude Max & Ultra: $100–200 API credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)
+- [Google AI Pro $10, Ultra 5x $40, Ultra 20x $100 per month. Cloud Billing required.](https://developers.google.com/profile/help/benefits)
+
+#### free2use setup · No billing required
+
+- [Built-in Agent](docs/agent.md#connect). Choose a model that supports tools.
+- [Codex plugin](#plugins). Connect Codex to Whytap.
+
+##### Best free APIs for daily use · January 2, 2027
+
+- Drop Fast — ElevenLabs Scribe v3 Live.
+- Drop Smart — ElevenLabs Scribe v3 Live and Gemini 3.5 Flash-Lite.
+- Edit — ElevenLabs Scribe v3 Live and Gemini 3.5 Flash-Lite.
+- Meetings — Deepgram Nova-3 and Gemini Helium.
+- Agent — ElevenLabs Scribe v3 Live and Gemini Helium.
+- Web search — Tavily.
+
+##### Offline Drop setup on Apple Silicon
+
+Drop Fast and Drop Smart use TinyASR or Cohere Transcribe 2 Nano based on the input language. Edit uses the active Drop speech model. One Qwen3.5-4B model uses a Smart adapter for Drop Smart and an Edit adapter for Edit.
+
+### License
+
+[Apache 2.0](LICENSE). Since 2.3.1. Whytap’s open-source core covers the code in this repository. It excludes third-party material and separately distributed modules.
+
+[Original terms](docs/licenses/Whytap-through-2.3.0.txt). Through 2.3.0. Earlier releases keep their original terms. Material carried forward from those releases is also available under those terms.
+
+[NOTICE](NOTICE) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [Trademarks](TRADEMARK.md)
+
+I hope Whytap makes your workday better <3
+
+[You might also like WhyCode on GitHub](https://github.com/AbsoluteMode/whycode)
+
+</details>
+<!-- /Text README -->

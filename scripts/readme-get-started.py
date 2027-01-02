@@ -13,6 +13,8 @@ COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
 DMG_URL = "https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"
 
+BREW_INSTALL = "```sh\nbrew install absolutemode/tap/whytap\n```"
+
 # Match the order in the first-run tour. Asterisks highlight actions in the UI.
 TOUR = ("Use *Continue* to browse the tour.", "Set up only the tools you want.")
 TOOLS = (
@@ -186,15 +188,17 @@ def requirements_alt():
     for feature, speech, llm in MODELS:
         models = [name for name, needed in (("a speech model", speech), ("an LLM", llm)) if needed]
         sentences.append(f"For {feature}, use {' and '.join(models)}.")
-    sentences.append("Model sources.")
+    return " ".join([*sentences, "Model sources.", *model_sources()])
+
+
+def model_sources():
     for label, speech, llm, detail, llm_tasks in MODEL_SOURCES:
         if llm_tasks:
             tasks = " and ".join(llm_tasks)
-            sentences.append(f"{label} — {detail}. The local LLM supports {tasks} only.")
+            yield f"{label} — {detail}. The local LLM supports {tasks} only."
         else:
             coverage = [name for name, available in (("Speech", speech), ("LLM", llm)) if available]
-            sentences.append(f"{label} — {' and '.join(coverage)}. {detail}.")
-    return " ".join(sentences)
+            yield f"{label} — {' and '.join(coverage)}. {detail}."
 
 
 def install_row(dmg, compact):
@@ -373,8 +377,7 @@ def files():
     end = text.index("</p>", text.index('href="https://whytap.ai/help/"', start, boundary), boundary) + len("</p>")
     dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
-    command = "```sh\nbrew install absolutemode/tap/whytap\n```"
-    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command,
+    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), BREW_INSTALL,
                          picture("start", alt, target_dark=True),
                          picture("models", requirements_alt(), target_dark=True), help_link()))
     yield path, text[:start] + block + text[end:]
@@ -390,4 +393,5 @@ if __name__ == "__main__":
             if not target.exists() or target.read_text() != content:
                 raise SystemExit(f"{path} is stale. Run python3 scripts/readme-get-started.py.")
         else:
-            target.write_text(content)
+            from readme_text import with_text_readme
+            target.write_text(with_text_readme(content) if target == ROOT / "README.md" else content)

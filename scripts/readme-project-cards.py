@@ -43,7 +43,8 @@ def main():
         if updated != current:
             raise SystemExit("Run python3 scripts/readme-project-cards.py to refresh the WhyCode link.")
     else:
-        README.write_text(updated)
+        from readme_text import with_text_readme
+        README.write_text(with_text_readme(updated))
 
 
 if __name__ == "__main__":

@@ -405,4 +405,5 @@ if __name__ == "__main__":
             if not file.exists() or file.read_text() != content:
                 raise SystemExit(f"{file.relative_to(ROOT)} is stale. Run python3 scripts/readme-tool-cards.py.")
         else:
-            file.write_text(content)
+            from readme_text import with_text_readme
+            file.write_text(with_text_readme(content) if file == ROOT / "README.md" else content)

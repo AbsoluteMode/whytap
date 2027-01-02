@@ -330,13 +330,15 @@ def setup_svg(theme, layout, *, offline=False):
     return _box(w, y+10, c, "\n".join(out))
 
 
-def setup_alt():
-    parts = [f"{API_TITLE}. {SETUP_DETAIL}. {display(SETUP_CHECKED)}."]
+def setup_rows():
     for name, speech, model in SETUP_ROWS:
         speech = f"ElevenLabs {speech}" if speech == SPEECH else speech
-        parts.append(f"{name} — {speech}" + (f" and {model}." if model else "."))
-    parts.append(f"Web search — {SEARCH}.")
-    return " ".join(parts)
+        yield f"{name} — {speech}" + (f" and {model}." if model else ".")
+    yield f"Web search — {SEARCH}."
+
+
+def setup_alt():
+    return " ".join([f"{API_TITLE}. {SETUP_DETAIL}. {display(SETUP_CHECKED)}.", *setup_rows()])
 
 
 def offline_alt():
@@ -480,5 +482,6 @@ if __name__ == "__main__":
             sys.exit("README.md Free to use section is out of date: run scripts/readme-free-apis.py")
         print("README.md Free to use section is current")
     else:
-        README.write_text(result)
+        from readme_text import with_text_readme
+        README.write_text(with_text_readme(result))
         print("ok")

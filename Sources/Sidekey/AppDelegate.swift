@@ -71,9 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// provider said so. Applied when the take ends undelivered.
     private var dropBatchFailed = false
     private var pendingDropProviderFailure: ProviderFailure?
-    /// Keys & models was opened for this take's failure; a Retry that is
-    /// refused again does not take the user out of their app a second time.
-    private var dropFailureSettingsShown = false
+    private var pendingDropFailure: ModelFailure?
     /// Batch transcriber for the agent's voice path: the Agent voice route.
     private let agentBatchTranscriber: any BatchTranscribing = ProviderBatchTranscriber.forFeature(.agentVoice)
     /// In-flight streaming session for the Drop flow. Both `.fast` and
@@ -348,6 +346,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ModelRecoveryCenter.shared.settings = { [weak self] feature in
+            self?.openSettingsWindow(tab: feature == .agent ? .agentMode : .apiAndModels, feature: feature)
+        }
+        AppState.shared.$phase.removeDuplicates().sink { phase in
+            ModelRecoveryCenter.shared.pause(phase != .idle && phase != .deliveryFailed)
+        }.store(in: &cancellables)
         // Runs after this method returns, once the island and its actions exist.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -1492,6 +1496,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
+        if DropTake.shared.retryInFlight, DropPasteRetry.verifiedRecipient(
+            original: autoPasteEngine.dropRecipient, current: autoPasteEngine.retryRecipient()
+        ) == nil {
+            let pending = DropPasteRetry(text: cleaned, rawTranscript: rawTranscript, formatting: formatting,
+                                         target: autoPasteEngine.dropRecipient)
+            AdaptiveDictation.shared.notDelivered()
+            failDropTurnTelemetry(reason: "paste_refused")
+            parkRefusedPaste(pending, refusal: .fieldChanged, targetApp: autoPasteEngine.dropRecipient?.name)
+            return
+        }
         let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.dropRecipient)
         // Whytap's own editors are never read. The field is fixed before the
         // paste and read after it only if it still has the focus.
@@ -1573,6 +1587,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pending.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: targetApp)
         DropTake.shared.pendingRetry = .paste(pending)
         AppState.shared.dropDeliveryFailureMessage = DropPasteRetry.message(for: refusal)
+        if DropTake.shared.retryInFlight || pending.historyID == nil {
+            let take = DropTake.shared
+            let item = ModelRecovery(.dropFast, failure: .init(.insertion), original: pending.text)
+            item.caption = "Focus the destination field and retry the paste, or copy the text."
+            item.action = "Retry paste"
+            let id = item.id
+            take.recoveryID = id
+            item.onDiscard = { [weak self] in
+                if take.recoveryID == id { self?.dismissPendingDelivery() }
+            }
+            item.operation = { [weak self] item in
+                guard let self else { throw CancellationError() }
+                guard take.recoveryID == id else { return item.original }
+                guard !take.retryInFlight, AppState.shared.phase == .deliveryFailed else { throw CancellationError() }
+                take.recoveryID = nil
+                self.retryPendingDelivery()
+                return nil
+            }
+            ModelRecoveryCenter.shared.offer(item)
+        }
         AppState.shared.phase = .deliveryFailed
     }
 
@@ -2426,6 +2460,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         )
+        googleSearchController.onRecognitionFailure = { [weak self, weak googleSearchController] error, audio, partial, destination in
+            let item = ModelRecovery.voice(.voiceSearch, error: error, audio: audio, partial: partial,
+                destination: destination) { [weak googleSearchController] in
+                    googleSearchController?.handleHoldStart()
+                }
+            item.alternate = ("Type search", { [weak self] in
+                guard let self, UserPreferencesCache.shared.currentGoogleEnabled else { return }
+                self.agentController?.startGoogleTextInputUI()
+                self.islandAgentFlowForGoogle()?.setActiveSourceIsGoogle(true)
+                ModelRecoveryCenter.shared.collapsed = true
+            })
+            ModelRecoveryCenter.shared.offer(item)
+        }
         self.googleSearchController = googleSearchController
         // Connect the island surfaces to the live store + action handlers so
         // the agent flow renders in the island instead of the orb panels.
@@ -2996,8 +3043,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dropAutoStopTakeActive = dropAutoStopStartPending
         AppState.shared.dropDeliveryFailureMessage = nil
         pendingDropProviderFailure = nil
+        pendingDropFailure = nil
         dropBatchFailed = false
-        dropFailureSettingsShown = false
         lastDropPartial = ""
         // `rememberDropTarget()` ran just before: the take's own target.
         dropLiveTake = dropLiveFeed.beginTake(target: autoPasteEngine.currentDropTarget().pid)
@@ -3808,6 +3855,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isCurrent: { [weak self] in self?.streamingSetupGeneration == generation },
             noteFailure: { [weak self] error in
                 guard let self, generation == self.streamingSetupGeneration else { return }
+                self.pendingDropFailure = ModelFailure(error: error)
                 self.pendingDropProviderFailure = ProviderFailure(error)
                 self.dropBatchFailed = true
             },
@@ -3855,6 +3903,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let uncertain = context.liveUnconfirmed {
             _ = completeRepeat(uncertain, context: context, take: take, delivered: false, cached: false)
             return
+        }
+        if let (failure, input, mode) = context.failedReview, !context.mayHavePosted {
+            context.failedReview = nil
+            let account = RecoveryDestination(.dropEdit).route?.account
+            failure.record(for: account)
+            // Never replay a write into another draft. Retry only the failed
+            // final inference, then let the user review its text.
+            let expected = context.route
+            let prior = context.priorAttempts
+            let language = PrivacyPreferences.shared.selectedLanguage?.code
+            let outputLanguage = outputLanguageCodeForDrop(mode: mode)
+            let item = ModelRecovery(.dropEdit, failure: ModelFailure(failure.kind, status: failure.status,
+                retryAt: failure.retryAt), original: input.speech, account: account)
+            item.caption = "The last confirmed edit stays in place. Retry to review the draft before using it."
+            item.action = "Retry edit"
+            item.operation = { [weak self] _ in
+                guard let processor = self?.postProcessor, DropEditPreferences.shared.isEnabled else {
+                    throw ModelFailure(.configuration)
+                }
+                let review = try await processor.processRepeat(input.speech, previous: input.previous,
+                    mode: mode, fillerTerms: .current(), expectedRoute: expected, targetApp: app,
+                    language: language, outputLanguage: outputLanguage, live: true, recordingEnded: true,
+                    precedingCommand: input.precedingCommand, original: input.original, priorAttempts: prior)
+                return review.action == .noChange ? input.previous : review.text
+            }
+            ModelRecoveryCenter.shared.offer(item)
         }
         if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
             guard notice.dropHistoryID != nil else {
@@ -4009,13 +4083,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let feature = DropTake.shared.textFeature
             let message = error is DropEditRequest.Failure || (feature == .dropEdit && error is DecodingError)
                 ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error, feature: feature)
+            offerDropRecovery(ModelFailure(error: error))
             AppState.shared.dropDeliveryFailureMessage = message
             failDropTurnTelemetry(reason: feature == .dropEdit ? "edit_failed" : "smart_cleanup_failed")
             AppState.shared.phase = .deliveryFailed
             os_log("drop cleanup failed: %{public}@", log: Self.log, type: .error, message)
-            if DropOutputPolicy.requiresConfiguration(for: error) {
-                openSettingsWindow(tab: .apiAndModels, feature: feature)
-            }
             return false
         }
     }
@@ -4095,6 +4167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             noteBatchFailure: { [weak self] error in
                 guard let self, generation == self.streamingSetupGeneration else { return }
+                self.pendingDropFailure = ModelFailure(error: error)
                 self.pendingDropProviderFailure = ProviderFailure(error)
                 self.dropBatchFailed = true
             },
@@ -4180,6 +4253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     audio: pcm,
                     language: prefs.selectedLanguage?.code
                 )
+                if DropTake.shared.retryInFlight, Self.streamingTranscriptIsEmpty(raw) { throw ModelFailure(.empty) }
                 os_log("batch recover ok chars=%{public}d", log: Self.log, type: .info, raw.count)
                 return raw
             },
@@ -4214,14 +4288,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sink: sink)
     }
 
-    /// The take ends undelivered after a batch attempt. A provider's refusal
-    /// is named next to Retry instead of "offline", its key is marked in
-    /// Keys & models, and that row opens once per take when only the user can
-    /// fix it. Any other batch failure clears an earlier reason, so a Retry
-    /// that fails differently does not keep blaming the key. The audio stays
-    /// for Retry.
-    // WHY: .project-docs/decisions/2026-11-19-provider-failure-reasons.md
+    // WHY: docs/decisions/2027-01-02-model-recovery.md
+    /// The current take keeps normal Retry semantics. If the user starts a new
+    /// take, the old card can still finish in isolation, but may only offer
+    /// Copy, never write into the new take's editor.
+    private func offerDropRecovery(_ failure: ModelFailure) {
+        let take = DropTake.shared
+        guard let pending = take.pendingRetry else { return }
+        let feature: AIFeature
+        let text: String?
+        let pcm: Data?
+        let target: String?
+        let edit: Bool
+        switch pending {
+        case .processing(let input):
+            feature = take.textFeature
+            text = input.rawText; pcm = nil; target = input.targetApp
+            edit = dropEdit.hasRepeat || feature == .dropEdit
+        case .audio(let data, let app, _):
+            feature = take.feature
+            text = nil; pcm = data; target = app
+            edit = dropEdit.hasRepeat
+        case .editAudio(let data, let app, _):
+            feature = take.feature
+            text = nil; pcm = data; target = app
+            edit = true
+        case .paste, .editHistory: return
+        }
+        let recording = take.detachedRecording()
+        let expected = RecoveryDestination(.dropSmartCleanup)
+        let mode = take.outputMode
+        let language = PrivacyPreferences.shared.selectedLanguage?.code
+        let outputLanguage = outputLanguageCodeForDrop(mode: mode)
+        let account = pcm == nil ? RecoveryDestination(feature).route?.account : take.route?.account
+        failure.record(for: account)
+        let item = ModelRecovery(feature, failure: failure, original: text, account: account)
+        item.audio = pcm
+        if edit { item.caption = "Your existing draft is unchanged. Review the recovered command before using it." }
+        take.recoveryID = item.id
+        let id = item.id
+        item.onDiscard = { [weak self] in
+            if take.recoveryID == id { self?.dismissPendingDelivery() }
+        }
+        do {
+            item.operation = { [weak self] item in
+                guard let self else { throw CancellationError() }
+                if take.recoveryID == id {
+                    guard AppState.shared.phase == .deliveryFailed, !take.retryInFlight else { throw CancellationError() }
+                    if mode == .smart, !edit {
+                        try item.checkCleanup(expected, current: RecoveryDestination(.dropSmartCleanup))
+                    }
+                    take.recoveryID = nil
+                    self.retryPendingDelivery()
+                    return nil
+                }
+                return try await item.resumeText(recognize: { data in
+                    let batch = ProviderBatchTranscriber.forDrop(take: recording)
+                    guard await batch.isAvailable() else { throw ModelFailure(.configuration) }
+                    return try await batch.transcribe(audio: data, language: language)
+                }, cleanup: { raw in
+                    if edit { return raw }
+                    if mode == .smart {
+                        item.feature = .dropSmartCleanup
+                        let current = RecoveryDestination(.dropSmartCleanup)
+                        try item.checkCleanup(expected, current: current)
+                        item.account = current.route?.account
+                    }
+                    let result = try await DropOutputPolicy(mode: mode).prepareDetailed(rawText: raw, words: .current()) {
+                        guard let processor = self.postProcessor else { throw ModelFailure(.configuration) }
+                        return try await processor.processOutput(raw, targetApp: target, language: language,
+                            outputLanguage: outputLanguage, transcriptionMode: mode.rawValue).text
+                    }
+                    return result.text
+                })
+            }
+        }
+        ModelRecoveryCenter.shared.offer(item)
+    }
+
     private func applyDropProviderFailure() {
+        offerDropRecovery(pendingDropFailure ?? ModelFailure(.unknown))
+        pendingDropFailure = nil
         guard dropBatchFailed else { return }
         dropBatchFailed = false
         let failure = pendingDropProviderFailure
@@ -4236,10 +4383,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             : failure.dropMessage(provider: provider)
         if let status = failure.keyStatus {
             KeyStatusStore.shared.set(status, for: route.account, at: Date())
-        }
-        if failure.needsSettings, !dropFailureSettingsShown {
-            dropFailureSettingsShown = true
-            openSettingsWindow(tab: .apiAndModels, feature: DropTake.shared.feature)
         }
     }
 
@@ -5052,6 +5195,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleMeetingsCoordinatorEvent(_ event: MeetingsCoordinatorEvent) {
         switch event {
         case .newMeetingAvailable, .meetingTranscriptAvailable, .meetingFailed:
+            switch event {
+            case .meetingFailed(let id, _):
+                ModelRecoveryCenter.shared.resolveMeeting(id)
+                let audio = meetingsCoordinator?.recoverableAudio(id)
+                let item = ModelRecovery(.meetings, failure: ModelFailure(.unknown))
+                item.meetingID = id
+                item.caption = audio?.retentionMessage ?? "Open the meeting to check the saved transcript and retry."
+                item.action = "Open meeting"
+                item.operation = { [weak self] _ in
+                    guard let self, case .shown = self.showMeetingNote(id: id) else { throw CancellationError() }
+                    return nil
+                }
+                ModelRecoveryCenter.shared.offer(item)
+            case .meetingTranscriptAvailable(let id), .newMeetingAvailable(let id):
+                ModelRecoveryCenter.shared.resolveMeeting(id)
+            }
             // Refresh the open Meetings window so a new row appears in
             // the sidebar without forcing the user to close and reopen.
             // Reading the private storage on the coordinator avoids

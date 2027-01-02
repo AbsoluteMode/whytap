@@ -100,6 +100,8 @@ final class LiveUtterance: StreamingAudioSourcing, @unchecked Sendable {
     private let output: AsyncStream<Data>.Continuation
     private let failure: AsyncStream<StreamingAudioEngineError>.Continuation
     private var buffer = Data()
+    // Only this utterance. Released with the take unless recognition failed.
+    @MainActor private(set) var recording = Data()
 
     init() {
         (chunks, output) = AsyncStream.makeStream()
@@ -109,6 +111,7 @@ final class LiveUtterance: StreamingAudioSourcing, @unchecked Sendable {
     func start() throws { try Task.checkCancellation() }
 
     @MainActor func push(_ frame: Data) {
+        recording.append(frame)
         buffer.append(frame)
         if buffer.count >= 3200 { drain() }
     }

@@ -443,6 +443,10 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             if openAI, let refusal = OpenAIRefusal(body: data) {
                 throw ProviderBatchTranscriptionError.openAI(status: status, refusal: refusal)
             }
+            if let http = response as? HTTPURLResponse {
+                let failure = ModelFailure.http(http, body: data)
+                if failure.retryAt != nil || failure.kind != ModelFailure.http(status).kind { throw failure }
+            }
             throw ProviderBatchTranscriptionError.httpStatus(status)
         }
         return data

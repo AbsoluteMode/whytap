@@ -538,8 +538,13 @@ final class AgentLiveSession: ObservableObject {
             text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         case .endpointDetected(let value):
             text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .failed(.localModelNoText), .cancelled: text = ""
+        case .cancelled: text = ""
+        case .failed(.localModelNoText) where take.source.recording.isEmpty: text = ""
         case .failed, .degraded:
+            let reason: Error
+            if case .failed(let error) = result { reason = error }
+            else { reason = ModelFailure(.unavailable) }
+            owner?.keepVoiceRequest(reason, audio: take.source.recording, partial: take.preview, destination: take.destination)
             // Losing one follow-up must not take the running answer with it.
             // While the Agent drives the Mac it could have been "stop".
             guard job != nil, screen.computer == nil else { fail(.recognition); return }
@@ -1031,6 +1036,7 @@ final class AgentLiveSession: ObservableObject {
 private final class LiveTake {
     let input: UUID
     let source: LiveUtterance
+    let destination = RecoveryDestination(.agentVoice)
     private let voice: AgentRealtimeVoiceSessioning
     private var task: Task<Void, Never>?
     private(set) var ended = false

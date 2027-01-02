@@ -189,13 +189,8 @@ struct TranslationView: View {
     private func resultBand(height: CGFloat) -> some View {
         ScrollView {
             Group {
-                if let issue = text.issue, let feature = issue.feature {
-                    Button { openSettings(feature) } label: {
-                        Text(issue.message + (edge && issue.message.contains("Keys & models") ? " →" : " Open Keys & models →"))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(MacButtonInteractionStyle(highlight: .primary, focused: settingsFocused))
-                    .focused($settingsFocused)
+                if let issue = text.issue {
+                    translationRecovery(issue)
                 } else if showsTargetChips {
                     targetChips
                 } else if canCopyTranslation {
@@ -380,6 +375,37 @@ struct TranslationView: View {
         !text.result.isEmpty && !inputTooLong && !text.isTranslating && text.issue == nil
     }
 
+    private func translationRecovery(_ issue: TranslationIssue) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(issue.message).fontWeight(.semibold)
+            if let preview = issue.failure?.preview {
+                Text("Incomplete result").font(.caption)
+                Text(preview).textSelection(.enabled)
+            }
+            if !text.result.isEmpty {
+                Text("Last completed translation").font(.caption)
+                Text(text.result).textSelection(.enabled)
+            }
+            HStack {
+                Button("Copy original") { copier.copy(text.input) }
+                if let feature = issue.feature {
+                    Button(issue.failure?.setupAction ?? "Settings") {
+                        if issue.failure?.kind == .billing,
+                           let account = AIRoutingStore.shared.route(for: feature)?.account,
+                           let url = OnboardingKeyProvider.of(account.kind)?.billingURL {
+                            NSWorkspace.shared.open(url)
+                        } else { openSettings(feature) }
+                    }.focused($settingsFocused)
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    let delay = max(0, Int(ceil((issue.failure?.retryAt ?? .distantPast).timeIntervalSince(tick.date))))
+                    Button(delay > 0 ? "Retry in \(delay)s" : "Retry") { text.translate() }
+                        .disabled(delay > 0 || !text.canTranslate)
+                }
+            }.buttonStyle(.bordered).controlSize(.small)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func copyTranslation() {
         guard canCopyTranslation else { return }
         copier.copy(text.result)
@@ -432,7 +458,8 @@ struct TranslationView: View {
                 subtitleControls
                 if let issue = subtitles.issue {
                     errorCard(issue)
-                } else if !rows.isEmpty || SubtitleCaption.status(hasRows: false, phase: subtitles.phase, issue: nil) != nil {
+                }
+                if !rows.isEmpty || subtitles.issue == nil && SubtitleCaption.status(hasRows: false, phase: subtitles.phase, issue: nil) != nil {
                     caption(rows)
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
@@ -449,6 +476,10 @@ struct TranslationView: View {
             // WHY: .project-docs/decisions/2026-11-23-subtitle-steady-overlay.md
             VStack(alignment: .leading, spacing: 6) {
                 if !subtitles.phase.isRunning { subtitleControls }
+                if let issue = subtitles.issue, !rows.isEmpty {
+                    Text(issue.message + " Speech during the gap isn’t recorded.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3)
+                }
                 overlayCaption(rows)
                     .padding(.trailing, presentation.subtitleReturnInside && !rows.isEmpty && subtitles.issue == nil
                              ? SubtitleReturnLayout.rail : 0)
@@ -530,7 +561,7 @@ struct TranslationView: View {
     /// The overlay's caption area: a status, the hint before the first
     /// session, or the pairs with their scroll position.
     @ViewBuilder private func overlayCaption(_ rows: [SubtitleCaption.Row]) -> some View {
-        if let status = SubtitleCaption.status(hasRows: !rows.isEmpty, phase: subtitles.phase, issue: subtitles.issue) {
+        if let status = SubtitleCaption.status(hasRows: !rows.isEmpty, phase: subtitles.phase, issue: rows.isEmpty ? subtitles.issue : nil) {
             captionText(edge ? status.replacingOccurrences(of: "Keys & models", with: "Keys\u{a0}&\u{a0}models") : status,
                         compact: subtitles.issue != nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity,
@@ -604,7 +635,7 @@ struct TranslationView: View {
     /// fixed column split, the live pair settles in place, and older lines
     /// leave at the top as new ones push them up. Toolbox keeps whole pairs.
     @ViewBuilder private func caption(_ rows: [SubtitleCaption.Row]) -> some View {
-        if let status = SubtitleCaption.status(hasRows: !rows.isEmpty, phase: subtitles.phase, issue: subtitles.issue) {
+        if let status = SubtitleCaption.status(hasRows: !rows.isEmpty, phase: subtitles.phase, issue: rows.isEmpty ? subtitles.issue : nil) {
             captionText(status, compact: subtitles.issue != nil)
         } else if embedded {
             NewestRowsLayout(spacing: 6, maxHeight: 150) {
@@ -731,6 +762,11 @@ struct TranslationView: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 languagePair
+                if subtitles.issue != nil && !subtitles.lines.isEmpty {
+                    Button("Copy", systemImage: "doc.on.doc") { copyCaptions() }.labelStyle(.iconOnly)
+                        .help("Copy completed captions").buttonStyle(.bordered)
+                        .background(SubtitleOverlayHitReporter(control: .copy, targets: hitTargets, action: "captions", activate: copyCaptions))
+                }
                 Spacer(minLength: edge ? 0 : 6)
                 sessionButton
                 if !embedded { closeButton }
@@ -789,7 +825,7 @@ struct TranslationView: View {
     private func edgeSessionButton(_ action: SubtitleSessionAction) -> some View {
         let label: (title: String, symbol: String)
         switch action {
-        case .start: label = ("Start", "play.fill")
+        case .start: label = subtitles.issue == nil ? ("Start", "play.fill") : ("Reconnect", "arrow.clockwise")
         case .stop: label = ("Stop", "stop.fill")
         case .cancel: label = ("Cancel", "xmark")
         }
@@ -825,9 +861,9 @@ struct TranslationView: View {
         case .start:
             // After Stop the session shows as stopped at once; the last
             // translation still settles in the background.
-            Button("Start", systemImage: "play.fill") { subtitles.perform(action) }
+            Button(subtitles.issue == nil ? "Start" : "Reconnect", systemImage: "play.fill") { subtitles.perform(action) }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Start subtitles")
+                .accessibilityLabel(subtitles.issue == nil ? "Start subtitles" : "Reconnect subtitles")
         }
     }
 
@@ -863,6 +899,11 @@ struct TranslationView: View {
         Button("Open audio permissions") { Self.openAudioPermissions() }
         .buttonStyle(.link)
         .font(.caption)
+    }
+
+    private func copyCaptions() {
+        let value = subtitles.lines.map { $0.translation ?? $0.source }.joined(separator: "\n\n")
+        if !value.isEmpty { copier.copy(value) }
     }
 
     @ViewBuilder private var subtitleMenu: some View {

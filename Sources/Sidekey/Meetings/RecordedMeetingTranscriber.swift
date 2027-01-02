@@ -281,7 +281,9 @@ struct RecordedMeetingTranscriber: MeetingRecordedTranscribing {
             reason = "This \(provider) key has no Speech to Text access. Check it in Settings > Keys & models."
         case (.quotaExceeded?, _), (_, 402):
             reason = "\(provider) is out of credit."
-        case (.invalidKey?, _), (_, 401), (_, 403):
+        case (_, 403), (_, 404):
+            reason = ModelFailure.http(status).description + ". Check Models & keys."
+        case (.invalidKey?, _), (_, 401):
             reason = "\(provider) refused the key. Check it in Settings > Keys & models."
         case (_, 429):
             reason = "\(provider) is busy or its limit was reached."

@@ -26,7 +26,7 @@ struct NativeAgentHTTP {
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw NativeAgentError.message("The service returned an invalid response.") }
         guard (200..<300).contains(http.statusCode) else {
-            if [401, 402, 403, 429].contains(http.statusCode) {
+            if [401, 402, 403].contains(http.statusCode) {
                 throw Self.serviceError(status: http.statusCode, object: nil)
             }
             var data = Data()
@@ -35,7 +35,7 @@ struct NativeAgentHTTP {
             // here, plus a keyword flag for a refused web search tool on a 400.
             // Error messages/raw metadata can contain keys or user text.
             // Bound the transient read; never log, store or echo its contents.
-            if request.url?.host == "openrouter.ai"
+            if http.statusCode == 429 || request.url?.host == "openrouter.ai"
                 || (http.statusCode == 400 && ["api.openai.com", "api.anthropic.com"].contains(request.url?.host ?? "")) {
                 do {
                     for try await byte in bytes {
@@ -49,6 +49,8 @@ struct NativeAgentHTTP {
                 }
             }
             try Task.checkCancellation()
+            let failure = ModelFailure.http(http, body: data)
+            if failure.retryAt != nil || (http.statusCode == 429 && failure.kind == .billing) { throw failure }
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             throw Self.serviceError(status: http.statusCode, object: object, truncated: truncated,
                                     searchToolIndex: http.statusCode == 400 ? Self.searchToolIndex(in: request) : nil)
@@ -87,6 +89,8 @@ struct NativeAgentHTTP {
                      diagnostics: .init(object: object, truncated: truncated, envelope: envelope,
                                         searchToolIndex: searchToolIndex))
         }
+        let diagnosis = ModelFailure.http(status, object: object)
+        if diagnosis.kind == .billing { return failure("The provider has insufficient credit.") }
         let error = object?["error"] as? [String: Any]
         let metadata = error?["metadata"] as? [String: Any]
         let category = metadata?["error_type"] as? String
@@ -110,7 +114,8 @@ struct NativeAgentHTTP {
         }
         if let message { return failure(message) }
         switch status {
-        case 401, 403: return failure("The service refused this API key. Check Settings.")
+        case 403, 404: return failure(diagnosis.description + ". Check the selected model in Settings.")
+        case 401: return failure("The service refused this API key. Check Settings.")
         case 402: return failure("The provider has insufficient credit.")
         case 429: return failure("The service is busy or its usage limit was reached. Try again later.")
         case 200: return failure("The selected provider returned an error. Try again.")

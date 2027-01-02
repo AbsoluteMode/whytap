@@ -136,7 +136,11 @@ struct ProviderKeyChecker: ProviderKeyChecking {
     }
 
     private static func interpret(_ answer: Answer, forbidden: KeyStatus, paymentRequired: KeyStatus) -> KeyStatus {
-        guard case .status(let code, _) = answer else { return .unreachable }
+        guard case .status(let code, let body) = answer else { return .unreachable }
+        if [401, 403, 429].contains(code) {
+            let data = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            if ModelFailure.http(code, object: data).kind == .billing { return paymentRequired }
+        }
         switch code {
         case 200..<300: return .valid
         case 401: return .rejected(.invalidKey)
@@ -171,7 +175,8 @@ struct ProviderKeyChecker: ProviderKeyChecking {
         guard case .status(let code, _) = answer else { return .unreachable }
         switch code {
         case 200..<300, 404: return .valid
-        case 401, 403: return .rejected(.invalidKey)
+        case 401: return .rejected(.invalidKey)
+        case 403: return .limited
         default: return .unreachable
         }
     }

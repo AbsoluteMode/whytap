@@ -508,7 +508,7 @@ extension NativeAgentWebSearchTests {
         }
     }
 
-    func testOpenRouterDefaultWorkspaceKeepsExaAndASecond403IsTheKey() async throws {
+    func testOpenRouterDefaultWorkspaceKeepsExaAndASecond403IsAccessDenied() async throws {
         let (directory, keys, http) = try fixture()
         try keys.save("fixture-router-key", account: OpenRouterLLMKeyStore.account)
         var calls = 0
@@ -517,7 +517,12 @@ extension NativeAgentWebSearchTests {
         let events = await run(provider, "q", .init(model: "openai/gpt-6.2-astra"))
         XCTAssertEqual(calls, 2, "One retry without the engine, no more")
         XCTAssertNil(finalText(events))
-        XCTAssertTrue(events.contains { if case .error(_, let message, _) = $0 { return message.contains("API key") }; return false })
+        XCTAssertTrue(events.contains {
+            if case .error(_, let message, _) = $0 {
+                return message.contains("denied access") && !message.contains("API key")
+            }
+            return false
+        })
 
         StubURLProtocol.reset()
         StubURLProtocol.handler = { _ in

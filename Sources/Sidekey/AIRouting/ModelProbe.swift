@@ -158,8 +158,10 @@ struct ModelProbe: ModelProbing {
                 return .passed
             } catch ProviderBatchTranscriptionError.httpStatus(let code) where [400, 404, 422].contains(code) {
                 return .failed(reason: "Provider refused the model (HTTP \(code))")
-            } catch ProviderBatchTranscriptionError.elevenLabs {
-                return .inconclusive(reason: "Key problem")
+            } catch let error as ModelFailure {
+                return .inconclusive(reason: error.description)
+            } catch let error as ProviderBatchTranscriptionError {
+                return .inconclusive(reason: ModelFailure(error: error).description)
             } catch is URLError {
                 return .inconclusive(reason: "No connection")
             } catch {
@@ -345,8 +347,10 @@ struct ModelProbe: ModelProbing {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let message = object.flatMap { Self.providerMessage($0, key: key) } ?? "HTTP \(status)"
             return .failed(reason: "Provider refused: " + message)
-        case 401, 402, 403:
-            return .inconclusive(reason: "Key problem")
+        case 401: return .inconclusive(reason: "Key problem")
+        case 402, 403, 429:
+            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            return .inconclusive(reason: ModelFailure.http(status, object: body).description)
         default:
             return .inconclusive(reason: "No answer from the provider")
         }
@@ -458,8 +462,10 @@ struct ModelProbe: ModelProbing {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let message = object.flatMap { providerMessage($0, key: key) } ?? "HTTP \(status)"
             return .failed(reason: "Provider refused: " + message)
-        case 401, 402, 403:
-            return .inconclusive(reason: "Key problem")
+        case 401: return .inconclusive(reason: "Key problem")
+        case 402, 403, 429:
+            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            return .inconclusive(reason: ModelFailure.http(status, object: body).description)
         default:
             return .inconclusive(reason: "No answer from the provider")
         }

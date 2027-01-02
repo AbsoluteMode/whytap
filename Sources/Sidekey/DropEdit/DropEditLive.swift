@@ -369,8 +369,18 @@ final class DropEditLive {
                         context.diagnostics.live(.retry)
                     }
                     command.unanswered = false
-                    let proposed = try await DropEditRepair.$active.withValue(repair) {
-                        try await self.infer(input, context, selected)
+                    let proposed: Result
+                    do {
+                        proposed = try await DropEditRepair.$active.withValue(repair) {
+                            try await self.infer(input, context, selected)
+                        }
+                        if command.finalReview { context.failedReview = nil }
+                    } catch {
+                        if command.finalReview, self.isActive(command), !(error is CancellationError),
+                           !(error is FieldUnavailable), !(error is DropEditRequest.Failure) {
+                            context.failedReview = (ModelFailure(error: error), input, selected)
+                        }
+                        throw error
                     }
                     command.answer = try input.validated(proposed)
                     // A generated continuation can invent punctuation on a

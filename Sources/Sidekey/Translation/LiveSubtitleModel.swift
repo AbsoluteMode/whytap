@@ -212,8 +212,11 @@ final class LiveSubtitleModel: ObservableObject {
         generation = UUID()
         let token = generation
         let language = sourceCode == "auto" ? nil : sourceCode
-        lines = []; live = ""; liveTranslation = ""; issue = nil
-        pairer = SubtitleSpeechPairer(); nextOrdinal = 0; liveID = UUID()
+        // Reconnecting resumes live capture. It must not erase settled pairs
+        // or send previously translated audio to another session.
+        if issue == nil { lines = []; nextOrdinal = 0 }
+        live = ""; liveTranslation = ""; issue = nil
+        pairer = SubtitleSpeechPairer(); liveID = UUID()
         receivedEvents = 0; publishedEvents = 0
         hasAudio = false
         accessHint?.cancel(); accessHint = nil

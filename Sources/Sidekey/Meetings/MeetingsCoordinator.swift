@@ -2004,7 +2004,7 @@ final class MeetingsCoordinator {
         guard !isStagedRecordingInUse(recordingId) else { return false }
         let target = entry.manifest.continuation?.meetingId ?? recordingId
         let committed = (try? await meetingsStore?.hasProcessedRecording(recordingId)) == true
-        guard !isStagedRecordingInUse(recordingId),
+        guard !isStagedRecordingInUse(recordingId), !notesRetries.contains(target),
               await Self.removeDirectories([entry.dir]) == 1 else { return false }
         os_log(
             "expired staged recording removed (dir: %{public}@, committed: %{public}d)",
@@ -2180,10 +2180,27 @@ final class MeetingsCoordinator {
     /// the list so the user can retry. The staged recording goes first: while
     /// its manifest exists, launch recovery would bring the meeting back.
     /// WHY: .project-docs/decisions/2026-10-18-delete-meeting-and-staged-audio.md
+    func recoverableAudio(_ id: UUID) -> MeetingAudioRecovery? {
+        guard let root = recorderStagingRoot,
+              let entry = manifestStore.scan(stagingRoot: root).first(where: {
+                  $0.manifest.recorderMeetingId == id && $0.manifest.continuation == nil
+              }),
+              let written = Self.lastRecordedWrite(in: entry.dir),
+              let event = Self.finalizedEvent(from: entry.manifest, in: entry.dir),
+              !entry.manifest.isFinal || event.chunkURLs.count == entry.manifest.chunkFileNames.count,
+              event.chunkURLs.allSatisfy({ url in
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]))
+                      .map { $0.isRegularFile == true && $0.isSymbolicLink == false } == true
+              }) else { return nil }
+        return MeetingAudioRecovery(chunks: event.chunkURLs,
+            expires: written.addingTimeInterval(Self.failedRecordingRetention))
+    }
+
     private func notesRecovery(store: MeetingsStore) -> MeetingNotesRecovery {
         MeetingNotesRecovery(
             keptTranscript: { id in try await store.transcriptAwaitingNote(meetingId: id) },
-            retryNotes: { [weak self] id in _ = await self?.retryNotes(meetingId: id) }
+            retryNotes: { [weak self] id in _ = await self?.retryNotes(meetingId: id) },
+            audio: { [weak self] id in self?.recoverableAudio(id) }
         )
     }
 

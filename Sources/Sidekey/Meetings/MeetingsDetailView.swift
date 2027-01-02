@@ -163,6 +163,7 @@ final class MeetingsDetailView: NSView {
         id: UUID, message: String, isLoading: Bool = false,
         transcript: [TranscriptSegment]? = nil, onRetryNotes: (() -> Void)? = nil,
         notesAction: NotesAction = .retryNotes,
+        audio: MeetingAudioRecovery? = nil,
         preservingTab: Bool = false
     ) {
         // A background refresh must not pull a reader off the Transcript tab.
@@ -178,6 +179,8 @@ final class MeetingsDetailView: NSView {
         }
         model.onRetryNotes = onRetryNotes
         model.notesAction = notesAction
+        model.audioRecovery = audio
+        model.exportMessage = nil
         switchTo(keepTranscriptTab ? .transcribe : .note)
     }
 
@@ -186,11 +189,19 @@ final class MeetingsDetailView: NSView {
     /// first time, which is not an error.
     enum NotesAction: Equatable {
         case retryNotes
+        case retryTranscription
         case makeNotes
 
-        var title: String { self == .makeNotes ? "Make notes" : "Retry notes" }
+        var title: String {
+            switch self {
+            case .retryTranscription: "Retry transcription"
+            case .makeNotes: "Make notes"
+            case .retryNotes: "Retry notes"
+            }
+        }
         var help: String {
-            self == .makeNotes ? "Make the notes from the saved transcript"
+            if self == .retryTranscription { return "Transcribe the saved recording" }
+            return self == .makeNotes ? "Make the notes from the saved transcript"
                 : "Write the notes again from the saved transcript"
         }
         /// A calm document for a meeting without notes; a warning for a failure.
@@ -283,6 +294,8 @@ final class MeetingDetailModel: ObservableObject {
     var onEditingFinished: (() -> Void)?
     /// Set while a meeting without a note can have its notes written again.
     @Published var onRetryNotes: (() -> Void)?
+    @Published var audioRecovery: MeetingAudioRecovery?
+    @Published var exportMessage: String?
     @Published var notesAction: MeetingsDetailView.NotesAction = .retryNotes
 
     private let meetingSharePresenter: @MainActor (MeetingSharePayload) -> Void
@@ -461,13 +474,22 @@ struct MeetingDetailContentView: View {
                 .foregroundStyle(MacSettingsTheme.text2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
-            if let retry = model.onRetryNotes {
-                // The shared button: hover, pressed and keyboard-focus states
-                // over its whole hit area, like Retry in the meeting list.
-                MacButton(title: model.notesAction.title, style: .primary, action: retry)
-                    .padding(.top, 4)
-                    .help(model.notesAction.help)
-            }
+            HStack(spacing: 10) {
+                if let audio = model.audioRecovery {
+                    MacButton(title: "Save audio…") {
+                        let id = model.currentMeetingId
+                        audio.export { success in
+                            guard model.currentMeetingId == id else { return }
+                            model.exportMessage = success ? "Audio saved." : "Couldn’t save the recording. Check the file and free space."
+                        }
+                    }
+                }
+                if let retry = model.onRetryNotes {
+                    MacButton(title: model.notesAction.title, style: .primary, action: retry)
+                        .help(model.notesAction.help)
+                }
+            }.padding(.top, 4)
+            if let message = model.exportMessage { Text(message).font(.caption) }
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

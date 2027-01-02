@@ -28,6 +28,17 @@ final class DropTake {
         case paste(DropPasteRetry)
     }
     var pendingRetry: Retry?
+
+    func detachedRecording() -> DropTake {
+        let copy = DropTake()
+        copy.feature = feature
+        copy.outputMode = outputMode
+        copy.route = route
+        copy.serverBaseURL = serverBaseURL
+        return copy
+    }
+
+    var recoveryID: UUID?
     var retryInFlight = false
     /// The text request can be an Edit in either dictation mode.
     var textFeature: AIFeature = .dropSmartCleanup
@@ -48,6 +59,7 @@ final class DropTake {
 
     func invalidate() {
         generation &+= 1
+        recoveryID = nil
         textFeature = .dropSmartCleanup
         serverBaseURL = nil
         pendingRetry = nil

@@ -354,7 +354,7 @@ final class ModelProbeTests: XCTestCase {
             (400, refusal, .failed(reason: "Provider refused: The model `gpt-nope` does not exist.")),
             (404, refusal, .failed(reason: "Provider refused: The model `gpt-nope` does not exist.")),
             (401, Data(), .inconclusive(reason: "Key problem")),
-            (429, Data(), .inconclusive(reason: "No answer from the provider")),
+            (429, Data(), .inconclusive(reason: "Too many requests")),
         ]
         for (status, data, expected) in table {
             let probe = httpProbe { _ in (status, [:], data) }
@@ -413,7 +413,9 @@ final class ModelProbeTests: XCTestCase {
             (404, #"{"error":{"message":"No endpoints found for model"}}"#, .failed(reason: "Provider refused: No endpoints found for model")),
             (422, "", .failed(reason: "Provider refused: HTTP 422")),
             (401, "{}", .inconclusive(reason: "Key problem")),
-            (402, "{}", .inconclusive(reason: "Key problem")),
+            (402, "{}", .inconclusive(reason: "Check your balance or spending limit")),
+            (403, "{}", .inconclusive(reason: "The provider denied access")),
+            (429, #"{"error":{"code":"insufficient_quota"}}"#, .inconclusive(reason: "Check your balance or spending limit")),
             (503, "{}", .inconclusive(reason: "No answer from the provider")),
         ]
         for (code, body, expected) in table {
@@ -473,7 +475,7 @@ final class ModelProbeTests: XCTestCase {
 
         let refused = httpProbe { _ in (401, [:], Data(#"{"detail":{"status":"invalid_api_key"}}"#.utf8)) }
         let keyOutcome = await refused.probe(route(.elevenLabs, feature: .meetings), use: .asyncSTT, catalog: nil)
-        XCTAssertEqual(keyOutcome, .inconclusive(reason: "Key problem"), "a key problem is no verdict on the model")
+        XCTAssertEqual(keyOutcome, .inconclusive(reason: "The provider rejected the API key"), "a key problem is no verdict on the model")
     }
 }
 

@@ -101,8 +101,11 @@ class ReadmeSetupTests(unittest.TestCase):
                         self.assertIn(f"{feature} Scribe v3 Live Gemini 3.5 Flash-Lite", online)
                     self.assertIn("Meetings Deepgram Nova-3 Gemini Helium", online)
                     self.assertIn("Agent Scribe v3 Live Gemini Helium Tavily web search", online)
-                    self.assertIn("TinyASR or Cohere Transcribe 2 Nano By language", offline)
-                    self.assertIn("Drop Fast — Drop Smart Qwen3.5-4B Smart adapter", offline)
+                    self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on your input language.", offline)
+                    self.assertIn("Drop Fast By language — Drop Smart By language Qwen3.5-4B Smart adapter", offline)
+                    rows = [t.get("y") for t in svg.findall("{*}text") if t.text in ("Drop Fast", "Drop Smart")]
+                    cells = [t.get("y") for t in svg.findall("{*}text") if t.text == "By language"]
+                    self.assertEqual(cells, rows[-2:])
                     self.assertIn("Edit Via Drop Qwen3.5-4B Edit adapter", offline)
 
     def test_gemini_links_to_project_limits_beside_fixed_offers(self):

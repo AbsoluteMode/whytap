@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="796" height="564" viewBox="0 0 796 564">
-  <rect x=".5" y=".5" width="795" height="563" rx="16" fill="#faf9fc" stroke="#e0dfe8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="796" height="586" viewBox="0 0 796 586">
+  <rect x=".5" y=".5" width="795" height="585" rx="16" fill="#faf9fc" stroke="#e0dfe8"/>
 <svg x="26" y="19" width="20" height="20" fill="#413660" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z"/></svg>
   <text x="53" y="35" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="600" fill="#1f2328">ElevenLabs</text>
 <svg x="192" y="19" width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M16 8.016A8.522 8.522 0 008.016 16h-.032A8.521 8.521 0 000 8.016v-.032A8.521 8.521 0 007.984 0h.032A8.522 8.522 0 0016 7.984v.032z" fill="url(#prefix__paint0_radial_980_20147)"/><defs><radialGradient id="prefix__paint0_radial_980_20147" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(16.1326 5.4553 -43.70045 129.2322 1.588 6.503)"><stop offset=".067" stop-color="#9168C0"/><stop offset=".343" stop-color="#5684D1"/><stop offset=".672" stop-color="#1BA1E3"/></radialGradient></defs></svg>
@@ -43,25 +43,24 @@
 <path d="M26 346H770" stroke="#e0dfe8"/>
   <text x="26" y="376" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="600" fill="#1f2328">Offline setup</text>
   <text x="770" y="376" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#535e6d">Apple Silicon</text>
-<rect x="1" y="394" width="794" height="34" fill="#eee9fa" opacity=".65"/>
-  <text x="26" y="416" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Feature</text>
-  <text x="211" y="416" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Speech</text>
-  <text x="465" y="416" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Language model</text>
-  <text x="26" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Drop Fast</text>
-  <text x="465" y="454" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">—</text>
-<path d="M26 470H201" stroke="#e0dfe8"/>
-<path d="M457 470H770" stroke="#e0dfe8"/>
-  <text x="26" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Drop Smart</text>
-  <text x="465" y="496" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Qwen3.5-4B</text>
-<rect x="632" y="479" width="138" height="24" rx="7" fill="#eee9fa"/>
-  <text x="701" y="496" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#7254b5">Smart adapter</text>
-  <text x="211" y="455" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">TinyASR or</text>
-  <text x="211" y="475" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Cohere Transcribe 2 Nano</text>
-  <text x="211" y="495" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#7254b5">By language</text>
-<path d="M26 512H770" stroke="#e0dfe8"/>
-  <text x="26" y="538" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Edit</text>
-  <text x="211" y="538" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Via Drop</text>
-  <text x="465" y="538" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Qwen3.5-4B</text>
-<rect x="632" y="521" width="138" height="24" rx="7" fill="#eee9fa"/>
-  <text x="701" y="538" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#7254b5">Edit adapter</text>
+  <text x="26" y="398" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#535e6d">Drop selects TinyASR or Cohere Transcribe 2 Nano based on your input language.</text>
+<rect x="1" y="416" width="794" height="34" fill="#eee9fa" opacity=".65"/>
+  <text x="26" y="438" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Feature</text>
+  <text x="211" y="438" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Speech</text>
+  <text x="465" y="438" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#7254b5">Language model</text>
+  <text x="26" y="476" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Drop Fast</text>
+  <text x="211" y="476" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">By language</text>
+  <text x="465" y="476" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">—</text>
+<path d="M26 492H770" stroke="#e0dfe8"/>
+  <text x="26" y="518" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Drop Smart</text>
+  <text x="211" y="518" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">By language</text>
+  <text x="465" y="518" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Qwen3.5-4B</text>
+<rect x="632" y="501" width="138" height="24" rx="7" fill="#eee9fa"/>
+  <text x="701" y="518" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#7254b5">Smart adapter</text>
+<path d="M26 534H770" stroke="#e0dfe8"/>
+  <text x="26" y="560" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">Edit</text>
+  <text x="211" y="560" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Via Drop</text>
+  <text x="465" y="560" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#535e6d">Qwen3.5-4B</text>
+<rect x="632" y="543" width="138" height="24" rx="7" fill="#eee9fa"/>
+  <text x="701" y="560" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#7254b5">Edit adapter</text>
 </svg>

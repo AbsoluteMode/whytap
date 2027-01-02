@@ -278,8 +278,8 @@ def setup_svg(theme, layout):
             out.append(_text(x, y+22, 14 if wide else 12, c["accent"], label, 600))
         return y+34
 
-    def rule(y, start=x0, end=w-x0):
-        out.append(f'<path d="M{start} {y}H{end}" stroke="{c["border"]}"/>')
+    def rule(y):
+        out.append(f'<path d="M{x0} {y}H{w-x0}" stroke="{c["border"]}"/>')
 
     def row(y, feature, speech, model, badge=None):
         wrap = (MEETING_SPEECH, FLASH)
@@ -288,8 +288,6 @@ def setup_svg(theme, layout):
         baseline = y + height//2 + 5
         out.append(_text(x0, baseline, size, c["ink"], feature, 600))
         for x, value in ((x1, speech), (x2, model)):
-            if value is None:
-                continue  # Shared speech cell for both Drop modes below.
             if not wide and value in wrap:
                 first, second = value.rsplit(" ", 1)
                 out.extend([_text(x, baseline-9, size, c["sub"], first),
@@ -311,20 +309,16 @@ def setup_svg(theme, layout):
         rule(y)
     out.append(_text(x0, y+30, 18 if wide else 15, c["ink"], LOCAL_TITLE, 600))
     out.append(_text(w-x0, y+30, 14 if wide else 12, c["sub"], "Apple Silicon", anchor="end"))
-    top = heading(y+48)
-    y = row(top, "Drop Fast", None, "—")
-    rule(y, end=x1-10)
-    rule(y, start=x2-8)
-    y = row(y, "Drop Smart", None, LOCAL_MODEL, SMART_ADAPTER)
-
-    # One speech cell spans both modes. The input language picks the model.
     tiny, nano = LOCAL_SPEECH
-    lines = [f"{tiny} or", nano] if wide else [f"{tiny} or", *nano.split(" ", 1)]
-    step = 20 if wide else 17
-    first = (top+y-len(lines)*step)//2 + 5
+    speech = f"Drop selects {tiny} or {nano}"
+    condition = "based on your input language."
+    lines = [f"{speech} {condition}"] if wide else [speech, condition]
     for i, line in enumerate(lines):
-        out.append(_text(x1, first+i*step, size if wide else 12, c["sub"], line))
-    out.append(_text(x1, first+len(lines)*step, 14 if wide else 11.5, c["accent"], "By language"))
+        out.append(_text(x0, y+52+i*17, 14 if wide else 12.5, c["sub"], line))
+    y = heading(y+70 if wide else y+86)
+    y = row(y, "Drop Fast", "By language", "—")
+    rule(y)
+    y = row(y, "Drop Smart", "By language", LOCAL_MODEL, SMART_ADAPTER)
     rule(y)
     y = row(y, "Edit", "Via Drop", LOCAL_MODEL, EDIT_ADAPTER)
     if not wide:

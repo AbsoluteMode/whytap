@@ -1,4 +1,4 @@
-"""My setup must agree across the README, accessible text and all four cards."""
+"""Check the README’s model guide, free API recommendations and quota links."""
 
 import importlib.util
 from html import unescape
@@ -69,39 +69,50 @@ class ReadmeSetupTests(unittest.TestCase):
 
     def test_agent_and_codex_have_separate_setup_links(self):
         text = readme.README.read_text()
-        setup = text.split('alt="My setup · ', 1)[1].split("</details>", 1)[0]
+        setup = text.split('alt="Best free APIs for daily use · ', 1)[1].split("</details>", 1)[0]
         links = dict(re.findall(r'<a href="([^"]+)"><picture>.*?<img [^>]+alt="([^"]+)"', setup))
         self.assertIn("supports tools", links["docs/agent.md#connect"])
         self.assertIn("Codex", links["#plugins"])
 
-    def test_personal_routes_and_priority_per_feature(self):
+    def test_free_and_offline_routes(self):
+        text = readme.README.read_text().split("## Free to use", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("My setup", text)
+        self.assertIn("Best free APIs for daily use · No billing required", text)
+        self.assertIn("Free quotas apply", text)
+        self.assertIn("one-time offer", text)
+        self.assertIn("Helium’s project quota", text)
         alt = readme.setup_alt()
-        self.assertEqual(alt.count("Priority"), 2)
-        self.assertIn("For Agent, I use ElevenLabs Scribe v3 Live and OpenAI GPT-6.2 Sol (Priority).", alt)
-        self.assertIn("For meetings, I use ElevenLabs Scribe v3 and OpenAI GPT-6.2 Sol.", alt)
-        self.assertIn("For translation, I use OpenAI GPT-6.1 Terra (Priority).", alt)
-        self.assertIn("For Google voice search, I use ElevenLabs Scribe v3 Live.", alt)
-        self.assertIn("Subtitles use OpenAI gpt-realtime-translate", alt)
-        self.assertNotIn("Codex", alt)
-        providers, local = alt.split("Local models for Drop and Edit.")
-        self.assertNotIn("TinyASR", providers)
-        self.assertNotIn("Qwen", providers)
-        self.assertEqual(local.strip(), "Drop Fast uses TinyASR. Drop Smart uses TinyASR and Qwen3.5-4B. "
-                        "Edit uses the active Drop speech model and Qwen3.5-4B.")
-
+        self.assertNotIn("Priority", alt)
+        for feature in ("Drop Fast", "Drop Smart", "Edit", "Agent", "Voice search"):
+            self.assertIn(f"{feature} — ElevenLabs Scribe v3 Live", alt)
+        self.assertEqual(alt.count("Gemini 3.5 Flash-Lite"), 2)
+        self.assertIn("Meetings — Deepgram Nova-3 and Gemini Helium", alt)
+        self.assertIn("Agent — ElevenLabs Scribe v3 Live and Gemini Helium", alt)
+        self.assertIn("Web search — Tavily", alt)
+        self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on the input language", alt)
+        self.assertIn("One Qwen3.5-4B model", alt)
         for layout in ("wide", "phone"):
             for theme in ("light", "dark"):
                 with self.subTest(layout=layout, theme=theme):
                     svg = ElementTree.fromstring(readme.setup_svg(theme, layout))
                     labels = " ".join(t.text for t in svg.findall("{*}text"))
-                    self.assertEqual(labels.count("Priority"), 2)
-                    self.assertIn("Agent Scribe v3 Live GPT-6.2 Sol Priority", labels)
-                    self.assertIn("Meetings Scribe v3 GPT-6.2 Sol Voice search", labels)
-                    self.assertIn("Translation — GPT-6.1 Terra Priority", labels)
-                    self.assertIn("Local models for Drop and Edit Feature Speech Language model Drop Fast TinyASR", labels)
-                    self.assertIn("Drop Smart TinyASR Qwen3.5-4B Edit Via Drop Qwen3.5-4B", labels)
-                    rows = [int(t.get("y")) for t in svg.findall("{*}text")
-                            if t.text in ("Drop Fast", "Drop Smart", "Edit")]
-                    self.assertEqual(rows[1]-rows[0], rows[2]-rows[1])
-                    self.assertEqual([int(t.get("y")) for t in svg.findall("{*}text") if t.text == "Qwen3.5-4B"],
-                                     rows[1:])
+                    online, offline = labels.split("Offline setup")
+                    for feature in ("Drop Smart", "Edit"):
+                        self.assertIn(f"{feature} Scribe v3 Live Gemini 3.5 Flash-Lite", online)
+                    self.assertIn("Meetings Deepgram Nova-3 Gemini Helium", online)
+                    self.assertIn("Agent Scribe v3 Live Gemini Helium Tavily web search", online)
+                    self.assertIn("TinyASR or Cohere Transcribe 2 Nano By language", offline)
+                    self.assertIn("Drop Fast — Drop Smart Qwen3.5-4B Smart adapter", offline)
+                    self.assertIn("Edit Via Drop Qwen3.5-4B Edit adapter", offline)
+
+    def test_gemini_links_to_project_limits_beside_fixed_offers(self):
+        credits = readme.README.read_text().split('alt="Free quotas · ', 1)[1].split("</details>", 1)[0]
+        url = "https://aistudio.google.com/rate-limit"
+        self.assertEqual(credits.count(f'<a href="{url}">'), 1)
+        self.assertIn("Google Gemini: Free tier limits vary by model", credits)
+        for suffix in ("", "-wide"):
+            for theme in ("light", "dark"):
+                image = readme.OUT / f"free-api-google-gemini{suffix}-{theme}.svg"
+                self.assertIn(image.name, credits)
+                labels = [t.text for t in ElementTree.parse(image).findall("{*}text")]
+                self.assertEqual(labels, ["Google Gemini", "Free tier", "limits vary by model", "Language models"])

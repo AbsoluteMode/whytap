@@ -104,8 +104,12 @@ final class APIHintsRenderTests: XCTestCase {
             XCTAssertTrue(card.contains("alt=\"\(provider): \(hint.allowance) \(hint.cadence)\""), hint.provider)
         }
         let free = APIHintsView.hints.filter { $0.access == .noCard }
-        XCTAssertEqual(cards.count, free.count)
-        let newest = try XCTUnwrap(free.map(\.checked).max())
+        // Gemini links to the project's actual limits, separate from the fixed offers.
+        let gemini = try XCTUnwrap(cards.first { $0.hasPrefix("<a href=\"https://aistudio.google.com/rate-limit\">") })
+        XCTAssertTrue(gemini.contains("Google Gemini: Free tier limits vary by model"))
+        XCTAssertEqual(cards.count, free.count + 1)
+        let geminiChecked = "2027-01-02"
+        let newest = try XCTUnwrap((free.map(\.checked) + [geminiChecked]).max())
         XCTAssertTrue(section.contains("Last checked \(APIHintsView.displayDate(newest))"))
         for hint in free {
             let card = try XCTUnwrap(cards.first { $0.hasPrefix("<a href=\"\(hint.url.absoluteString)\">") }, hint.provider)

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Write the README "Free to use" section from the app's API hints.
 
-The offers live in one place, `APIHintsView.hints` in
+Fixed offers come from `APIHintsView.hints` in
 Sources/Sidekey/Settings/APIAndModels/APIHintsView.swift, which Settings ->
 Models & keys -> API hints shows. This script turns the offers that need no
 card (`access: .noCard`) into small linked cards (docs/assets/readme/
 free-api-*.svg, dark and light, logos from Resources/UsefulLinkIcons) at the
 end of README.md, under one line with the newest check date. Only the
-provider, allowance, period and purpose: details stay in the app.
+provider, allowance, period and purpose appear on each card. Gemini links
+to the project dashboard because Google assigns limits by model and project.
 
 Usage:
     python3 scripts/readme-free-apis.py          # rewrite README.md
@@ -225,40 +226,49 @@ def responsive(kind, alt, width, compact_suffix="-phone"):
     )
 
 
-# Personal routes verified for build 2227. A speed setting belongs to a
-# feature, not a model: Meetings and Agent use Sol at different speeds.
-SETUP_CHECKED = "2027-01-01"
+# Eligible projects have different quotas. Link to the active limits rather
+# than advertising a request count from one account as a universal allowance.
+GEMINI = dict(provider="Google Gemini", category="models", assetName="model-google",
+              allowance="Free tier", cadence="limits vary by model",
+              url="https://aistudio.google.com/rate-limit", checked="2027-01-02")
+SETUP_TITLE = "Best free APIs for daily use"
+SETUP_DETAIL = "No billing required"
+SETUP_CHECKED = "2027-01-02"
+SETUP_KEYS = [("elevenlabs", "ElevenLabs"), ("model-google", "Gemini"),
+              ("deepgram", "Deepgram"), ("tavily", "Tavily")]
 SPEECH = "Scribe v3 Live"
-MODEL = "GPT-6.2 Sol"
-SETUP_KEYS = [("elevenlabs", "ElevenLabs"), ("model-openai", "OpenAI")]
-SETUP_ROWS = (  # feature, speech, text, priority
-    ("Agent", SPEECH, MODEL, True),
-    ("Meetings", "Scribe v3", MODEL, False),
-    ("Voice search", SPEECH, None, False),
-    ("Translation", None, "GPT-6.1 Terra", True),
+FLASH = "Gemini 3.5 Flash-Lite"
+HELIUM = "Gemini Helium"
+MEETING_SPEECH = "Deepgram Nova-3"
+SEARCH = "Tavily"
+SETUP_ROWS = (  # Feature, speech, language model
+    ("Drop Fast", SPEECH, None),
+    ("Drop Smart", SPEECH, FLASH),
+    ("Edit", SPEECH, FLASH),
+    ("Meetings", MEETING_SPEECH, HELIUM),
+    ("Agent", SPEECH, HELIUM),
+    ("Voice search", SPEECH, None),
 )
-# Subtitles use a single audio translation route across the two columns.
-SUBTITLES = "gpt-realtime-translate"
-LOCAL_TITLE = "Local models for Drop and Edit"
+LOCAL_TITLE = "Offline setup"
+LOCAL_SPEECH = ("TinyASR", "Cohere Transcribe 2 Nano")
 LOCAL_MODEL = "Qwen3.5-4B"
-LOCAL_ROWS = (  # Edit uses the speech route of the active Drop mode.
-    ("Drop Fast", "TinyASR", None),
-    ("Drop Smart", "TinyASR", LOCAL_MODEL),
-    ("Edit", "Via Drop", LOCAL_MODEL),
-)
+SMART_ADAPTER = "Smart adapter"
+EDIT_ADAPTER = "Edit adapter"
 
 
 def setup_svg(theme, layout):
     c = THEMES[theme]
     wide = layout == "wide"
     w = WIDTH[layout]
-    x0, x1, x2 = (26, 246, 465) if wide else (12, 105, 208)
+    x0, x1, x2 = (26, 211, 465) if wide else (12, 103, 218)
     size = 16 if wide else 13
     out = []
-    for x, (asset, name) in zip((26, 192) if wide else (14, 152), SETUP_KEYS):
+    for i, (asset, name) in enumerate(SETUP_KEYS):
+        x = (26, 192, 324, 480)[i] if wide else (14, 177)[i % 2]
+        y = 19 if wide else 15 + i//2 * 30
         mark = 20 if wide else 17
-        out += [logo(asset, c["line"], x, 19, mark),
-                _text(x+mark+7, 35 if wide else 33, 17 if wide else 15, c["ink"], name, 600)]
+        out += [logo(asset, c["line"], x, y, mark),
+                _text(x+mark+7, y+mark-4, 17 if wide else 15, c["ink"], name, 600)]
     if wide:
         out.append(_text(w-x0, 35, 14, c["sub"], display(SETUP_CHECKED), anchor="end"))
 
@@ -268,36 +278,55 @@ def setup_svg(theme, layout):
             out.append(_text(x, y+22, 14 if wide else 12, c["accent"], label, 600))
         return y+34
 
-    def row(y, feature, speech, model, priority=False):
-        extra = not wide and priority
+    def rule(y, start=x0, end=w-x0):
+        out.append(f'<path d="M{start} {y}H{end}" stroke="{c["border"]}"/>')
+
+    def row(y, feature, speech, model, badge=None):
+        wrap = (MEETING_SPEECH, FLASH)
+        extra = not wide and (badge or model in wrap or speech in wrap)
         height = 42 if wide else (52 if extra else 38)
         baseline = y + height//2 + 5
         out.append(_text(x0, baseline, size, c["ink"], feature, 600))
-        out.append(_text(x1, baseline, size, c["sub"], speech or "—"))
-        if model:
-            out.append(_text(x2, baseline - (9 if extra else 0), size, c["sub"], model))
-        if wide and priority:
-            out.append(f'<rect x="{w-x0-74}" y="{baseline-17}" width="74" height="24" rx="7" fill="{c["tint"]}"/>')
-            out.append(_text(w-x0-37, baseline, 13, c["accent"], "Priority", 600, "middle"))
-        if extra:
-            out.append(_text(x2, baseline+8, 12, c["accent"], "Priority", 600))
+        for x, value in ((x1, speech), (x2, model)):
+            if value is None:
+                continue  # Shared speech cell for both Drop modes below.
+            if not wide and value in wrap:
+                first, second = value.rsplit(" ", 1)
+                out.extend([_text(x, baseline-9, size, c["sub"], first),
+                            _text(x, baseline+8, size, c["sub"], second)])
+            else:
+                shift = 9 if not wide and badge and x == x2 else 0
+                out.append(_text(x, baseline-shift, size, c["sub"], value))
+        if badge and wide:
+            out.append(f'<rect x="{w-x0-138}" y="{baseline-17}" width="138" height="24" rx="7" fill="{c["tint"]}"/>')
+            out.append(_text(w-x0-69, baseline, 13, c["accent"], badge, 600, "middle"))
+        elif badge:
+            out.append(_text(x2, baseline+8, 12, c["accent"], badge, 600))
         return y+height
 
-    def rule(y):
-        out.append(f'<path d="M{x0} {y}H{w-x0}" stroke="{c["border"]}"/>')
-
-    y = heading(60 if wide else 54)
-    for entry in SETUP_ROWS:
-        y = row(y, *entry)
+    y = heading(60 if wide else 78)
+    for feature, speech, model in SETUP_ROWS:
+        search = f"{SEARCH} web search" if feature == "Agent" else None
+        y = row(y, feature, speech, model or "—", search)
         rule(y)
-    y = row(y, "Subtitles", SUBTITLES, None)
-    rule(y)
     out.append(_text(x0, y+30, 18 if wide else 15, c["ink"], LOCAL_TITLE, 600))
-    y = heading(y+48)
-    for i, (name, speech, model) in enumerate(LOCAL_ROWS):
-        if i:
-            rule(y)
-        y = row(y, name, speech, model or "—")
+    out.append(_text(w-x0, y+30, 14 if wide else 12, c["sub"], "Apple Silicon", anchor="end"))
+    top = heading(y+48)
+    y = row(top, "Drop Fast", None, "—")
+    rule(y, end=x1-10)
+    rule(y, start=x2-8)
+    y = row(y, "Drop Smart", None, LOCAL_MODEL, SMART_ADAPTER)
+
+    # One speech cell spans both modes. The input language picks the model.
+    tiny, nano = LOCAL_SPEECH
+    lines = [f"{tiny} or", nano] if wide else [f"{tiny} or", *nano.split(" ", 1)]
+    step = 20 if wide else 17
+    first = (top+y-len(lines)*step)//2 + 5
+    for i, line in enumerate(lines):
+        out.append(_text(x1, first+i*step, size if wide else 12, c["sub"], line))
+    out.append(_text(x1, first+len(lines)*step, 14 if wide else 11.5, c["accent"], "By language"))
+    rule(y)
+    y = row(y, "Edit", "Via Drop", LOCAL_MODEL, EDIT_ADAPTER)
     if not wide:
         y += 26
         out.append(_text(w/2, y-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
@@ -305,22 +334,14 @@ def setup_svg(theme, layout):
 
 
 def setup_alt():
-    parts = [f"My setup on {display(SETUP_CHECKED)}."]
-    for name, speech, model, priority in SETUP_ROWS:
-        routes = []
-        if speech:
-            routes.append(f"ElevenLabs {speech}")
-        if model:
-            routes.append(f"OpenAI {model}" + (" (Priority)" if priority else ""))
-        label = {"Voice search": "Google voice search", "Meetings": "meetings",
-                 "Translation": "translation"}.get(name, name)
-        parts.append(f"For {label}, I use {' and '.join(routes)}.")
-    parts.extend([f"Subtitles use OpenAI {SUBTITLES} for audio translation.", LOCAL_TITLE + "."])
-    for name, speech, model in LOCAL_ROWS:
-        route = "the active Drop speech model" if speech == "Via Drop" else speech
-        if model:
-            route += f" and {model}"
-        parts.append(f"{name} uses {route}.")
+    parts = [f"{SETUP_TITLE}. {SETUP_DETAIL}. {display(SETUP_CHECKED)}."]
+    for name, speech, model in SETUP_ROWS:
+        speech = f"ElevenLabs {speech}" if speech == SPEECH else speech
+        parts.append(f"{name} — {speech}" + (f" and {model}." if model else "."))
+    parts.extend([f"Web search — {SEARCH}.", f"{LOCAL_TITLE} on Apple Silicon.",
+                  f"Drop Fast and Drop Smart use {LOCAL_SPEECH[0]} or {LOCAL_SPEECH[1]} based on the input language.",
+                  "Edit uses the active Drop speech model.",
+                  f"One {LOCAL_MODEL} model uses a {SMART_ADAPTER} for Drop Smart and an {EDIT_ADAPTER} for Edit."])
     return " ".join(parts)
 
 
@@ -334,7 +355,7 @@ def setup_alt():
 PLANS_TITLE = "API credits with your plan"
 PLAN_ORDER = ["model-openai", "claude-code"]  # as the title names them
 PLAN_MARK = {"model-openai": "openai"}  # the app renamed this asset; the card keeps its published mark
-PLAN_LOGO = {"claude-code": "#d97757"}  # Anthropic's mark in its colour, as in My setup
+PLAN_LOGO = {"claude-code": "#d97757"}  # Anthropic's mark
 PLAN_SIZE = {"wide": (410, 100), "phone": (328, 96)}
 
 
@@ -377,7 +398,9 @@ def section():
     rows = [o for o in offers() if o["access"] == "noCard"]
     order = list(CATEGORY)
     rows.sort(key=lambda o: order.index(o["category"]))  # stable: Swift order within a category
+    rows.append(GEMINI)
     newest = max(o["checked"] for o in rows)
+    allowances = {o["provider"]: o["allowance"] for o in rows}
     if "--check" not in sys.argv:
         for old in OUT.glob("free-api-*.svg"):
             old.unlink()
@@ -388,7 +411,7 @@ def section():
             emit(f"free-api-{slug}-{t}", card(o, t), OUT)
             emit(f"free-api-{slug}-wide-{t}", card(o, t, wide=True), OUT)
         alt = f"{o['provider']}: {o['allowance']} {o['cadence']} ({CATEGORY[o['category']]})"
-        cards.append(f'<a href="{o["url"]}">' + responsive(slug, alt, "32.5%", compact_suffix="") + "</a>")
+        cards.append(f'<a href="{o["url"]}">' + responsive(slug, alt, "24.25%", compact_suffix="") + "</a>")
     plans = [plan_html(o) for o in paid_plans()]
     agent = linked_note("archive-agent", "docs/agent.md#connect", "agent", "Built-in Agent", 120,
                         ("Choose a model that supports tools.",))
@@ -406,7 +429,7 @@ def section():
         usage(),
         "",
         "<details>",
-        disclosure("credits", "API credits", f"Checked {display(newest)}"),
+        disclosure("credits", "Free quotas", f"Checked {display(newest)}"),
         "",
         f"<p align=\"center\">{responsive('summary', alt, '100%')}</p>",
         "",
@@ -423,11 +446,16 @@ def section():
         "</details>",
         "",
         "<details>",
-        disclosure("archive", "My setup", display(SETUP_CHECKED)),
+        disclosure("archive", SETUP_TITLE, SETUP_DETAIL),
         "",
         f'<p align="center">{agent}{codex}</p>',
         "",
         f"<p align=\"center\">{responsive('setup', setup_alt(), '100%')}</p>",
+        "",
+        f"> **Free quotas apply.** ElevenLabs includes {allowances['ElevenLabs']} credits a month and "
+        f"[Tavily](https://www.tavily.com/pricing) includes 1,000. Deepgram’s {allowances['Deepgram']} credit is a one-time offer. "
+        f"Agent and meeting summaries share [Helium’s project quota]({GEMINI['url']}). "
+        "Check [Gemini free-tier eligibility](https://aistudio.google.com/docs/billing) before you start.",
         "",
         "</details>",
     ]) + "\n"

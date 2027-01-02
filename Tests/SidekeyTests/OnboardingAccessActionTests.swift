@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -9,9 +10,9 @@ final class OnboardingAccessActionTests: XCTestCase {
     func testMicrophoneOffersOneActionFromLiveAuthorization() {
         let initial = Action.microphone(.notDetermined, state: .rest)
         let pending = Action.microphone(.notDetermined, state: .waiting)
-        XCTAssertEqual(initial, .allowMicrophone)
+        XCTAssertEqual(initial, .microphonePending)
         XCTAssertEqual(pending, .microphonePending)
-        XCTAssertEqual(initial.title, "Allow Microphone")
+        XCTAssertTrue(initial.title.contains("macOS"))
         XCTAssertEqual(pending.title, initial.title)
         // A refusal can reach the snapshot before the app becomes active again.
         for state in [OnboardingAccessState.rest, .waiting, .notOn] {
@@ -41,6 +42,26 @@ final class OnboardingAccessActionTests: XCTestCase {
         }
         XCTAssertEqual(Action.inputMonitoring.title, "Open Input Monitoring")
         XCTAssertEqual(Action.restart.title, "Restart Whytap")
+    }
+
+    func testKeyboardHintsFitTheCompactRowWhileMacOSHandlesAllow() {
+        _ = NSApplication.shared
+        let hints: [(Action, String)] = [(.addWhytap, "Override System Protections"),
+                                         (.overrideProtection, "Override System Protections"),
+                                         (.accessibility, "Accessibility"),
+                                         (.inputMonitoring, "Input Monitoring")]
+        for (action, setting) in hints {
+            let hint = OnboardingPermissionsStage.keyboardHint(for: action)
+            XCTAssertTrue(hint.contains(setting))
+            if action == .addWhytap {
+                XCTAssertTrue(hint.contains("+"))
+                XCTAssertTrue(hint.contains("Whytap"))
+            }
+            // Leave room for the figure and the trailing control in the 432 pt row.
+            let label = NSHostingView(rootView: Text(hint).font(OnboardingTheme.sans(12.5))
+                .fixedSize(horizontal: false, vertical: true).frame(width: 260))
+            XCTAssertLessThanOrEqual(label.fittingSize.height, 32, hint)
+        }
     }
 
     func testCallAccessExplainsTheAgentShortcutAndPastingOnBothKeyboardPanes() throws {

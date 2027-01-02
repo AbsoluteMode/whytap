@@ -542,7 +542,7 @@ enum OnboardingPadlock {
 final class OnboardingWireScene {
     static let space = "onboarding.wire"
 
-    enum Figure: Equatable { case laptop, key }
+    enum Figure: Hashable { case laptop, key }
     enum Step: Equatable { case source, speechKey, beyond }
     enum KeyPhase: Equatable { case empty, pasted, checking, accepted, refused, format, network }
 
@@ -565,6 +565,7 @@ final class OnboardingWireScene {
     var step: Step = .source
     var offersLaptop = true
     var hovered: Figure?
+    var focusedFigure: Figure?
     var chosen: Figure?
     var keyPhase: KeyPhase = .empty {
         didSet { if keyPhase != oldValue { phaseChanged(from: oldValue) } }
@@ -577,6 +578,7 @@ final class OnboardingWireScene {
     private(set) var key = Actor(x: 0, y: 0)
     /// 0: step 1's poses; 1: step 2's. The key flies on this spring.
     private var stage = OnboardingSpring(0)
+    var keyTransition: Double { min(1, max(0, stage.value)) }
     // Step 2's mechanics, the design pass's springs.
     private var insert = OnboardingSpring(0)
     private var lockTurn = OnboardingSpring(0)
@@ -612,7 +614,7 @@ final class OnboardingWireScene {
 
     /// Step 1's pose of a figure (also held while step 2 shows: Back returns there).
     private func target(_ figure: Figure) -> (x: Double, y: Double, z: Double, fade: Double, lit: Double) {
-        let focus = hovered ?? chosen
+        let focus = hovered ?? focusedFigure ?? chosen
         let h = home(figure)
         if focus == figure { return (midX, homeY + 2, 0.68, 1, 1) }
         if focus != nil, offersLaptop {
@@ -670,10 +672,7 @@ final class OnboardingWireScene {
         guard offersLaptop else { hovered = .key; return }
         switch hovered {
         case .none:
-            let laptopHome = home(.laptop), keyHome = home(.key)
-            let dLaptop = hypot(point.x - laptopHome.x, (point.y - homeY - 24 * s) * 0.78)
-            let dKey = hypot(point.x - keyHome.x, (point.y - homeY - 24 * s) * 0.78)
-            if dLaptop < 118 * s, dLaptop < dKey { hovered = .laptop } else if dKey < 118 * s { hovered = .key }
+            hovered = point.x > midX ? .laptop : .key
         case .key:
             if point.x > midX + 72 * s { hovered = .laptop }
         case .laptop:
@@ -792,7 +791,7 @@ final class OnboardingWireScene {
     }
 
     private func laptopAngles(still: Bool) -> (Double, Double, Double) {
-        let focus = hovered ?? chosen
+        let focus = hovered ?? focusedFigure ?? chosen
         let tiltY = focus == .laptop && pointer != nil && !still ? Double((pointer!.x - laptop.x.value) / 160) * 0.14 : 0
         let tiltX = focus == .laptop && pointer != nil && !still ? Double((pointer!.y - laptop.y.value) / 160) * -0.09 : 0
         return (-0.34 + (still ? 0 : cos(clock * 0.48) * 0.065) + tiltX + laptop.kx - laptop.impulse * 0.08,
@@ -800,7 +799,7 @@ final class OnboardingWireScene {
     }
 
     private func keyAnglesOnStepOne(still: Bool) -> (Double, Double, Double) {
-        let focus = hovered ?? chosen
+        let focus = hovered ?? focusedFigure ?? chosen
         let tiltY = focus == .key && pointer != nil && !still ? Double((pointer!.x - key.x.value) / 160) * 0.15 : 0
         return (-0.26 + (still ? 0 : cos(clock * 0.72 + 0.6) * 0.22) + key.kx + key.turn.value,
                 -0.44 + (still ? 0 : sin(clock * 0.56 + 1.4) * 0.15) + tiltY + key.ky,
@@ -842,7 +841,7 @@ final class OnboardingWireScene {
 
     func draw(in context: inout GraphicsContext, still: Bool) {
         guard placed else { return }
-        let b = min(1, max(0, stage.value))
+        let b = keyTransition
 
         // The calm blush under the field (step 2).
         if b > 0.01, fieldY > 0 {
@@ -994,6 +993,7 @@ enum OnboardingAmbientGlow {
 struct OnboardingWireSceneLayer: View {
     let scene: OnboardingWireScene
     let step: OnboardingWireScene.Step
+    var compactKey = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1003,6 +1003,14 @@ struct OnboardingWireSceneLayer: View {
                 scene.pageWidth = size.width
                 scene.step = step
                 scene.advance(time: timeline.date.timeIntervalSinceReferenceDate, still: still)
+                if compactKey {
+                    // Leave room for the open shackle and the fixed navigation row.
+                    let flight = scene.keyTransition
+                    let scale = 1 - (scene.fieldY > 0 ? 0.32 : 0.43) * flight
+                    context.translateBy(x: size.width / 2, y: scene.keyBandY + 3 * flight)
+                    context.scaleBy(x: scale, y: scale)
+                    context.translateBy(x: -size.width / 2, y: -scene.keyBandY)
+                }
                 scene.draw(in: &context, still: still)
             }
         }
@@ -1021,6 +1029,8 @@ struct OnboardingSourceStage: View {
     @ObservedObject var onDevice: OnDeviceSpeechModelController
     let scene: OnboardingWireScene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @FocusState private var keyboardChoice: OnboardingWireScene.Figure?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1068,7 +1078,7 @@ struct OnboardingSourceStage: View {
             .allowsHitTesting(false)
             // Return chooses the figure in front, like a click; no pill shows.
             Button("") {
-                let figure = scene.hovered ?? chosen ?? (offersLaptop ? nil : .key)
+                let figure = keyboardChoice ?? scene.hovered ?? chosen ?? (offersLaptop ? nil : .key)
                 if let figure { choose(figure) }
             }
             .keyboardShortcut(.defaultAction)
@@ -1086,8 +1096,15 @@ struct OnboardingSourceStage: View {
         }
         .onTapGesture(coordinateSpace: .named(OnboardingWireScene.space)) { point in
             scene.pointerMoved(to: point)
-            let figure = scene.hovered ?? (offersLaptop && point.x > scene.pageWidth / 2 ? .laptop : .key)
-            choose(figure)
+            if let figure = scene.hovered { choose(figure) }
+        }
+        .onChange(of: keyboardChoice) { _, choice in
+            if choice != nil { scene.pointerMoved(to: nil) }
+            scene.focusedFigure = choice
+        }
+        .onDisappear {
+            scene.focusedFigure = nil
+            scene.pointerMoved(to: nil)
         }
     }
 
@@ -1103,7 +1120,7 @@ struct OnboardingSourceStage: View {
     }
 
     private var keyDetail: String {
-        "Use a speech provider\nor your own server."
+        "Use a provider or server.\nFree tiers available."
     }
 
     private func choose(_ figure: OnboardingWireScene.Figure) {
@@ -1114,6 +1131,7 @@ struct OnboardingSourceStage: View {
     private func choiceButton(_ figure: OnboardingWireScene.Figure, label: String) -> some View {
         Button { choose(figure) } label: { Color.clear }
             .buttonStyle(.plain)
+            .focused($keyboardChoice, equals: figure)
             .accessibilityLabel(label)
             .accessibilityAddTraits(chosen == figure ? [.isButton, .isSelected] : .isButton)
     }
@@ -1387,7 +1405,7 @@ struct OnboardingKeyStage: View {
             .padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
             keyBand
-                .frame(height: server ? 86 : 100)
+                .frame(height: model.route != nil ? (server ? 60 : 79) : (server ? 86 : 100))
             if server {
                 OnboardingServerFields(kind: kind, model: model, scene: scene, morph: morph, grown: $serverGrown)
                     .padding(.horizontal, Self.fieldInset)
@@ -1418,6 +1436,12 @@ struct OnboardingKeyStage: View {
             // server's fields.
             logos
                 .padding(.top, server ? 2 : kind == .search ? 2 : 10)
+            if !server, kind != .search, !checking, !outcome.isDone {
+                Link("View quotas ↗", destination: URL(string: "https://github.com/AbsoluteMode/whytap#free-to-use")!)
+                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
+                    .font(OnboardingTheme.sans(12.5, weight: .medium))
+                    .accessibilityHint("Open provider quotas in the Whytap README on GitHub")
+            }
             if kind == .search {
                 // Search: one quiet line under its one mark.
                 Text("Optional · the Agent searches the web with it")
@@ -1555,7 +1579,7 @@ struct OnboardingKeyStage: View {
                     .foregroundColor(accepted ? OnboardingTheme.green : ready && !checking ? .black : OnboardingTheme.muted)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(accepted ? OnboardingTheme.green.opacity(0.16)
-                                              : checking ? Color.clear : ready ? Color.white : Color.white.opacity(0.08)))
+                                              : checking ? Color.clear : ready ? OnboardingWireframeInk.roseColor : Color.white.opacity(0.08)))
             }
             .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
             .disabled(!ready || checking || accepted)
@@ -1613,7 +1637,7 @@ struct OnboardingKeyStage: View {
                 savedLine
             } else if kind != .search {
                 Text(kind == .speech ? "Your audio goes to the provider you choose."
-                     : "Smart and Edit send text to the model you choose.")
+                     : "Your provider processes text for notes, Smart and Edit.")
                     .foregroundColor(OnboardingTheme.muted)
             } else {
                 Color.clear.frame(height: 1)
@@ -1671,18 +1695,13 @@ struct OnboardingKeyStage: View {
         return " · \(model)"
     }
 
-    /// "Need a Soniox key? Get one · $200 credit ↗", with the provider's real
-    /// free offer if any.
+    /// Keep plan details in the README so the key field stays in place.
     private func offerLine(_ provider: OnboardingKeyProvider) -> String {
         if provider.kind == .tavily {
             return "Need a Tavily key? Get one · \(OnboardingKeyOffer.tavilyMonthlyAllowance) free / mo ↗"
         }
         let name = provider.kind.displayName
-        let article = name.first.map { "AEIOU".contains($0) } == true ? "an" : "a"
-        if let hint = APIHintsView.hints.first(where: { $0.provider == name && $0.access == .noCard }) {
-            return "Need \(article) \(name) key? Get one · \(OnboardingJourneyView.shortOffer(hint)) ↗"
-        }
-        return "Need \(article) \(name) key? Get one on \(name) ↗"
+        return "Get an API key from \(name) ↗"
     }
 
     /// Monochrome marks of one optical height; the name opens on hover, when

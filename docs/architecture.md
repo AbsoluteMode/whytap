@@ -2802,45 +2802,41 @@ recovery actions remain. Shared settings rows use spaced, full-point dividers.
 First run requires no sign-in. Whytap shows Edge immediately. The first
 GUI launch also opens the dark 520 × 440 pt window in Sources/Sidekey/Onboarding/
 (OnboardingJourneyWindowController and OnboardingJourneyModel). The header
-has Back (← or ⌘[ outside text fields), a step count and a segmented
-progress rail. OnboardingTaskRoute.pages defines the four screens in
-order. Continue works on each example without visiting any setup. The
-optional setup pages use their originating feature as the Back destination.
-Completing setup returns to that same feature. The rail keeps four segments.
-
-OnboardingConversationStage explains Meeting Notes and Whytap Agent.
-Its illustrations use only the animation clock. The pages leave meeting
-and agent shortcuts with their normal handlers. Both pages hide the LLM
-prompt when FeatureCatalog.modelState reports a usable route for any
-SharedModelKind.llm feature or AgentModelSettings.connected is true.
-Speech alone leaves the prompt visible. Set up stays available until
-that feature is ready, preserving independent summary and agent routes.
-Continue and Finish share OnboardingNavigationButton.
+has Back (← or ⌘[ outside text fields) and a progress bar that groups
+provider forms with the choice that opened them. OnboardingOpening keeps the initial language, permissions
+and speech setup order across restarts. The user chooses Fast Drop only
+(dictation and Edge) or the full set of features. Only the full path
+offers the shared LLM setup, once, when no usable LLM is connected.
+Deferring preserves dictation. The shared model selection keeps existing
+custom routes. Agent activation still requires explicit setup.
+OnboardingTaskRoute retains the selected path through optional setup,
+which returns to the same feature. OnboardingConversationStage uses
+illustrations and no live audio. The Meeting Notes picker shows Speech
+and optional Notes together. A missing Notes route yields a transcript.
+A configured model must be ready. Old meetingOutput bookmarks resume
+at the model pickers. OnboardingNavigationButton handles the primary
+action and OnboardingTaskSecondary handles optional setup.
 Only Add or submitting the To Do field writes to PlannerStore. Its confirmation
 stays in the field. The tour has no actions that open other app windows.
 
-Optional Drop setup starts with the language globe. Drag, click a country or type
-a language. A complete language name appears once. English, Portuguese and
-Spanish offer variants stored in PrivacyPreferences.selectedLanguageVariant.
-Choose On this Mac or API keys where local speech is available. Only the
-key route needs the Speech key step. Next come Keyboard control, Microphone
-and, only if the shortcut needs it, Input Monitoring. Already configured
-steps are skipped. Drop is the first page even without a speech route.
-Configure a language model in Settings → Keys & models. Older builds’
-saved `smartEdit`, `toolbox` and `search` steps resume at `.thanks`.
-Web search, screen recording and system audio stay outside this flow.
+The first language choice stores the language and its regional variant
+before any local speech setup. Keyboard control, Microphone and any
+necessary Input Monitoring share one page. The same page offers optional
+system audio for meetings and live subtitles, and optional screen capture
+for Shot and the Agent. Each requires a separate explicit action. Only a
+received signal confirms audio access. Neither grant gates dictation.
+The key route then needs a Speech key. Older builds’ saved smartEdit,
+toolbox and search steps resume at .thanks. Web search stays outside setup.
 Successful setup actions advance after a short pause (OnboardingDwellController,
 1.15 s for the padlock animation on the key steps). Return advances early.
-Back keeps completed choices. The source and key steps share one wire scene
-(OnboardingWireScene, drawn per display frame): the chosen key flies to its
-padlock, turns and opens it when a key is accepted and catches when refused.
+Back keeps completed choices. The speech and feature choices use paired
+illustrations. The selected key flies from the speech page to the padlock.
 The key field (OnboardingKeyStage) shows every input as dots; a provider is
 named only by its key's own format (prefix or Deepgram's 40 hex characters)
 or a clicked mark. The field reports format, refusal, credit and access
 problems and offers Retry when the provider does not answer.
 
-The language model step opens only to resume an interrupted `.llmKey`
-setup from an older build. An accepted language model key starts on the
+Connect now opens the language model step. An accepted language model key starts on the
 recommended model, the provider's newest Sonnet or Sol in its catalog
 (OnboardingModelPick.recommended), otherwise its newest flagship (newest
 generation, highest known output price). On the language model step only
@@ -2851,7 +2847,7 @@ prices, the recommended one first with a small tag; the panel keeps one width (f
 selection and the whole catalog, `OnboardingModelList.panelWidth`) with and without a search query, results
 use the same row grid and "No models found" is one quiet row; no model is checked
 until the person picks one, then the list checks it and the button names it. The step waits for a pick or
-Next (which keeps the recommended model) instead of moving on by itself. Speech and the language model go
+Continue to keep the recommended model. Speech and the language model go
 through the shared Speech and LLM rows (APIAndModelsViewModel.selectShared).
 The provider row ends with a "Self-hosted" mark; it turns the step's key
 field into Base URL, an optional key and one model on the same step
@@ -2868,11 +2864,11 @@ change only after a new check passes. "Choose model" picks only on the
 accepted provider. Above ten models the list opens with a search over the
 provider's whole catalog (OnboardingModelSearch, modelCatalog).
 
-OnboardingAccessStage uses OnboardingAccessAction to select one primary
-action from the current permission state. Microphone has no footer. Allow
-Microphone stays disabled during the system prompt. Denial shows Open
-System Settings, a restriction shows Continue without microphone and a
-grant shows Next.
+OnboardingPermissionsStage shows both grants. The controller requests
+undecided microphone access once when this page is active. The user
+confirms in macOS. After denial the row offers Open Settings. Both grants
+advance to speech setup. Set up later leaves permissions unchanged.
+A keyboard-only repair for the Agent never asks for the microphone.
 
 On macOS 27.3 and later, Keyboard control shows only the current instruction.
 Open System Settings guides the user to add Whytap or select Override System

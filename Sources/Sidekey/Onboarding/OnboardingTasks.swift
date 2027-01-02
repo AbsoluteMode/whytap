@@ -1,6 +1,6 @@
 import Foundation
 
-/// Only explicit setup goes off the four-page tour. The raw names also
+/// Only explicit setup leaves the selected tour. The raw names also
 /// recognize interrupted setup from the earlier task chooser.
 // WHY: docs/decisions/2026-12-29-first-task-onboarding.md
 enum OnboardingGoal: String, Codable {
@@ -15,34 +15,64 @@ enum OnboardingGoal: String, Codable {
     }
 }
 
+/// Preserve the pages the person visited for Back, including after a restart.
+struct OnboardingOpening: Codable, Equatable {
+    enum Choice: String, Codable { case fast, offer, connect, later, connected }
+    var language: Bool
+    var permissions: Bool
+    var speech: Bool
+    var localSupported: Bool
+    var usingKey = false
+    var choice: Choice?
+
+    var steps: [OnboardingStep] {
+        var result: [OnboardingStep] = []
+        if language { result.append(.language) }
+        if permissions { result.append(.permissions) }
+        if speech {
+            if localSupported { result.append(.source) }
+            if !localSupported || usingKey { result.append(.speechKey) }
+        }
+        result.append(.usage)
+        if choice == .offer || choice == .connect || choice == .later { result.append(.modelOffer) }
+        if choice == .connect { result.append(.llmKey) }
+        result.append(.tryDrop)
+        if choice != .fast { result += [.meetingSample, .callSample] }
+        result.append(.thanks)
+        return result
+    }
+}
+
 /// Keep setup choices across a system restart. Never store practice text,
 /// task titles, keys, sample playback or answers in the bookmark.
 struct OnboardingTaskRoute: Codable, Equatable {
     static let pages: [OnboardingStep] = [.tryDrop, .meetingSample, .callSample, .thanks]
 
     var goal: OnboardingGoal?
-    var chooseOutput = false
-    var transcriptOnly = false
     var needsSetup = false
     var needsKeyboard = false
     var subtitles = false
+    var opening: OnboardingOpening?
 
     func steps(dictation: [OnboardingStep]) -> [OnboardingStep] {
-        guard let goal else { return Self.pages }
+        guard let goal else { return opening?.steps ?? Self.pages }
         // The first item is always the feature the Back button returns to.
         var path = [goal.page]
         switch goal {
         case .dictate:
-            path += dictation.filter { $0 != .tryDrop && $0 != .thanks }
+            if dictation.contains(.language) { path.append(.language) }
+            if dictation.contains(where: { [.keyboard, .microphone, .inputMonitoring].contains($0) }) {
+                path.append(.permissions)
+            }
+            path += dictation.filter { [.source, .speechKey, .llmKey].contains($0) }
         case .notes:
-            if chooseOutput { path.append(.meetingOutput) }
             if needsSetup { path.append(.meetingModels) }
             path.append(.meetingReady)
         case .call:
             if needsSetup { path.append(.agentSetup) }
             path.append(.callContext)
             if subtitles { path.append(.callSubtitles) }
-            if needsKeyboard { path.append(.keyboard) }
+            if needsKeyboard { path.append(.permissions) }
             path.append(.callQuestion)
         }
         return path

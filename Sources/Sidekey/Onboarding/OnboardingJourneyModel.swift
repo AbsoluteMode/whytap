@@ -257,7 +257,7 @@ final class OnboardingJourneyModel: ObservableObject {
     private let dropSpeech: OnboardingDropSpeech
     private let openScreenRecordingSettings: () -> Void
     /// The screen request is out and its answer not yet seen.
-    private var screenAsking = false
+    @Published private(set) var screenAsking = false
     /// The pending restart after a 27.3 grant; leaving the step cancels it.
     private var restartTask: Task<Void, Never>?
     /// Steps whose one automatic restart has been tried since their last
@@ -280,6 +280,11 @@ final class OnboardingJourneyModel: ObservableObject {
     /// The step shows the system audio ask (or that it was asked), whatever
     /// the screen's own state: the two are separate consents in macOS.
     var offersSystemAudio: Bool { systemAudioPending || systemAudioAsked }
+
+    /// A prompt alone does not prove access. Only a received audio signal does.
+    var heardSystemAudio: Bool {
+        !isPreview && requests == nil && SystemAudioAccess.heard(defaults: resumeDefaults ?? .standard)
+    }
     /// The pause after a success, which the person can hold (Dwell Latch).
     let dwell: OnboardingDwellController
     /// Step 1's own beat: the chosen figure's click motion plays, then the
@@ -360,7 +365,8 @@ final class OnboardingJourneyModel: ObservableObject {
         _systemAudioAsked = Published(initialValue: resumeDefaults?.bool(forKey: Self.systemAudioAskedKey) ?? false)
         self.resumeDefaults = resumeDefaults
         self.taskActions = taskActions
-        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
+        let raw = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
+        let saved = taskActions == nil ? raw : OnboardingLaunch.tourBookmark(raw)
         route = taskActions == nil ? nil : OnboardingLaunch.taskRoute(in: resumeDefaults, savedStep: saved)
         let openAI = offersOpenAISpeech ?? Self.offersOpenAISpeech
         speechProviders = OnboardingDropSpeech.keyProviders + (openAI ? [.openAI] : [])
@@ -416,6 +422,9 @@ final class OnboardingJourneyModel: ObservableObject {
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.revision += 1 }
             .store(in: &subscriptions)
+        if taskActions != nil, saved == nil {
+            beginOpening(start: start, progress: progress)
+        }
         restore(savedStep: saved)
         if let pending {
             startOnDevice(pending)
@@ -424,6 +433,54 @@ final class OnboardingJourneyModel: ObservableObject {
             // quitting. Show preparation while the launch warmup runs.
             Task { [onDevice = self.onDevice] in await onDevice.refresh() }
         }
+    }
+
+    // MARK: - First run
+
+    private func beginOpening(start: OnboardingStart, progress: OnboardingProgress) {
+        let needsAccess = !start.keyboardGranted || !start.microphoneGranted || progress.needsInputMonitoring
+        route = OnboardingTaskRoute(opening: OnboardingOpening(
+            language: !start.languageChosen, permissions: needsAccess,
+            speech: !start.speechReady, localSupported: start.onDeviceSupported))
+    }
+
+    /// Speech and model forms stay with the choice that opened them.
+    /// The last third belongs to the selected examples, however many there are.
+    var openingProgress: Double {
+        guard let opening = route?.opening else { return fraction }
+        let current = route?.goal?.page ?? step
+        let pages = opening.steps
+        let setup = pages.prefix { $0 != .tryDrop }.filter {
+            $0 != .llmKey && $0 != .modelOffer && !($0 == .speechKey && opening.localSupported)
+        }
+        let examples = pages.suffix(from: pages.firstIndex(of: .tryDrop) ?? pages.endIndex)
+        if let index = examples.firstIndex(of: current) {
+            return (2 + Double(index - examples.startIndex + 1) / Double(examples.count)) / 3
+        }
+        let group: OnboardingStep
+        switch current {
+        case .speechKey where opening.localSupported: group = .source
+        case .modelOffer, .llmKey: group = .usage
+        default: group = current
+        }
+        let index = setup.firstIndex(of: group) ?? 0
+        return Double(index + 1) / Double(setup.count) * 2 / 3
+    }
+
+    private var hasLLM: Bool {
+        models.agentModel.connected || SharedModelKind.llm.features.contains { modelReady($0) }
+    }
+
+    func chooseFeatures(fastOnly: Bool) {
+        guard step == .usage, route?.opening != nil else { return }
+        route?.opening?.choice = fastOnly ? .fast : hasLLM ? .connected : .offer
+        next()
+    }
+
+    func chooseLanguageModel(now: Bool) {
+        guard step == .modelOffer else { return }
+        route?.opening?.choice = now ? .connect : .later
+        next()
     }
 
     // MARK: - The way
@@ -487,7 +544,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// The progress bar: every step, with skipped and unnecessary ones hollow.
     var segments: [OnboardingSegment] {
         if let route {
-            let pages = OnboardingTaskRoute.pages
+            let pages = route.opening?.steps ?? OnboardingTaskRoute.pages
             let current = route.goal?.page ?? step
             let index = pages.firstIndex(of: current) ?? 0
             return pages.enumerated().map { offset, page in
@@ -515,6 +572,11 @@ final class OnboardingJourneyModel: ObservableObject {
             if case .working = latest(step) { outcomes[step] = .idle }
         }
         if route?.goal != nil { return deferSetup() }
+        if step == .llmKey, route?.opening != nil {
+            show(.tryDrop, direction: .forward)
+            route?.opening?.choice = .later
+            return
+        }
         next()
     }
 
@@ -530,7 +592,7 @@ final class OnboardingJourneyModel: ObservableObject {
         } else {
             restored = OnboardingLaunch.resumedStep(saved: saved, on: steps)
         }
-        if restored == route?.goal?.page { route = OnboardingTaskRoute() }
+        if restored == route?.goal?.page { route = OnboardingTaskRoute(opening: route?.opening) }
         step = restored
         arrive(at: step)
     }
@@ -599,10 +661,9 @@ final class OnboardingJourneyModel: ObservableObject {
         if case .failed = latest(step) { outcomes[step] = .idle }
         offerSavedKey(on: step)
         switch step {
-        case .keyboard, .microphone, .inputMonitoring, .screenRecording:
-            // Back on an access step that is still off: Allow again, not a
-            // wait left over from before.
-            if !latest(step).isDone { requested.remove(step) }
+        case .permissions, .keyboard, .microphone, .inputMonitoring, .screenRecording:
+            // The system microphone prompt can outlive a visit to this step.
+            if step != .microphone, !latest(step).isDone { requested.remove(step) }
             permissions.refresh(restartRecoveryPolling: false)
             startPolling()
             if direction == .forward, case .done(let text) = latest(step) {
@@ -611,6 +672,7 @@ final class OnboardingJourneyModel: ObservableObject {
             }
         default:
             stopPolling()
+            if step == .tryDrop { refreshPractice() }
         }
     }
 
@@ -680,6 +742,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// a newer speech choice came first (here, or in Settings meanwhile).
     // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
     func chooseOnThisMac() {
+        if route?.goal == nil { route?.opening?.usingKey = false }
         progress.source = .onThisMac
         progress.speechExpected = true
         startOnDevice(PendingOnboardingSpeech(models: models, defaults: resumeDefaults))
@@ -705,6 +768,7 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     func chooseYourKey() {
+        if route?.goal == nil { route?.opening?.usingKey = true }
         _ = begin(.speech)
         progress.source = .yourKey
         progress.speechExpected = dropSpeech.isReady
@@ -1217,14 +1281,24 @@ final class OnboardingJourneyModel: ObservableObject {
 
     // MARK: - 6–8. Permissions
 
+    var allSetupPermissionsGranted: Bool {
+        permissions.keyboardUsable && (route?.goal == .call ||
+            (permissions.snapshot.microphoneGranted && permissions.dropHotkeyStatus != .inputMonitoringRequired))
+    }
+
     func requestKeyboard() {
         asking(.keyboard)
         if let requests { requests.keyboard() } else { permissions.requestAccessibility() }
     }
 
     func requestMicrophone() {
+        guard step == .microphone || (step == .permissions && route?.goal != .call),
+              !requested.contains(.microphone),
+              !isPreview || requests != nil else { return }
+        permissions.refresh(restartRecoveryPolling: false)
+        guard permissions.snapshot.microphoneStatus == .notDetermined else { return }
         asking(.microphone)
-        if let requests { requests.microphone() } else { permissions.requestMicrophone() }
+        if let requests { requests.microphone() } else { permissions.promptForMicrophone() }
     }
 
     func requestInputMonitoring() {
@@ -1235,6 +1309,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Allow (or Allow again): the step waits for System Settings.
     private func asking(_ step: OnboardingStep) {
         requested.insert(step)
+        if self.step == .permissions, step == .keyboard { autoRestartTried.remove(.permissions) }
         // A fresh Open System Settings may restart once more by itself.
         autoRestartTried.remove(step)
         if case .failed = latest(step) { outcomes[step] = .idle }
@@ -1265,7 +1340,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// 27.3: the step's grant is on but works only after a restart.
     func needsRestart(_ step: OnboardingStep) -> Bool {
         switch step {
-        case .keyboard: return permissions.keyboardNeedsRestart
+        case .permissions, .keyboard: return permissions.keyboardNeedsRestart
         case .screenRecording: return permissions.screenNeedsRestart
         default: return false
         }
@@ -1285,7 +1360,7 @@ final class OnboardingJourneyModel: ObservableObject {
     func openInputMonitoring() {
         // A partial grant can make this the first action after a relaunch.
         // Record the press so the usual guarded restart still applies.
-        if step == .keyboard { asking(.keyboard) }
+        if step == .keyboard || step == .permissions { asking(.keyboard) }
         if let requests { return requests.openSettings(.inputMonitoring) }
         permissions.openInputMonitoring()
     }
@@ -1296,6 +1371,7 @@ final class OnboardingJourneyModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     func askSystemAudio() {
         guard !systemAudioAsked else { return }
+        if step == .permissions { dwell.cancel() }
         systemAudioAsked = true
         resumeDefaults?.set(true, forKey: Self.systemAudioAskedKey)
         let probe = systemAudioProbe
@@ -1333,6 +1409,7 @@ final class OnboardingJourneyModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-22-shot-single-permission-prompt.md
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     func requestScreenRecording() {
+        if step == .permissions { dwell.cancel() }
         asking(.screenRecording)
         // 27.3: the request shows nothing; the pane with + is the way.
         if permissions.settingsOnly { return openScreenRecordingSettings() }
@@ -1371,9 +1448,18 @@ final class OnboardingJourneyModel: ObservableObject {
         // a grant that is merely found here waits for the Restart button.
         // One try per press: a try blocked by a recording is not repeated by
         // this poll when the recording ends; the Restart button is the retry.
-        if requested.contains(step), !autoRestartTried.contains(step),
-           (step == .keyboard && keyboardRestart) || (step == .screenRecording && screenRestart) {
+        let access = step == .permissions ? OnboardingStep.keyboard : step
+        if requested.contains(access), !autoRestartTried.contains(step),
+           (access == .keyboard && keyboardRestart) || (access == .screenRecording && screenRestart) {
             scheduleRestart()
+        }
+        // Combine sends the incoming snapshot before the published properties
+        // are written. Evaluate the whole page against that same snapshot.
+        let ready = keyboard && !keyboardRestart &&
+            (route?.goal == .call || (snapshot.microphoneGranted && !needsInputMonitoring))
+        if step == .permissions {
+            if ready && !latest(.permissions).isDone { succeed(.permissions, "Permissions granted") }
+            if !ready && latest(.permissions).isDone { revoked(.permissions) }
         }
         let now: [(OnboardingStep, Bool, Bool, String)] = [
             (.keyboard, keyboard && !keyboardRestart, !keyboard, "Keyboard control allowed"),
@@ -1446,8 +1532,9 @@ final class OnboardingJourneyModel: ObservableObject {
     /// A Drop press during the onboarding found a permission missing: the
     /// onboarding shows the first missing one instead of a repair window.
     func showPermissions() {
-        if route != nil, step == .tryDrop {
-            beginSetup(.dictate)
+        if route != nil {
+            if step == .tryDrop { beginSetup(.dictate) }
+            else if steps.contains(.permissions) { show(.permissions, direction: .backward) }
             return
         }
         progress.permissionsMissing = true
@@ -1567,26 +1654,22 @@ final class OnboardingJourneyModel: ObservableObject {
 // MARK: - Four pages and optional setup
 
 extension OnboardingJourneyModel {
-    enum ConversationSetup { case connectLLM, setUp, ready }
+    enum ConversationSetup { case setUp, ready }
 
     func conversationSetup(for step: OnboardingStep) -> ConversationSetup {
         switch step {
         case .meetingSample:
-            if taskActions?.meetingsEnabled() == true && meetingModelsReady(transcriptOnly: false) { return .ready }
+            if meetingsReady && !transcriptOnly { return .ready }
         case .callSample:
             if agentReady { return .ready }
         default:
             return .ready
         }
-        // Any connected LLM hides the prompt on both pages. Selecting a
-        // model for another feature is a separate, explicit setup action.
-        let hasLLM = models.agentModel.connected || SharedModelKind.llm.features.contains { modelReady($0) }
-        return hasLLM ? .setUp : .connectLLM
+        return .setUp
     }
 
     var meetingsReady: Bool {
-        taskActions?.meetingsEnabled() == true &&
-            meetingModelsReady(transcriptOnly: models.currentRoute(for: .meetingNotes) == nil)
+        taskActions?.meetingsEnabled() == true && canEnableMeetings
     }
 
     var agentReady: Bool {
@@ -1604,7 +1687,7 @@ extension OnboardingJourneyModel {
 
     func beginSetup(_ goal: OnboardingGoal) {
         guard step == goal.page, route?.goal == nil, let taskActions else { return }
-        var path = OnboardingTaskRoute(goal: goal)
+        var path = OnboardingTaskRoute(goal: goal, opening: route?.opening)
         switch goal {
         case .dictate:
             refreshPractice()
@@ -1615,8 +1698,8 @@ extension OnboardingJourneyModel {
             progress.permissionsMissing = false
             progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
         case .notes:
-            path.chooseOutput = models.currentRoute(for: .meetingNotes) == nil
-            path.needsSetup = !meetingModelsReady(transcriptOnly: false)
+            // Keep the Notes picker reachable even when speech alone is ready.
+            path.needsSetup = transcriptOnly || !canEnableMeetings
         case .call:
             path.needsSetup = !taskActions.agentEnabled() || !models.agentModel.connected
             path.needsKeyboard = !permissions.keyboardUsable
@@ -1629,20 +1712,14 @@ extension OnboardingJourneyModel {
     /// the only way to advance along the tour.
     func deferSetup() {
         guard let page = route?.goal?.page else { return }
-        route = OnboardingTaskRoute()
+        route = OnboardingTaskRoute(opening: route?.opening)
         show(page, direction: .backward)
         if page == .tryDrop { refreshPractice() }
     }
 
-    func chooseMeetingOutput(transcriptOnly: Bool) {
-        guard step == .meetingOutput else { return }
-        let only = transcriptOnly && models.currentRoute(for: .meetingNotes) == nil
-        route?.transcriptOnly = only
-        route?.needsSetup = !meetingModelsReady(transcriptOnly: only)
-        next()
-    }
-
-    func meetingModelsReady(transcriptOnly: Bool) -> Bool {
+    // An empty Notes picker allows transcripts. A selected model must be usable.
+    // WHY: docs/decisions/2026-12-29-first-task-onboarding.md
+    var canEnableMeetings: Bool {
         modelReady(.meetings) && (transcriptOnly || modelReady(.meetingNotes))
     }
 
@@ -1652,12 +1729,12 @@ extension OnboardingJourneyModel {
     }
 
     var transcriptOnly: Bool {
-        route?.transcriptOnly == true && models.currentRoute(for: .meetingNotes) == nil
+        models.currentRoute(for: .meetingNotes) == nil
     }
 
     func confirmMeetingSetup() {
         guard step == .meetingReady, let taskActions else { return }
-        guard meetingModelsReady(transcriptOnly: transcriptOnly) else {
+        guard canEnableMeetings else {
             route?.needsSetup = true
             show(.meetingModels, direction: .backward)
             return
@@ -1683,7 +1760,7 @@ extension OnboardingJourneyModel {
         route?.subtitles = subtitles
         route?.needsKeyboard = !permissions.keyboardUsable
         if wasOnSubtitles {
-            show(route?.needsKeyboard == true ? .keyboard : .callQuestion, direction: .forward)
+            show(route?.needsKeyboard == true ? .permissions : .callQuestion, direction: .forward)
         } else { next() }
     }
 

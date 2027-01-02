@@ -86,16 +86,32 @@ enum OnboardingLaunch {
     static let stepKey = "sidekey.onboarding.step.v1"
     static let taskKey = "sidekey.onboarding.task.v1"
 
+    // The retired meeting output chooser now leads straight to the model pickers.
+    private static func bookmarkedStep(_ raw: String) -> OnboardingStep? {
+        raw == "meetingOutput" ? .meetingModels : OnboardingStep(rawValue: raw)
+    }
+
+    static func tourBookmark(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        if ["keyboard", "microphone", "inputMonitoring"].contains(raw) { return OnboardingStep.permissions.rawValue }
+        return bookmarkedStep(raw)?.rawValue ?? raw
+    }
+
     static func taskRoute(in defaults: UserDefaults?, savedStep: String?) -> OnboardingTaskRoute {
-        guard let savedStep, let step = OnboardingStep(rawValue: savedStep),
-              !OnboardingTaskRoute.pages.contains(step), step != .search else { return OnboardingTaskRoute() }
+        guard let raw = tourBookmark(savedStep), let step = bookmarkedStep(raw), step != .search else {
+            return OnboardingTaskRoute()
+        }
         if let data = defaults?.data(forKey: taskKey),
            let route = try? JSONDecoder().decode(OnboardingTaskRoute.self, from: data),
-           route.goal != nil, route.steps(dictation: OnboardingStep.allCases.filter { !$0.isTaskStage }).contains(step) {
+           (route.opening != nil || route.goal != nil),
+           route.steps(dictation: OnboardingStep.allCases.filter { !$0.isTaskStage }).contains(step),
+           route.goal?.page != step {
             return route
         }
         // A bookmark from before task selection is an interrupted Drop setup.
-        return OnboardingTaskRoute(goal: step.isTaskStage ? nil : .dictate)
+        if OnboardingTaskRoute.pages.contains(step) { return OnboardingTaskRoute() }
+        if step == .meetingModels { return OnboardingTaskRoute(goal: .notes, needsSetup: true) }
+        return OnboardingTaskRoute(goal: !step.isTaskStage || step == .permissions ? .dictate : nil)
     }
 
     /// Read without consuming the first launch or interrupting a pending journey.
@@ -129,7 +145,7 @@ enum OnboardingLaunch {
         if ["toolbox", "search", "smartEdit", "tools", "toolPractice"].contains(raw ?? "") {
             return steps.contains(.thanks) ? .thanks : first
         }
-        guard let raw, let saved = OnboardingStep(rawValue: raw) else { return first }
+        guard let raw, let saved = bookmarkedStep(raw) else { return first }
         if steps.contains(saved) { return saved }
         return OnboardingJourney.next(after: saved, in: steps) ?? first
     }

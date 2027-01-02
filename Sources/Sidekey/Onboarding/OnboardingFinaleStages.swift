@@ -124,9 +124,9 @@ struct OnboardingTryDropStage: View {
             }
         } secondary: {
             if demoOnly {
-                OnboardingWireLink(title: "Set up Drop", arrow: "chevron.right", action: model.returnToAccess)
+                OnboardingTaskSecondary(title: "Set up Drop", action: model.returnToAccess)
             } else if !voice.working, state == .done || state.tone == .warn {
-                OnboardingWireLink(title: "Try again", arrow: "arrow.counterclockwise") {
+                OnboardingTaskSecondary(title: "Try again") {
                     sample = ""
                     take = nil
                     attempt += 1

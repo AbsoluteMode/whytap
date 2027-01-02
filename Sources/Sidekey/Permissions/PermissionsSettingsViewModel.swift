@@ -252,16 +252,22 @@ final class PermissionsSettingsViewModel: ObservableObject {
         let status = PermissionsHelper.microphoneStatus()
         switch status {
         case .notDetermined:
-            Task { @MainActor in
-                _ = await PermissionsHelper.requestMicrophone()
-                refresh()
-            }
+            promptForMicrophone()
         case .denied, .restricted:
             PermissionsHelper.openMicrophoneSettings()
             refresh()
         case .authorized:
             refresh()
         @unknown default:
+            refresh()
+        }
+    }
+
+    /// Onboarding can present the consent prompt automatically. Opening
+    /// System Settings after a denial always requires a separate user action.
+    func promptForMicrophone() {
+        Task { @MainActor in
+            _ = await PermissionsHelper.requestMicrophone()
             refresh()
         }
     }

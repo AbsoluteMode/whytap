@@ -96,7 +96,7 @@ enum OnboardingAccessKind: CaseIterable {
 /// The only action for the current permission. The preview and offscreen
 /// checks use the same decisions, with simulated status and callbacks.
 enum OnboardingAccessAction: Equatable {
-    case allowMicrophone, microphonePending, openMicrophoneSettings, restricted
+    case microphonePending, openMicrophoneSettings, restricted
     case allowKeyboard, accessibility, addWhytap, overrideProtection, inputMonitoring
     case restart, next
 
@@ -106,9 +106,7 @@ enum OnboardingAccessAction: Equatable {
         case .authorized: return .next
         case .restricted: return .restricted
         case .denied: return .openMicrophoneSettings
-        case .notDetermined:
-            if state == .notOn { return .openMicrophoneSettings }
-            return state == .waiting ? .microphonePending : .allowMicrophone
+        case .notDetermined: return .microphonePending
         @unknown default: return .openMicrophoneSettings
         }
     }
@@ -128,7 +126,7 @@ enum OnboardingAccessAction: Equatable {
 
     var title: String {
         switch self {
-        case .allowMicrophone, .microphonePending: return "Allow Microphone"
+        case .microphonePending: return "Choose Allow in the macOS prompt to dictate with Drop."
         case .restricted: return "Continue without microphone"
         case .allowKeyboard: return "Allow Keyboard Control"
         case .inputMonitoring: return "Open Input Monitoring"
@@ -704,7 +702,6 @@ struct OnboardingAccessStage: View {
         motion.nudge()
         switch action {
         case .microphonePending: break
-        case .allowMicrophone: model.requestMicrophone()
         case .openMicrophoneSettings: model.openSystemSettings(for: .microphone)
         case .restricted: model.skip()
         case .allowKeyboard, .addWhytap, .overrideProtection: model.requestKeyboard()
@@ -716,7 +713,7 @@ struct OnboardingAccessStage: View {
     }
 
     @ViewBuilder private func primary(_ action: OnboardingAccessAction) -> some View {
-        let inactive = action == .microphonePending || (action == .restart && model.restartPending)
+        let inactive = action == .restart && model.restartPending
         if kind == .keyboard, let instruction = model.restartNote ?? action.instruction(for: model.route?.goal) {
             line(instruction, color: model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
                 .frame(height: 46)
@@ -744,7 +741,16 @@ struct OnboardingAccessStage: View {
                 .scaleEffect(guided ? 0.5 : 1)
                 .frame(height: guided ? 70 : 138)
             if let action = primaryAction {
-                primary(action)
+                if action == .microphonePending {
+                    line(action.title, color: OnboardingTheme.ink2)
+                        .padding(.top, 30)
+                        .padding(.horizontal, 42)
+                } else if kind == .microphone, action == .next, model.dwell.isCounting {
+                    line("Microphone access granted.", color: OnboardingWireframeInk.greenColor)
+                        .padding(.top, 30)
+                } else {
+                    primary(action)
+                }
             } else {
                 if guided {
                     guide.padding(.horizontal, 36)

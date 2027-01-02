@@ -12,6 +12,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     private var didClose = false
     private var keyMonitor: Any?
     private var edgeHintSubscription: AnyCancellable?
+    private var microphoneSubscription: AnyCancellable?
 
     /// Whytap lives without a Dock icon (`.accessory`), so ⌘Tab never lists
     /// it. While the onboarding is open the app is `.regular`: in ⌘Tab and the
@@ -106,13 +107,32 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        observeMicrophoneStep { [weak self] in
+            guard let window = self?.window else { return false }
+            return NSApp.isActive && window.isVisible && window.isKeyWindow
+        }
         guard !model.isPreview else { return }
         model.refreshPractice()
         edgeHintSubscription = model.$step.map { $0 == .thanks }.removeDuplicates()
             .assign(to: \.showsOnboardingHint, on: model.edgePlacement)
     }
 
+    func observeMicrophoneStep(whileActive isActive: @escaping () -> Bool) {
+        // A permission restart can reopen directly on this step. Wait for the
+        // window to be active and for the published navigation to finish.
+        microphoneSubscription = model.$step
+            .combineLatest(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+                .map { _ in () }.prepend(()))
+            .filter { step, _ in step == .microphone || step == .permissions }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, !didClose, isActive() else { return }
+                model.requestMicrophone()
+            }
+    }
+
     func windowDidResignKey(_ notification: Notification) {
+        microphoneSubscription = nil
         hideEdgeHint()
     }
 
@@ -125,6 +145,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     func windowWillClose(_ notification: Notification) {
         guard !didClose else { return }
         didClose = true
+        microphoneSubscription = nil
         hideEdgeHint()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil

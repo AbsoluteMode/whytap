@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="153" height="116" viewBox="0 0 153 116">
+<style>
+  svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+  .panel { fill:#faf9fc; stroke:#e0dfe8 }
+  .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
+  .desc { fill:#535e6d; letter-spacing:-.1px }
+  .arrow { stroke:#707987 }
+  .mark { stroke:#38304f }
+  .accent { stroke:#8168b9 }
+  .beta { fill:#eee8fb }
+  .badge { fill:#6543ce }
+  @media (prefers-color-scheme:dark) {
+    .panel { fill:#161720; stroke:#2b2d3e }
+    .name { fill:#f0f4f8 }
+    .desc { fill:#afb9c8 }
+    .arrow { stroke:#8994a4 }
+    .mark { stroke:#e7e2fa }
+    .accent { stroke:#aea5dc }
+    .beta { fill:#2d2941 }
+    .badge { fill:#c6b4fb }
+  }
+</style>
+  <rect class="panel" x="2.5" y="2.5" width="148" height="111" rx="12"/>
+  <g transform="translate(13 11)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 V5 H11 M25 5 H32 V12 M4 24 V31 H11 M25 31 H32 V24"/><g class="accent" transform="translate(18 18)" stroke-width="1.4"><circle r="9"/><path transform="rotate(0)" d="M-9 0 L-1 -4.62"/><path transform="rotate(60)" d="M-9 0 L-1 -4.62"/><path transform="rotate(120)" d="M-9 0 L-1 -4.62"/><path transform="rotate(180)" d="M-9 0 L-1 -4.62"/><path transform="rotate(240)" d="M-9 0 L-1 -4.62"/><path transform="rotate(300)" d="M-9 0 L-1 -4.62"/></g></g>
+  <text class="name" font-size="14" x="14" y="65">Shot</text>
+  <text class="desc" font-size="12.2"><tspan x="14" y="85">Mark up screenshots</tspan></text>
+  <path transform="translate(130 24)" class="arrow" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M-4 4L4 -4 M-3.5 -4H4V3.5"/>
+</svg>

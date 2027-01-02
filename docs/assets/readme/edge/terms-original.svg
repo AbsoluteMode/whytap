@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="163" viewBox="0 0 340 163"
+     stroke-linecap="round" stroke-linejoin="round">
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="13" y="12" width="44" height="44"><g transform="rotate(12 24 24)">
+      <path class="p" d="M12 7H36Q36 19 26 24Q36 29 36 41H12Q12 29 22 24Q12 19 12 7Z" />
+      <path class="w" d="M14 10H17Q18 18 22 21Q16 19 14 10ZM34 39H31Q30 31 26 27Q33 30 34 39Z" />
+      <path class="s" d="M16 14Q21 12 32 14Q29 20 24 22Q18 19 16 14ZM15 39Q24 29 33 39Z" />
+      <path class="f" d="M24 23v4m0 3v.5m0 2v.5" />
+      <path class="v" d="M9 5Q9 4 11 4H37Q39 4 39 5V9H9ZM9 39H39V43Q39 44 37 44H11Q9 44 9 43Z" />
+      <path class="f" d="M11 7H36M11 41H36M10 10V38M38 10V38" />
+    </g>
+  </svg><g transform="translate(66 39)">
+  <text class="action" font-size="19" textLength="126" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Original terms</text>
+  <path transform="translate(-1 6) scale(1.26 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g><text x="325" y="38" class="intro" font-size="13" text-anchor="end">Through 2.3.0</text><text class="intro" x="16" y="78" font-size="15">Earlier releases keep their original</text><text class="intro" x="16" y="100" font-size="15">terms. Material carried forward from</text><text class="intro" x="16" y="122" font-size="15">those releases is also available under</text><text class="intro" x="16" y="144" font-size="15">those terms.</text>
+</svg>

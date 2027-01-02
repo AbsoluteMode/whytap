@@ -93,19 +93,25 @@ final class APIHintsRenderTests: XCTestCase {
         let linked = section.split(separator: "\n").filter { line in
             line.hasPrefix("<a href=") && line.contains("<picture>")
         }
-        // The paid-plan cards ("Already paying…?") are their own row and must match the paid-plan offers.
+        // Google's shared Cloud credits supplement the API-only offers.
         let planCards = linked.filter { $0.contains("free-api-plan-") }
         let cards = linked.filter { !$0.contains("free-api-plan-") }
         let plans = APIHintsView.hints.filter { $0.access == .paidPlan && $0.category == .models }
-        XCTAssertEqual(planCards.count, plans.count)
+        let google = try XCTUnwrap(planCards.first { $0.contains("https://developers.google.com/profile/help/benefits") })
+        XCTAssertTrue(google.contains("Google AI Pro $10, Ultra 5x $40, Ultra 20x $100 per month. Cloud Billing required."))
+        XCTAssertEqual(planCards.count, plans.count + 1)
         for hint in plans {
             let card = try XCTUnwrap(planCards.first { $0.hasPrefix("<a href=\"\(hint.url.absoluteString)\">") }, hint.provider)
             let provider = hint.provider.replacingOccurrences(of: "&", with: "&amp;")  // HTML-escaped in alt
             XCTAssertTrue(card.contains("alt=\"\(provider): \(hint.allowance) \(hint.cadence)\""), hint.provider)
         }
         let free = APIHintsView.hints.filter { $0.access == .noCard }
-        XCTAssertEqual(cards.count, free.count)
-        let newest = try XCTUnwrap(free.map(\.checked).max())
+        // Gemini links to the project's actual limits, separate from the fixed offers.
+        let gemini = try XCTUnwrap(cards.first { $0.hasPrefix("<a href=\"https://aistudio.google.com/rate-limit\">") })
+        XCTAssertTrue(gemini.contains("Google Gemini: Free tier limits vary by model"))
+        XCTAssertEqual(cards.count, free.count + 1)
+        let geminiChecked = "2027-01-02"
+        let newest = try XCTUnwrap((free.map(\.checked) + [geminiChecked]).max())
         XCTAssertTrue(section.contains("Last checked \(APIHintsView.displayDate(newest))"))
         for hint in free {
             let card = try XCTUnwrap(cards.first { $0.hasPrefix("<a href=\"\(hint.url.absoluteString)\">") }, hint.provider)

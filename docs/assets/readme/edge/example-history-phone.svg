@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="702" viewBox="0 0 360 702"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>History — Paste it all in one go.</title>
+<desc>Command-click items across the History tabs. Press Return to paste them in that order. Clipboard. Recover a link after copying something else. Dictation. Reuse a reply you dictated in another app. Agent answers. Paste a suggested fix into a bug report. Screenshots. Preview similar screenshots before pasting. Mix sources. Pair a dictated update with a copied link. Invitations. Paste the time, venue and address together.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="258" y="16" width="88" height="84"><g transform="rotate(12 24 24)">
+      <path class="p" d="M12 7H36Q36 19 26 24Q36 29 36 41H12Q12 29 22 24Q12 19 12 7Z" />
+      <path class="w" d="M14 10H17Q18 18 22 21Q16 19 14 10ZM34 39H31Q30 31 26 27Q33 30 34 39Z" />
+      <path class="s" d="M16 14Q21 12 32 14Q29 20 24 22Q18 19 16 14ZM15 39Q24 29 33 39Z" />
+      <path class="f" d="M24 23v4m0 3v.5m0 2v.5" />
+      <path class="v" d="M9 5Q9 4 11 4H37Q39 4 39 5V9H9ZM9 39H39V43Q39 44 37 44H11Q9 44 9 43Z" />
+      <path class="f" d="M11 7H36M11 41H36M10 10V38M38 10V38" />
+    </g>
+  </svg>
+<path d="M19 29q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="50" y="33" font-size="15">History</text>
+<text class="title" x="19" y="65" font-size="27">Paste it all</text>
+<text class="title" x="19" y="98" font-size="27">in one go.</text>
+<text class="intro" x="19" y="128" font-size="15">Command-click items across the</text>
+<text class="intro" x="19" y="149" font-size="15">History tabs. Press Return</text>
+<text class="intro" x="19" y="170" font-size="15">to paste them in that order.</text>
+<path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><g transform="rotate(-11 24 24)">
+      <rect class="w" x="8" y="6" width="25" height="31" rx="2" />
+      <path class="h" d="m9 18 7-8m-7 13 12-15M9 28l10-12M9 33l8-10m-7 13 9-11m-5 11 6-8" />
+    </g>
+    <g transform="rotate(8 24 24)">
+      <path class="p" d="M17 11h15l9 9v21H17Z" />
+      <path class="w" d="M32 11v9h9Z" />
+      <path class="f" d="M22 29h14m-14 4h9" />
+      <path class="a" d="M22 24h10" />
+    </g>
+  </svg>
+<text class="label" x="68" y="227" font-size="15">Clipboard</text>
+<text class="example" x="68" y="250" font-size="15">Recover a link after</text>
+<text class="example" x="68" y="270" font-size="15">copying something else.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="286" width="39" height="39"><path class="v" d="M22 31h4v9l7 2v2H15v-2l7-2z" />
+    <path class="p" d="M9 18h3v3c.5 14 23 15 24 0v-3h3v3c-.7 19-29 19-30 0z" />
+    <g transform="rotate(-8 24 17)">
+      <rect class="w" x="14" y="4" width="20" height="25" rx="9" />
+      <path class="p" d="M15 22C12 8 17 5 22 4c6 .2 9 3 9 11 0 9-3 13-9 13q-5-.4-7-6Z" />
+      <path class="f" d="M19 8l6-.1M16 11h6m3 0h4M15 15h7m3 0h5m-15 4h7m3 0h5M17 23h5m3 0h3" />
+      <path class="h" d="M32 11l-1 1m2 2-2 2m2 2-2 2m2 1-5 5" />
+    </g>
+    <path class="f" d="M10 19h4m20 0h4M19 41h9" />
+  </svg>
+<text class="label" x="68" y="302" font-size="15">Dictation</text>
+<text class="example" x="68" y="325" font-size="15">Reuse a reply you dictated</text>
+<text class="example" x="68" y="345" font-size="15">in another app.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="361" width="39" height="39"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M8 11H39Q42 11 42 14V38Q42 41 39 41H8Q5 41 5 38V14Q5 11 8 11Z" />
+      <path class="h" d="M9 40l3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3" />
+      <rect class="p" x="6" y="7" width="36" height="30" rx="3" />
+      <path class="w" d="M6 15v-5q0-3 3-3h30q3 0 3 3v5Z" />
+      <circle class="i" cx="11" cy="11" r="1.3" />
+      <circle class="s" cx="15.5" cy="11" r="1.3" />
+      <path class="f" d="M32 11h6" />
+      <path d="M18 21l-6 5 6 4.5M30 21l6 5-6 4.5" />
+      <path class="a" d="M26.5 19.5l-5 13" />
+    </g>
+  </svg>
+<text class="label" x="68" y="377" font-size="15">Agent answers</text>
+<text class="example" x="68" y="400" font-size="15">Paste a suggested fix</text>
+<text class="example" x="68" y="420" font-size="15">into a bug report.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="436" width="39" height="39"><g transform="rotate(-9 24 24)">
+      <rect class="w" x="6" y="8" width="36" height="34" rx="2" />
+      <rect class="p" x="6" y="6" width="36" height="34" rx="2" />
+      <path class="w" d="M10 10h28v22H10Z" />
+      <circle class="p" cx="18" cy="16" r="3.2" stroke-width="1.3" />
+      <path class="v" d="M15 32 29 15l9 13v4Z" />
+      <path class="r" d="m23 23 6-7 4 6-4-2-2 3-1.5-1.5Z" />
+      <path class="p" d="M10 27 17 21l11 11H10Z" />
+      <path class="h" d="m12 31 6-6m-3 6 5-4m-1 4 2.5-2.5" />
+      <path class="f" d="M27 36h10" />
+    </g>
+  </svg>
+<text class="label" x="68" y="452" font-size="15">Screenshots</text>
+<text class="example" x="68" y="475" font-size="15">Preview similar screenshots</text>
+<text class="example" x="68" y="495" font-size="15">before pasting.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="511" width="39" height="39"><path class="w" d="M5 35V13H15V35Z M33 13H43V35H33Z" />
+    <path class="h" d="M6 19l5-5m-5 10 8-8M6 29l8-8m-8 13 8-8m-3 8 3-3m20-12 5-5m-5 10 8-8m-8 13 8-8m-7 12 7-7m-3 8 3-3" />
+    <path class="p" d="M8 20H16V16L23 24L16 32V28H8ZM40 20H32V16L25 24L32 32V28H40Z" />
+    <path class="a" d="M24 5V13M18 8l2 4M30 8l-2 4M24 35V43" />
+    <path class="f" d="M11 25h6m14 0h6" />
+  </svg>
+<text class="label" x="68" y="527" font-size="15">Mix sources</text>
+<text class="example" x="68" y="550" font-size="15">Pair a dictated update</text>
+<text class="example" x="68" y="570" font-size="15">with a copied link.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="586" width="39" height="39"><g transform="rotate(7 24 24)">
+      <rect class="v" x="8" y="7.5" width="32" height="36" rx="4" />
+      <path class="p" d="M11 10h26v30H11Z" />
+      <path class="w" d="M17 12V8q0-2 3-2h1c0-4 6-4 6 0h1q3 0 3 2v4Z" />
+      <path class="h" d="m18 10 3-3m0 4 3-3m0 3 3-3m0 3 2-2" />
+      <path class="a" d="m14 19 2.3 2.1L20 16.5M14 26l2.3 2.1 3.7-4.6" />
+      <path class="f" d="M23 19h11m-11 7h8m-8 7h10" />
+      <rect class="w" x="14.5" y="31.5" width="4.1" height="4.1" rx=".7" stroke-width="1.2" />
+    </g>
+  </svg>
+<text class="label" x="68" y="602" font-size="15">Invitations</text>
+<text class="example" x="68" y="625" font-size="15">Paste the time, venue</text>
+<text class="example" x="68" y="645" font-size="15">and address together.</text>
+</g>
+<g transform="translate(19 678)">
+  <text class="action" font-size="18" textLength="238" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See how to paste several clips</text>
+  <path transform="translate(-1 6) scale(2.38 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

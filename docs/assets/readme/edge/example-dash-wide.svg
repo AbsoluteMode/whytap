@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>Dash — What changed today?</title>
+<desc>Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. How long has the oldest ticket been open? AI budget. Track API spend against your monthly limit.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 60 52" x="544" y="21" width="148" height="140"><g transform="rotate(-5 30 26)">
+      <path class="v" d="M8 39A24 24 0 1 1 52 39L49 44H12Z" />
+      <path class="p" d="M9 41A23 23 0 1 1 48 41Z" />
+      <path class="w" d="M11 31A18 18 0 0 1 46 21L41 23A13 13 0 0 0 16 31Z" />
+      <path class="v" d="M39 15L42 10Q50 16 49 31H43Q44 21 39 15Z" />
+      <path class="h" d="M15 34l-2 3m6-3-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4" />
+      <path class="f" d="M29 10v4m-8-3 2 4m-9 1 3 3m-6 4 4 1m20-9 2-4M45 24l4-1" />
+      <path class="s" d="M27 27L44 16L31 31Z" />
+      <circle class="p" cx="29" cy="29" r="3.7" />
+      <circle class="i" cx="29" cy="29" r="1.4" />
+    </g>
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Dash</text>
+<text class="title" x="33" y="91" font-size="38">What changed today?</text>
+<text class="intro" x="33" y="127" font-size="16.5">Ask your coding agent to build a dashboard</text>
+<text class="intro" x="33" y="151" font-size="16.5">from your data, then open it in Edge.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(-4 24 24)">
+      <path d="M4 41h39" />
+      <path class="p" d="M7 41V29h7v12ZM19 41V23h7v18Z" />
+      <path class="w" d="M31 41V15h7v26Z" />
+      <path class="v" d="M14 41V29l3-3v12l-3 3ZM26 41V23l3-3v18l-3 3ZM38 41V15l3-3v26l-3 3Z" />
+      <path class="p" d="M7 29l3-3h7l-3 3ZM19 23l3-3h7l-3 3ZM31 15l3-3h7l-3 3Z" />
+      <path class="h" d="M9 39l3-3m9 3 3-3m-3-1 3-3m9 7 3-3m-3-1 3-3m-3-1 3-3m-3-1 3-3" />
+      <path class="a" d="M6 21l12-9 6 2L36 5m-7 0h7l-2 5" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">Sales</text>
+<text class="example" x="87" y="246" font-size="16">Compare this week’s</text>
+<text class="example" x="87" y="268" font-size="16">revenue by channel.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="rotate(-5 24 24)">
+      <ellipse class="w" cx="24" cy="24" rx="19" ry="20" />
+      <ellipse class="p" cx="23" cy="23" rx="16.4" ry="17.2" />
+      <path class="h" d="M10 28l7-14m-5 16 7-15m-4 16 5-10m10 8 6-11m-4 13 5-10" />
+      <path class="v" d="M12 35Q14 29 21 27V22H26L28 27Q33 28 35 34Q24 45 12 35Z" />
+      <path class="p" d="M18 17Q18 11 24 11Q29 11 30 17L31 21H29Q29 26 24 26Q18 25 18 17Z" />
+      <path class="i" d="M18 23C12 14 22 6 28 11L30 10Q31 15 23 16Q20 16 22 21Z" />
+      <path class="f" d="M18 28l5 5 5-6M24 34v4" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">New signups</text>
+<text class="example" x="430" y="246" font-size="16">Did the redesign bring in</text>
+<text class="example" x="430" y="268" font-size="16">more signups?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="translate(1.44 1.44) scale(.94)">
+      <g transform="rotate(-7 24 24)">
+        <path class="w" d="M21 12V7h6v5M34 15l4-5 3 3-4 5Z" />
+        <rect class="v" x="19" y="3" width="10" height="5" rx="1.5" />
+        <circle class="w" cx="24" cy="27" r="16.5" />
+        <path class="h" d="M23 42l3-3m1 3 4-4m0 3 8-8m-1-3 2-2" />
+        <circle class="p" cx="23.5" cy="26.4" r="13.1" />
+        <path class="f" d="M23.5 15v2M15 18l1.5 1.5M32 18l-1.5 1.5M23.5 35.5v2" />
+      </g>
+      <path class="a" d="M4 28h13l3-5 4 10.5 3.5-13L31 28h13" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">API latency</text>
+<text class="example" x="87" y="334" font-size="16">Did checkout get faster</text>
+<text class="example" x="87" y="356" font-size="16">after the deploy?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><g transform="rotate(-6 24 24)">
+      <path class="w" d="M6 28l8-6h27q2 0 2 2v10l-6 5H7Z" />
+      <path class="h" d="M37 31l5-5m-5 9 5-5m-4 8 4-4" />
+      <rect class="p" x="4" y="28" width="34" height="12" rx="2.5" />
+      <path class="w" d="M6 12l8-6h27q2 0 2 2v10l-6 5H7Z" />
+      <path class="f" d="M37 13l5-5" />
+      <path class="h" d="M37 16l5-5m-5 9 5-5m-4 8 4-4M12 10l3-2m2 2 3-2m2 2 3-2" />
+      <rect class="p" x="4" y="12" width="34" height="12" rx="2.5" />
+      <path d="M9 16v4m4-4v4m4-4v4M9 32v4m4-4v4m4-4v4" />
+      <circle class="v" cx="31" cy="18" r="2.5" />
+      <circle class="v" cx="31" cy="34" r="2.5" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Server health</text>
+<text class="example" x="430" y="334" font-size="16">Spot the server running</text>
+<text class="example" x="430" y="356" font-size="16">low on memory.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="rotate(14 24 25)">
+      <circle class="p" cx="24" cy="6" r="3.5" />
+      <path class="v" d="M21 8h6v5h-6Z" />
+      <circle class="w" cx="24" cy="27" r="17" />
+      <circle class="p" cx="22.8" cy="26" r="14.4" />
+      <path class="h" d="M26 37l1-1m1 0 2-2m1-1 2-2m-1-1 1-1" />
+      <path class="f" d="M23 14v2m0 20v2M11 26h2m20 0h2M16 18l.5 1m13.5 14 .8 1M30 18l-.9 1M16 34l1-1" />
+      <path d="m16 22 7 4 5-8" />
+      <circle class="s" cx="23" cy="26" r="2.3" />
+    </g>
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Support queue</text>
+<text class="example" x="87" y="422" font-size="16">How long has the oldest</text>
+<text class="example" x="87" y="444" font-size="16">ticket been open?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><g transform="translate(1.44 1.44) scale(.94)">
+      <g transform="rotate(-7 24 24)">
+        <path class="v" d="M5 15q0-3 4-4l25-3q4 0 4 3v22H5Z" />
+        <path class="p" d="M10 18L31 3l9 14-17 8Z" />
+        <path class="h" d="M19 17l11-10 4 6" />
+        <path class="w" d="M10 18l29-7 2 9Z" />
+        <path class="p" d="M5 14Q5 18 10 18H39Q42 18 42 21V38Q42 41 39 41H10Q5 41 5 36Z" />
+        <path class="f" stroke-dasharray="2 3" d="M10 21h29v17H10Q8 38 8 35V22" />
+        <path class="h" d="M9 32l4-4m-4 8 8-8m-4 8 7-7m-3 7 4-4m0 4 2-2" />
+        <path class="w" d="M43 24H33a5 5 0 0 0 0 10h10q1 0 1-1v-8q0-1-1-1Z" />
+        <circle class="v" cx="33.5" cy="29" r="2.2" />
+      </g>
+    </g>
+  </svg>
+<text class="label" x="430" y="399" font-size="16">AI budget</text>
+<text class="example" x="430" y="422" font-size="16">Track API spend against</text>
+<text class="example" x="430" y="444" font-size="16">your monthly limit.</text>
+</g>
+<g transform="translate(33 483)">
+  <text class="action" font-size="18" textLength="109" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Explore Dash</text>
+  <path transform="translate(-1 6) scale(1.09 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

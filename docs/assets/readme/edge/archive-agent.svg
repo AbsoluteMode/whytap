@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="80" viewBox="0 0 340 80"
+     stroke-linecap="round" stroke-linejoin="round">
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<svg class="hero" x="13" y="15" width="50" height="50" viewBox="-60 -55 120 110"><g fill="none" stroke="currentColor" stroke-width="1.15"><ellipse rx="20" ry="8.2" transform="rotate(0.0000) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(7.8261) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(15.6522) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(23.4783) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(31.3043) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(39.1304) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(46.9565) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(54.7826) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(62.6087) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(70.4348) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(78.2609) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(86.0870) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(93.9130) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(101.7391) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(109.5652) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(117.3913) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(125.2174) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(133.0435) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(140.8696) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(148.6957) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(156.5217) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(164.3478) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(172.1739) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(180.0000) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(187.8261) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(195.6522) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(203.4783) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(211.3043) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(219.1304) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(226.9565) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(234.7826) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(242.6087) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(250.4348) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(258.2609) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(266.0870) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(273.9130) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(281.7391) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(289.5652) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(297.3913) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(305.2174) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(313.0435) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(320.8696) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(328.6957) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(336.5217) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(344.3478) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(352.1739) translate(28 0) rotate(27)"/></g></svg><g transform="translate(76 31)">
+  <text class="action" font-size="19" textLength="120" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Built-in Agent</text>
+  <path transform="translate(-1 6) scale(1.2 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g><text class="intro" x="76" y="62" font-size="15">Choose a model that supports tools.</text>
+</svg>

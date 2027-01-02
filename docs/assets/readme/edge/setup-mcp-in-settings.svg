@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="28" viewBox="0 0 114 28">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+<g class="ink"><path class="wash" d="M4 3H15L21 9V24H4Z"/><path d="M15 3V9H21M8 13H17M8 17H14" class="violet"/></g>
+<text x="31" y="19" font-size="15" fill="var(--accent)"
+      style="font-family:Georgia,'Times New Roman',serif;font-style:italic">Settings</text>
+<path d="M111 5V23" stroke="var(--line)"/>
+</svg>

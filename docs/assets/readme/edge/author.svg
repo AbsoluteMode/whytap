@@ -1,0 +1,32 @@
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" width="146" height="56" viewBox="0 0 146 56" fill="none">
+<style>
+  svg {--paper:#fcfaff;--edge:#d0c6e3;--ink:#2d2146;--tint:#e8dffb;--violet:#754abe;--mist:#ccb7ff}
+  svg:target {--paper:#191728;--edge:#493d67;--ink:#f8f2ff;--tint:#453263;--violet:#c5a4ff;--mist:#7552ba}
+  .tint{fill:var(--tint)}
+  .accent{stroke:var(--violet)}
+  .shirt{fill:var(--paper)}
+</style>
+<defs>
+  <radialGradient id="glow" cx=".17" cy=".32" r=".69">
+    <stop stop-color="var(--mist)" stop-opacity=".27"/>
+    <stop offset="1" stop-color="var(--mist)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x="1" y="1" width="144" height="54" rx="10" fill="var(--paper)"/>
+<rect x="1" y="1" width="144" height="54" rx="10" fill="url(#glow)" stroke="var(--edge)"/>
+<g transform="translate(24 27.5) scale(1)" stroke="var(--ink)" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-16 -16)">
+    <path class="tint" d="M9 8.2Q8.1 10 8.7 12.6L6.6 15.9L8.7 16.5L8.6 17.8L9.4 18.3L9.4 20Q9.5 21.8 11.5 21.5L13.5 21.2Q13.8 23.5 12.2 24.6L22.9 25L21.1 22Q20.2 19 22.1 16L24.1 9Z"/>
+    <path d="M13.4 21.2Q16.3 20.5 17.6 18.6" stroke-width=".95"/>
+    <path class="accent" stroke-width=".8" d="M14.7 22.5L17.5 20.7"/>
+    <path fill="var(--ink)" stroke-width=".75" d="M9.2 9L24.3 8.5Q25.4 14 21.3 17.8L20 15.8C22.8 11.2 18.4 9.8 17.1 13.6L16.2 13.6L15.2 10.2Z"/>
+    <path class="shirt" d="M4.3 29Q5.7 26 11.8 24.4L13 23.5Q16.7 26.6 21.1 21.7L22.7 23Q28.4 25 29.4 29.3Q17 32.7 4.3 29Z"/>
+    <path d="M11.8 24.4Q16 29.1 22.7 23" stroke-width=".9"/>
+    <path class="accent" stroke-width=".9" d="M7.5 29L10.1 26.5M10 29.4L12.1 27.3M12.6 29.6L14 28.2M23.1 25.4L25.9 28.6M25.4 25.7L27.3 27.9"/>
+    <path class="tint" d="M7.8 8.5Q9 1.5 16.7 1.5Q24.6 1.5 25.2 10.4C19.3 10.4 16.7 8.2 12.6 9L3.6 11.3Q.4 11.5 2.7 10.2L7.8 8.5Z"/>
+    <path d="M7.8 8.5Q14.5 5.9 21.2 10M16.7 1.5Q12.6 2.4 12.6 7.2" stroke-width=".8"/>
+    <path class="accent" d="M18.6 3Q22 5 22.7 9.7M19 6.1L20.6 9.2" stroke-width=".85"/>
+  </g>
+</g>
+<text x="89" y="33" text-anchor="middle" fill="var(--ink)" font-family="Georgia,'Times New Roman',serif" font-size="16" font-style="italic">Contact Me</text>
+</svg>

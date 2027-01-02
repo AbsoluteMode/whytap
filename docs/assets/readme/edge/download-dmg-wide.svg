@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="64" viewBox="0 0 690 64">
+<style>
+  svg {color:#7052ae}
+  .face {fill:#f0ebff;stroke:#cfc2f2}
+  .ink {fill:#ece5ff}
+  .bright {stroke:#492988}
+  text {fill:#28203e;font:600 17px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.3px}
+  @media (prefers-color-scheme:dark) {
+    svg {color:#b9a7f4}
+    .face {fill:#26213f;stroke:#54457e}
+    .ink {fill:#292440}
+    .bright {stroke:#f0eaff}
+    text {fill:#f4f0ff}
+  }
+</style>
+<defs><pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+  <rect width="3" height="3" class="ink"/><path d="M1 0V3" stroke="currentColor" stroke-width=".65" opacity=".68"/>
+</pattern></defs>
+<rect x=".5" y=".5" width="689" height="63" rx="12" class="face"/><g stroke="currentColor" fill="none" opacity=".28" stroke-width=".8"><path d="M285 32C360 32 370 24 418 24S473 48 514 48S555 32 624 32"/><path d="M285 32C360 32 370 26 418 26S473 44 514 44S555 32 624 32"/><path d="M285 32C360 32 370 28 418 28S473 40 514 40S555 32 624 32"/><path d="M285 32C360 32 370 30 418 30S473 36 514 36S555 32 624 32"/><path d="M285 32C360 32 370 32 418 32S473 32 514 32S555 32 624 32"/><path d="M285 32C360 32 370 34 418 34S473 28 514 28S555 32 624 32"/><path d="M285 32C360 32 370 36 418 36S473 24 514 24S555 32 624 32"/><path d="M285 32C360 32 370 38 418 38S473 20 514 20S555 32 624 32"/><path d="M285 32C360 32 370 40 418 40S473 16 514 16S555 32 624 32"/><path d="M285 32C360 32 370 42 418 42S473 12 514 12S555 32 624 32"/></g>
+<g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="translate(62 32) scale(1)">
+  <rect x="-42" y="-15" width="30" height="30" rx="7.5" class="ink"/>
+  <circle cx="-27" r="9.2" stroke-width="4" opacity=".23"/>
+  <circle cx="-27" r="9.2" stroke-width="1.8" class="bright"/>
+  <path d="M-6 0H6" stroke-dasharray="1 3"/><path d="M3 -3L6 0L3 3"/>
+    <g transform="translate(28 0)">
+  <path class="ink" d="M-17 11V-11Q-17 -14 -14 -14H-6L-2 -10H13Q16 -10 16 -7V11Z"/>
+  <path fill="url(#lines)" d="M-17 11L-14 -4Q-14 -6 -11 -6H16Q19 -6 18 -3L16 11Q16 13 13 13H-14Q-17 13 -17 11Z"/>
+  <path class="bright" stroke-width="1.8" d="M-4 8L2 -2M0 -2L6 8M-6 5H7"/>
+    </g>
+  </g>
+<path transform="translate(664 32)" stroke-width="1.8" d="M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4"/>
+</g>
+<text x="123" y="38">Download DMG</text>
+</svg>

@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>Case — Keep keys out of chat.</title>
+<desc>Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys you paste into supported AI chats.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="544" y="21" width="148" height="140"><g transform="rotate(7 24 24)">
+      <path class="p" d="M14 15V11Q14 6 19 6H28Q33 6 33 11V15H29V11Q29 10 28 10H19Q18 10 18 11V15Z" />
+      <path class="v" d="M5 17H41L45 37Q45 41 41 41H7Q3 41 4 38Z" />
+      <rect class="p" x="3" y="14" width="39" height="25" rx="3" />
+      <path class="w" d="M3 21V16Q3 14 6 14H39Q42 14 42 16V21Q26 32 3 21Z" />
+      <path class="h" d="M5 18l2-2m-1 5 5-5m-2 7 7-7m-3 7 7-7m-2 6 6-6m-2 6 6-6m-2 7 7-7m-3 7 7-7m-3 7 5-5" />
+      <circle class="p" cx="23" cy="26.5" r="7.8" />
+      <path class="s" d="M21 26A3 3 0 1 1 25 26L26 31H20Z" />
+      <path class="f" d="M6 29V36H14M37 36H39V33" />
+    </g>
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Case</text>
+<text class="title" x="33" y="91" font-size="38">Keep keys out of chat.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Save API keys by project on your Mac.</text>
+<text class="intro" x="33" y="151" font-size="16.5">Connected agents can request them by name.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(-6 24 24)">
+      <path class="v" d="M4 35V11q0-3 3-3h10q2 0 3 1.8L22 13h15q3 0 3 3v18l-3 4H8q-4 0-4-3Z" />
+      <path class="p" d="M8 35V14l25-4 3 23Z" />
+      <path class="p" d="M11 36V16h29v20Z" />
+      <path class="w" d="M4 35q1.8-3 2.6-6l2.1-7Q9.3 20 12 20h30q2.5 0 1.6 3L39 36q-.7 2-3 2H7q-3 0-3-3Z" />
+      <path class="h" d="M6 34l3 3m-2-6 6 6m-4-8 8 8m-4-8 8 8m-3-7 7 7m-1-4 4 4" />
+      <path class="p" d="M26 24h12l-1.5 5H24.5Z" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">Environments</text>
+<text class="example" x="87" y="246" font-size="16">Keep staging and production</text>
+<text class="example" x="87" y="268" font-size="16">keys separate.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="translate(24 24) rotate(-45) scale(.93) translate(-26 -23)">
+      <path class="w" d="M-1 22h33v5H10v8H6v-4H3v4h-4Z" />
+      <path class="h" d="M0 28l4-4m1 4 4-4m0 4 4-4m0 3 3-3m1 3 3-3m1 3 3-3" />
+      <path class="v" d="M27 20h4v9h-4Z" />
+      <path class="p" d="M31 19q-1-8 7-8 5 0 6 5 9-1 9 8-1 9-9 9-1 5-6 5-8 0-7-9Z" />
+      <path class="w" d="M35 23q-3-8 3-8 3 0 3 5 8-1 8 4 0 6-8 5-1 6-5 4-3-1-1-7Z" />
+      <path class="a" d="M39 24h5m-2-2v4" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">New integration</text>
+<text class="example" x="430" y="246" font-size="16">Run a script without</text>
+<text class="example" x="430" y="268" font-size="16">pasting its token.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">One-time access</text>
+<text class="example" x="87" y="334" font-size="16">Review a deploy command</text>
+<text class="example" x="87" y="356" font-size="16">and allow it once.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><g transform="rotate(-5 24 24)">
+      <ellipse class="w" cx="24" cy="24" rx="19" ry="20" />
+      <ellipse class="p" cx="23" cy="23" rx="16.4" ry="17.2" />
+      <path class="h" d="M10 28l7-14m-5 16 7-15m-4 16 5-10m10 8 6-11m-4 13 5-10" />
+      <path class="v" d="M12 35Q14 29 21 27V22H26L28 27Q33 28 35 34Q24 45 12 35Z" />
+      <path class="p" d="M18 17Q18 11 24 11Q29 11 30 17L31 21H29Q29 26 24 26Q18 25 18 17Z" />
+      <path class="i" d="M18 23C12 14 22 6 28 11L30 10Q31 15 23 16Q20 16 22 21Z" />
+      <path class="f" d="M18 28l5 5 5-6M24 34v4" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Per-agent access</text>
+<text class="example" x="430" y="334" font-size="16">Let one agent use only</text>
+<text class="example" x="430" y="356" font-size="16">the reporting key.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="translate(24 24) rotate(-11) scale(.94) translate(-24 -25)">
+      <path class="v" d="M30 6v6C14 5 4 16 6 26h3q4-12 21-6v5l14-8-2-3Z" />
+      <path class="p" d="M29 4v6C15 5 3 13 6 26c2-8 11-13 23-8v5l13-9Z" />
+      <path class="h" d="M12 15l3-4m0 4 5-5m-1 5 5-5m-1 6 4-5m0 6 3-4" />
+      <path class="v" d="M19 26v6c13 4 21 0 23-9 5 15-8 21-23 18v5L6 36l-1-3Z" />
+      <path class="w" d="M18 24v6c13 5 22 0 24-8q3 21-24 16v6L5 34Z" />
+      <path class="h" d="m19 36 4-4m0 5 5-5m-1 5 5-5m0 4 4-5" />
+    </g>
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Key rotation</text>
+<text class="example" x="87" y="422" font-size="16">Update a key and keep</text>
+<text class="example" x="87" y="444" font-size="16">its permissions.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><path class="v" d="m8 10 15-6 19 6c0 17-4 26-16 34l-3-1L8 10Z" />
+    <path class="p" d="M6 10q10-1 17-6 7 6 16 7c-1 15-4 26-16 32C10 36 7 26 6 10Z" />
+    <path class="w" d="M10 13q7-1 13-5 6 5 12 6-1 15-12 24-11-7-13-25Z" />
+    <path class="h" d="m13 22 12-12m-11 7 5-5m-5 13 14-14M15 28l16-16M17 31l16-16M19 33l13-13M21 35l10-10" />
+    <path class="p" d="m13 23 3-3 5 4 9-10 3 3-12 14Z" />
+  </svg>
+<text class="label" x="430" y="399" font-size="16">Case Protect</text>
+<text class="example" x="430" y="422" font-size="16">Spot saved keys you paste</text>
+<text class="example" x="430" y="444" font-size="16">into supported AI chats.</text>
+</g>
+<g transform="translate(33 483)">
+  <text class="action" font-size="18" textLength="138" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See a key request</text>
+  <path transform="translate(-1 6) scale(1.38 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

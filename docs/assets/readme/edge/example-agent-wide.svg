@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="719" viewBox="0 0 720 719"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>Agent — One request, several apps.</title>
+<desc>Ask by voice or text. Whytap Agent can search connected apps in parallel, compare results and act with your permission. During a call. “Did we merge the fix for APP-142?” Slack + GitHub. “Which fixes from #release are still waiting for review?” Meeting Notes + Gmail. “Email today’s decisions to maya@example.com.” Files on your Mac. “Find the signed lease. When does it expire?” Computer Use. “Fill in this form from the invoice. Leave it open for review.” Follow the steps in Edge. Hover over a step or the dots. Click × to stop the remaining steps. Settings → Overview → Ask Whytap. Choose a model that supports tools. Turn on Ask Whytap. For Computer Use, pick a model that also supports vision. Settings → Integrations → Connectors. Click Add connector… to link an app. New connections start in Read only. Choose Off to pause access. Actions on your Mac. Turn off “Allow file edits and commands” for read-only access. To let Agent click and type, enable it and Computer Use. Sending through connectors. Use Ask before sending to review each action. In Bypass mode, this becomes Read and send with no review.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="719" height="718" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="718" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg class="hero" x="544" y="21" width="148" height="140" viewBox="-60 -55 120 110"><g fill="none" stroke="currentColor" stroke-width="1.15"><ellipse rx="20" ry="8.2" transform="rotate(0.0000) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(7.8261) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(15.6522) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(23.4783) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(31.3043) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(39.1304) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(46.9565) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(54.7826) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(62.6087) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(70.4348) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(78.2609) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(86.0870) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(93.9130) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(101.7391) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(109.5652) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(117.3913) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(125.2174) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(133.0435) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(140.8696) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(148.6957) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(156.5217) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(164.3478) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(172.1739) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(180.0000) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(187.8261) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(195.6522) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(203.4783) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(211.3043) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(219.1304) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(226.9565) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(234.7826) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(242.6087) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(250.4348) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(258.2609) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(266.0870) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(273.9130) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(281.7391) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(289.5652) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(297.3913) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(305.2174) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(313.0435) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(320.8696) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(328.6957) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(336.5217) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(344.3478) translate(28 0) rotate(27)"/><ellipse rx="20" ry="8.2" transform="rotate(352.1739) translate(28 0) rotate(27)"/></g></svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Agent</text>
+<text class="title" x="33" y="91" font-size="38">One request, several apps.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Ask by voice or text. Whytap Agent can search connected</text>
+<text class="intro" x="33" y="151" font-size="16.5">apps in parallel, compare results and act with your permission.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(7 24 24)">
+      <path class="w" d="M8 24Q6 12 21 9Q41 5 44 21Q46 36 32 37Q21 38 12 44L13 36Q9 34 8 24Z" />
+      <path class="h" d="M13 40l9-7m-7 8 10-8m-3 6 8-6m-3 5 8-6m-3 5 7-6m-2 5 6-6" />
+      <path class="p" d="M4 21C4 10 14 5 24 5C34 5 41 11 41 19Q41 34 21 34L10 41L12 32Q4 29 4 21Z" />
+      <path class="s" d="M14.6 16C14.6 8 30 7.5 30 15.4C30 20.4 23.3 20.4 23 24H20Q20 20.4 23 18Q28 13 23 12.6Q19 12 19.5 16A2.6 2.6 0 0 1 14.6 16Z" />
+      <circle class="i" cx="21.4" cy="28.1" r="1.9" />
+      <path class="h" d="M8 23Q8 26 11 28M33 11Q37 14 37 19" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">During a call</text>
+<text class="example" x="87" y="246" font-size="16">“Did we merge the fix</text>
+<text class="example" x="87" y="268" font-size="16">for APP-142?”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M8 11H39Q42 11 42 14V38Q42 41 39 41H8Q5 41 5 38V14Q5 11 8 11Z" />
+      <path class="h" d="M9 40l3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3" />
+      <rect class="p" x="6" y="7" width="36" height="30" rx="3" />
+      <path class="w" d="M6 15v-5q0-3 3-3h30q3 0 3 3v5Z" />
+      <circle class="i" cx="11" cy="11" r="1.3" />
+      <circle class="s" cx="15.5" cy="11" r="1.3" />
+      <path class="f" d="M32 11h6" />
+      <path d="M18 21l-6 5 6 4.5M30 21l6 5-6 4.5" />
+      <path class="a" d="M26.5 19.5l-5 13" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">Slack + GitHub</text>
+<text class="example" x="430" y="246" font-size="16">“Which fixes from #release</text>
+<text class="example" x="430" y="268" font-size="16">are still waiting for review?”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="rotate(-9 24 24)">
+      <rect class="w" x="5" y="12" width="38" height="27" rx="2.7" />
+      <path class="h" d="M6 26l5-5m-5 9 7-7M6 34l9-9m19 0 4-4m-3 7 6-6m-4 8 5-5m-3 7 3-3" />
+      <path class="p" d="m6 37 16-14q2-2 4 0l16 14q-.5 1.8-3 2H9q-2.6 0-3-2Z" />
+      <path class="p" d="m5.6 13.3 16.5 13a3 3 0 0 0 3.8 0l16.5-13Q42 11 39 11H9q-2.8 0-3.4 2.3Z" />
+      <path class="h" d="M10 13.5h27" />
+      <path class="v" d="M24 21q3-1 4.2 1.6 2.4 1.5 1 4 0 2.8-3 3.2-2.1 2.1-4.4 0-2.8 0-2.8-3.2-1.6-2.6 1-4.1.9-2.3 4-1.5Z" />
+      <path class="r" d="M24 22.8q0 2.3 2.8 2.8Q24 26 24 28.4q-.5-2.4-2.8-2.8 2.3-.5 2.8-2.8Z" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">Meeting Notes + Gmail</text>
+<text class="example" x="87" y="334" font-size="16">“Email today’s decisions</text>
+<text class="example" x="87" y="356" font-size="16">to maya@example.com.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><g transform="rotate(-6 24 24)">
+      <path class="v" d="M4 35V11q0-3 3-3h10q2 0 3 1.8L22 13h15q3 0 3 3v18l-3 4H8q-4 0-4-3Z" />
+      <path class="p" d="M8 35V14l25-4 3 23Z" />
+      <path class="p" d="M11 36V16h29v20Z" />
+      <path class="w" d="M4 35q1.8-3 2.6-6l2.1-7Q9.3 20 12 20h30q2.5 0 1.6 3L39 36q-.7 2-3 2H7q-3 0-3-3Z" />
+      <path class="h" d="M6 34l3 3m-2-6 6 6m-4-8 8 8m-4-8 8 8m-3-7 7 7m-1-4 4 4" />
+      <path class="p" d="M26 24h12l-1.5 5H24.5Z" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Files on your Mac</text>
+<text class="example" x="430" y="334" font-size="16">“Find the signed lease.</text>
+<text class="example" x="430" y="356" font-size="16">When does it expire?”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><path class="w" d="M12 10l3 33 8.7-9.3 7.9 10 7.2-5.6-.2-3.4-6.6-5.2 10-3.2v-3.2Z" />
+    <path class="h" d="M16 41l1.5-5M19 38l1-4m10.5 8 .5-4m2 3 .7-4m2.3 2 .4-4M35 28l1-4m2 3 .5-3" />
+    <path class="p" d="M12 10l3 29 8.8-9.3L32 40l6.6-5.3-8.4-10L42 23Z" />
+    <path class="a" d="M17 31l-2-16 14.5 6" />
+    <path class="f" d="M12 5l-.5-2M7 8 3.5 5.5M7.5 14l-4 2M18 7l3-3" />
+    <path class="s" d="M31 4q0 6 5 6-5 1-5 6-1-5-6-6 5 0 6-6Z" />
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Computer Use</text>
+<text class="example" x="87" y="422" font-size="16">“Fill in this form from the invoice.</text>
+<text class="example" x="87" y="444" font-size="16">Leave it open for review.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><g transform="rotate(7 24 24)">
+      <rect class="v" x="8" y="7.5" width="32" height="36" rx="4" />
+      <path class="p" d="M11 10h26v30H11Z" />
+      <path class="w" d="M17 12V8q0-2 3-2h1c0-4 6-4 6 0h1q3 0 3 2v4Z" />
+      <path class="h" d="m18 10 3-3m0 4 3-3m0 3 3-3m0 3 2-2" />
+      <path class="a" d="m14 19 2.3 2.1L20 16.5M14 26l2.3 2.1 3.7-4.6" />
+      <path class="f" d="M23 19h11m-11 7h8m-8 7h10" />
+      <rect class="w" x="14.5" y="31.5" width="4.1" height="4.1" rx=".7" stroke-width="1.2" />
+    </g>
+  </svg>
+<text class="label" x="430" y="399" font-size="16">Follow the steps in Edge</text>
+<text class="example" x="430" y="422" font-size="16">Hover over a step or the dots.</text>
+<text class="example" x="430" y="444" font-size="16">Click × to stop the remaining steps.</text>
+</g>
+<path d="M33 474H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<text class="label" x="33" y="500" font-size="15">Settings → Overview → Ask Whytap</text>
+<text class="intro" x="33" y="520" font-size="15">Choose a model that supports tools.</text>
+<text class="intro" x="33" y="540" font-size="15">Turn on Ask Whytap. For Computer Use,</text>
+<text class="intro" x="33" y="560" font-size="15">pick a model that also supports vision.</text>
+<text class="label" x="376" y="500" font-size="15">Settings → Integrations → Connectors</text>
+<text class="intro" x="376" y="520" font-size="15">Click Add connector… to link an app.</text>
+<text class="intro" x="376" y="540" font-size="15">New connections start in Read only.</text>
+<text class="intro" x="376" y="560" font-size="15">Choose Off to pause access.</text>
+<text class="label" x="33" y="590" font-size="15">Actions on your Mac</text>
+<text class="intro" x="33" y="610" font-size="15">Turn off “Allow file edits and commands”</text>
+<text class="intro" x="33" y="630" font-size="15">for read-only access. To let Agent click</text>
+<text class="intro" x="33" y="650" font-size="15">and type, enable it and Computer Use.</text>
+<text class="label" x="376" y="590" font-size="15">Sending through connectors</text>
+<text class="intro" x="376" y="610" font-size="15">Use Ask before sending to review</text>
+<text class="intro" x="376" y="630" font-size="15">each action. In Bypass mode, this</text>
+<text class="intro" x="376" y="650" font-size="15">becomes Read and send with no review.</text>
+<g transform="translate(33 689)">
+  <text class="action" font-size="18" textLength="115" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Explore Agent</text>
+  <path transform="translate(-1 6) scale(1.15 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

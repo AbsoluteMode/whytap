@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="80" viewBox="0 0 340 80"
+     stroke-linecap="round" stroke-linejoin="round">
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="13" y="15" width="50" height="50"><g transform="rotate(36 24 24)">
+      <path class="p" d="M16 13V5C16 2 20 2 20 5V13ZM28 13V5C28 2 32 2 32 5V13Z" />
+      <path class="w" d="M11 13H37V19Q37 30 28 31V35H20V31Q11 30 11 19Z" />
+      <path class="p" d="M10 12H38V16H10Z" />
+      <path class="h" d="M14 18v5m2-5v8m2-8v10m2-9v9m2-8v8" />
+      <path class="s" d="M26 18L22 24H25L24 29L30 22H27Z" />
+      <path class="f" d="M20 31H28M20 33H28" />
+      <path d="M24 35V39Q24 46 33 44Q40 42 42 37" />
+    </g>
+  </svg><g transform="translate(76 31)">
+  <text class="action" font-size="19" textLength="111" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Codex plugin</text>
+  <path transform="translate(-1 6) scale(1.11 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g><text class="intro" x="76" y="62" font-size="15">Connect Codex to Whytap.</text>
+</svg>

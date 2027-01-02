@@ -1,13 +1,28 @@
 ---
 id: readme-tool-accordion-2026-11-20
 type: decision
-title: README tool demos are an exclusive accordion of card images
-summary: The README "Tools" section shows one card per tool as the summary of a details element sharing one name, so a click opens that tool's motion video and closes the previous one without leaving the page; the per-tool Markdown pages of the earlier grid were removed.
+title: README feature cards and demos
+summary: Each feature in the Edge README opens a card with six practical examples and a link to the demo or setup.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
-verified_at: 2026-11-20
+verified_at: 2026-12-29
 sources:
+  - type: user-confirmed
+    reference: The maintainer approved the illustrated preview with pen-and-ink icons and requested the English version.
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
+    reference: The maintainer approved the Agent card and requested the same format with examples specific to each of the other fourteen features.
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
+    reference: The maintainer requested one self-contained card per feature, with the explanation inside the card. Calendar should show multiple accounts together and Type Helper should reflect the latest typing corrections.
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: scripts/readme_examples.py
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
+    reference: The maintainer chose a compact showcase with three illustrated features and twelve smaller cards, including Translate, Notify and Plugins.
+    confirmed_at: 2026-12-28
   - type: user-confirmed
     reference: On 2026-11-20 the user asked for a click that changes the picture and shows only the selected tool, rejected the per-tool page grid as unsatisfactory, chose to try the accordion, then asked for full-width cards that open to the video only, a short description inside the card, no duplicate subtitle, a gap before the video and the section name Tools.
     confirmed_at: 2026-11-20
@@ -19,6 +34,26 @@ sources:
     confirmed_at: 2026-11-20
 related: []
 ---
+
+## Edge release
+
+All 15 features use native GitHub disclosures. Agent starts open. Each
+summary names the feature and its purpose. Opening it reveals a short
+introduction and six illustrated examples inside one linked card. The
+examples use two columns on desktop and one on phones. Both layouts
+share the same English copy and adapt to light and dark themes.
+The link opens the matching demo on the new Edge homepage. Plugins goes
+straight to the copyable installation instructions in the README.
+
+Edit the English text and destinations in `STORIES` in
+`scripts/readme-tool-cards.py`. Each example can use a line break, which
+becomes a space in the accessible description. The layout lives in
+`scripts/readme_examples.py`, the icons in `scripts/readme_ink.svg` and
+the four custom header drawings in `scripts/readme_ink_art.py`.
+Run `python3 scripts/readme-tool-cards.py` to regenerate the wide and phone
+SVGs and README markup, then run it with `--check` to verify them.
+
+The original accordion decision follows for reference.
 
 ## Context
 

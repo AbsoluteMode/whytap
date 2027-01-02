@@ -1,5 +1,7 @@
 # Whytap agent plugin
 
+[Connect your agent to Whytap](mcp-clients.md) with the command or configuration for your client.
+
 The local `plugins/whytap` plugin runs one stdio MCP server, `whytap mcp`. It
 serves live application state, models, allowlisted settings, To-do and (after
 the user's Yes) meetings. Authorized clients can also list Case project and

@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>To Do — Keep the next step handy.</title>
+<desc>Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Check off edits without losing your place. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 60 52" x="544" y="21" width="148" height="140"><g transform="rotate(-5 26 26)">
+      <path class="v" d="M8 9H43V45Q43 48 40 48H10Q8 48 8 46Z" />
+      <path class="p" d="M6 6H41V38L35 45H6Z" />
+      <path d="M11 3v6m6-6v6m6-6v6m6-6v6m6-6v6" />
+      <path class="w" d="M35 45V38H41Z" />
+      <path class="f" d="M12 16h5v5h-5ZM12 25h5v5h-5ZM12 34h5v5h-5ZM21 18h13m-13 10h8m-8 9h5" />
+      <path class="a" d="M11 16l3 3 6-6M11 26l3 2 6-6" />
+    </g>
+    <g transform="rotate(35 43 24)">
+      <path class="w" d="M39 8Q39 6 41 6H45Q47 6 47 8V33L43 41L39 33Z" />
+      <path class="v" d="M39 13V8Q39 6 41 6H45Q47 6 47 8V13ZM39 33V16H42V33Z" />
+      <path class="f" d="M39 16H47M39 33H47M45 18V31" />
+      <path class="i" d="M41 37H45L43 41Z" />
+    </g>
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">To Do</text>
+<text class="title" x="33" y="91" font-size="38">Keep the next step handy.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Add tasks in Edge or pull the list out</text>
+<text class="intro" x="33" y="151" font-size="16.5">to keep it above your other windows.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><path class="a" d="M4 42Q21 37 37 41T31 43" />
+    <path class="p" d="M6 38L11 27L33 5Q35 3 38 5L42 9Q44 11 42 13L19 35Z" />
+    <path class="w" d="M19 35L6 38L10 28Q12 31 14 30Q15 33 17 32Z" />
+    <path class="v" d="M33 6L42 13L37 18L29 10Z" />
+    <path class="w" d="M14 30L32 12L37 17L19 35L17 32L15 33Z" />
+    <path class="f" d="M17 32L34 15M27 12l8 8M10 28l4 2" />
+    <path class="h" d="M20 29l3-1m0-2 3-1m0-2 3-1m0-2 3-1M12 33l3 2" />
+    <path class="i" d="M6 38l2-6 4 4Z" />
+  </svg>
+<text class="label" x="87" y="223" font-size="16">During a call</text>
+<text class="example" x="87" y="246" font-size="16">Jot down “Ask Maya</text>
+<text class="example" x="87" y="268" font-size="16">for the final quote.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="rotate(7 24 24)">
+      <rect class="v" x="8" y="7.5" width="32" height="36" rx="4" />
+      <path class="p" d="M11 10h26v30H11Z" />
+      <path class="w" d="M17 12V8q0-2 3-2h1c0-4 6-4 6 0h1q3 0 3 2v4Z" />
+      <path class="h" d="m18 10 3-3m0 4 3-3m0 3 3-3m0 3 2-2" />
+      <path class="a" d="m14 19 2.3 2.1L20 16.5M14 26l2.3 2.1 3.7-4.6" />
+      <path class="f" d="M23 19h11m-11 7h8m-8 7h10" />
+      <rect class="w" x="14.5" y="31.5" width="4.1" height="4.1" rx=".7" stroke-width="1.2" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">Meeting Notes</text>
+<text class="example" x="430" y="246" font-size="16">Save a follow-up with</text>
+<text class="example" x="430" y="268" font-size="16">its owner and due date.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M8 11H39Q42 11 42 14V38Q42 41 39 41H8Q5 41 5 38V14Q5 11 8 11Z" />
+      <path class="h" d="M9 40l3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3" />
+      <rect class="p" x="6" y="7" width="36" height="30" rx="3" />
+      <path class="w" d="M6 15v-5q0-3 3-3h30q3 0 3 3v5Z" />
+      <circle class="i" cx="11" cy="11" r="1.3" />
+      <circle class="s" cx="15.5" cy="11" r="1.3" />
+      <path class="f" d="M32 11h6" />
+      <path d="M18 21l-6 5 6 4.5M30 21l6 5-6 4.5" />
+      <path class="a" d="M26.5 19.5l-5 13" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">With your agent</text>
+<text class="example" x="87" y="334" font-size="16">Turn a launch plan</text>
+<text class="example" x="87" y="356" font-size="16">into a checklist.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">While writing</text>
+<text class="example" x="430" y="334" font-size="16">Check off edits without</text>
+<text class="example" x="430" y="356" font-size="16">losing your place.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M3 24C15 8 33 7 45 24q-19 26-42 0Z" />
+      <path class="p" d="M3 24q20-19 42 0Q26 45 3 24Z" />
+      <circle class="v" cx="24" cy="24" r="9.4" />
+      <circle class="i" cx="24" cy="24" r="5.6" />
+      <circle class="r" cx="27" cy="21" r="2.5" />
+      <path class="h" d="M7 24l2 2m0-4 2 3m0-4 2 2m22 2 1 1m0-4 2 3m0-2 2 1" />
+      <path class="f" d="m11 16-3-4m9 1-2-5m9 4V6m7 7 2-5m4 8 3-4M17 36l-2 4m15-4 2 4m-8-3v5" />
+    </g>
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Review queue</text>
+<text class="example" x="87" y="422" font-size="16">See how many tasks</text>
+<text class="example" x="87" y="444" font-size="16">are ready for review.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><g transform="rotate(-9 24 24)">
+      <path class="v" d="M5 19 21 8v9C42 14 49 37 29 42c10-8 5-18-8-13v5Z" />
+      <path class="p" d="M4 19 19 5v9c17-2 26 5 23 16-1 5-5 9-13 12 11-13 3-20-10-17v7Z" />
+      <path class="w" d="M19 25c15-4 19 5 10 17 12-9 12-24-10-22Z" />
+      <path class="h" d="m22 24 3-4m1 4 3-3m1 4 3-3m0 5 3-3m-1 6 3-3m-3 7 3-3M9 21l2-2m1 5 3-3m0 5 2-2" />
+    </g>
+  </svg>
+<text class="label" x="430" y="399" font-size="16">Closed too soon?</text>
+<text class="example" x="430" y="422" font-size="16">Reopen a finished task</text>
+<text class="example" x="430" y="444" font-size="16">from History.</text>
+</g>
+<g transform="translate(33 483)">
+  <text class="action" font-size="18" textLength="80" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See To Do</text>
+  <path transform="translate(-1 6) scale(0.8 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

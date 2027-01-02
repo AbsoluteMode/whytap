@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="110" viewBox="0 0 320 110">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+<g class="ink" transform="translate(20 24) scale(0.8)">
+  <rect x="-16" y="-10" width="25" height="30" rx="3" transform="rotate(-10)" class="wash"/>
+  <rect x="-9" y="-15" width="25" height="30" rx="3" class="paper"/>
+  <path d="M-3-6H10M-3-1H7M-3 4H5" class="violet"/>
+  <path d="M13 0Q13 8 21 8Q13 8 13 16Q13 8 5 8Q13 8 13 0Z" class="wash violet"/>
+</g><text x="43" y="24" font-size="17" text-anchor="start" class="title">Keep Whytap open.</text>
+<text x="43" y="48" font-size="14" text-anchor="start" class="note">Pick your client and copy the snippet.</text>
+<text x="43" y="68" font-size="14" text-anchor="start" class="note">Or send it with your client’s name</text>
+<text x="43" y="88" font-size="14" text-anchor="start" class="note">to an agent with access to your Mac.</text>
+</svg>

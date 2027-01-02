@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="210" viewBox="0 0 228 210">
+<style>
+  svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+  .panel { fill:#faf9fc; stroke:#e0dfe8 }
+  .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
+  .desc { fill:#535e6d; letter-spacing:-.1px }
+  .arrow { stroke:#707987 }
+  .mark { stroke:#38304f }
+  .accent { stroke:#8168b9 }
+  .beta { fill:#eee8fb }
+  .badge { fill:#6543ce }
+  @media (prefers-color-scheme:dark) {
+    .panel { fill:#161720; stroke:#2b2d3e }
+    .name { fill:#f0f4f8 }
+    .desc { fill:#afb9c8 }
+    .arrow { stroke:#8994a4 }
+    .mark { stroke:#e7e2fa }
+    .accent { stroke:#aea5dc }
+    .beta { fill:#2d2941 }
+    .badge { fill:#c6b4fb }
+  }
+</style>
+  <rect class="panel" x="2.5" y="2.5" width="223" height="205" rx="12"/>
+  <svg x="3" y="4" width="222" height="111" viewBox="0 0 256 128"><g id="wt-figure-meetings" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<style>
+  #wt-figure-meetings { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }
+  @media (prefers-color-scheme:dark) {
+    #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
+  }
+</style>
+<defs>
+  <radialGradient id="wt-figure-meetings-light">
+    <stop stop-color="var(--glow)"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/>
+  </radialGradient>
+  <pattern id="wt-figure-meetings-dots" width="10" height="10" patternUnits="userSpaceOnUse">
+    <circle fill="var(--dot)" cx="8" cy="8" r=".44"/>
+  </pattern>
+</defs>
+<ellipse cx="128" cy="69" rx="109" ry="85" fill="url(#wt-figure-meetings-light)"/>
+<rect width="256" height="128" fill="url(#wt-figure-meetings-dots)"/>
+<defs><linearGradient id="wt-edge" gradientUnits="userSpaceOnUse" x1="-39" y1="-41" x2="41" y2="40"><stop offset="0" stop-color="var(--mid)"/><stop offset="0.28" stop-color="var(--hi)"/><stop offset="0.48" stop-color="var(--far)"/><stop offset="0.79" stop-color="var(--hi)"/><stop offset="1" stop-color="var(--mid)"/></linearGradient><linearGradient id="wt-mark" gradientUnits="userSpaceOnUse" x1="-30" y1="-30" x2="22" y2="38"><stop offset="0" stop-color="var(--hi)"/><stop offset="0.31" stop-color="var(--mid)"/><stop offset="0.68" stop-color="var(--hi)"/><stop offset="1" stop-color="var(--mid)"/></linearGradient><clipPath id="wt-sheet"><path d="M-35 -45 Q-38 -45 -38 -42 L-38 41 Q-38 45 -34 45 H34 Q38 45 38 41 V-28 L21 -45 Z"/></clipPath></defs>
+<g transform="translate(128 64) rotate(-5.55769)">
+  <path fill="var(--paper)" d="M-35 -45 Q-38 -45 -38 -42 L-38 41 Q-38 45 -34 45 H34 Q38 45 38 41 V-28 L21 -45 Z"/>
+  <g stroke="url(#wt-edge)">
+    <path clip-path="url(#wt-sheet)" opacity=".17" stroke-width=".45" d="M-100 -46l-27 92M-97.5 -46l-27 92M-95 -46l-27 92M-92.5 -46l-27 92M-90 -46l-27 92M-87.5 -46l-27 92M-85 -46l-27 92M-82.5 -46l-27 92M-80 -46l-27 92M-77.5 -46l-27 92M-75 -46l-27 92M-72.5 -46l-27 92M-70 -46l-27 92M-67.5 -46l-27 92M-65 -46l-27 92M-62.5 -46l-27 92M-60 -46l-27 92M-57.5 -46l-27 92M-55 -46l-27 92M-52.5 -46l-27 92M-50 -46l-27 92M-47.5 -46l-27 92M-45 -46l-27 92M-42.5 -46l-27 92M-40 -46l-27 92M-37.5 -46l-27 92M-35 -46l-27 92M-32.5 -46l-27 92M-30 -46l-27 92M-27.5 -46l-27 92M-25 -46l-27 92M-22.5 -46l-27 92M-20 -46l-27 92M-17.5 -46l-27 92M-15 -46l-27 92M-12.5 -46l-27 92M-10 -46l-27 92M-7.5 -46l-27 92M-5 -46l-27 92M-2.5 -46l-27 92M0 -46l-27 92M2.5 -46l-27 92M5 -46l-27 92M7.5 -46l-27 92M10 -46l-27 92M12.5 -46l-27 92M15 -46l-27 92M17.5 -46l-27 92M20 -46l-27 92M22.5 -46l-27 92M25 -46l-27 92M27.5 -46l-27 92M30 -46l-27 92M32.5 -46l-27 92M35 -46l-27 92M37.5 -46l-27 92M40 -46l-27 92M42.5 -46l-27 92M45 -46l-27 92M47.5 -46l-27 92M50 -46l-27 92M52.5 -46l-27 92M55 -46l-27 92M57.5 -46l-27 92M60 -46l-27 92M62.5 -46l-27 92M65 -46l-27 92M67.5 -46l-27 92M70 -46l-27 92M72.5 -46l-27 92M75 -46l-27 92M77.5 -46l-27 92M80 -46l-27 92M82.5 -46l-27 92M85 -46l-27 92M87.5 -46l-27 92M90 -46l-27 92M92.5 -46l-27 92M95 -46l-27 92M97.5 -46l-27 92"/>
+    <path stroke-width="1.35" d="M-35 -45 Q-38 -45 -38 -42 L-38 41 Q-38 45 -34 45 H34 Q38 45 38 41 V-28 L21 -45 Z"/>
+    <path stroke-width="1.2" d="M21 -45 V-31 Q21 -28 24 -28 H38"/>
+    <path stroke-width=".58" d="M23.71 -28.9L22.2 -30.85M25.42 -28.9L22.2 -32.4M27.13 -28.9L22.2 -33.95M28.84 -28.9L22.2 -35.5M30.55 -28.9L22.2 -37.05M32.26 -28.9L22.2 -38.6M33.97 -28.9L22.2 -40.15M35.68 -28.9L22.2 -41.7"/>
+  </g>
+  <g transform="translate(-.7 0) scale(.96 1) translate(-29 0)" stroke="url(#wt-mark)">
+    <path stroke="var(--hi)" stroke-width="1.88" d="M1 -27 C4 -30 12 -36 9 -30 S2 -20 11 -28 S18 -33 16 -29 Q12 -22 20 -28 C29 -34 17 -22 27 -27 Q35 -30 33 -27 T40 -28"/>
+    <path stroke="var(--mid)" stroke-width=".92" d="M1 -21 Q13 -23 24 -21"/>
+    <path stroke-width="1.54" d="M0 -9 Q5 -14 8 -14 C13 -14 0 -4 10 -10 C22 -19 18 -9 12 -10 Q11 -7 21 -12 Q23 -8 28 -11 M33 -10 C37 -10 46 -20 42 -15 Q31 -3 46 -12 C49 -14 43 -7 53 -11 L58 -12"/>
+    <path stroke-width="1.62" d="M1 2 C15 -14 -1 11 12 0 C17 -4 11 6 20 0 S25 -1 28 -1 L32 -2 M36 0 Q54 -14 42 -3 C38 0 39 4 50 -1 Q49 2 57 -1"/>
+    <path stroke-width="1.55" d="M0 13 Q5 9 8 9 C11 9 3 13 8 13 S14 8 15 10 Q16 12 22 9 M26 12 C36 6 35 6 31 11 S38 9 40 9 Q40 13 46 10 Q50 8 50 10 L58 9"/>
+    <path stroke-width="1.38" d="M1 23 C3 24 16 10 12 18 S6 27 17 20 C22 17 13 24 24 21 L29 20 M33 21 C37 20 43 15 40 20 Q39 22 45 19"/>
+    <path stroke="var(--hi)" stroke-width="1.28" d="M30 34 C36 33 51 21 46 26 C42 30 29 40 42 33 S44 34 52 31 L58 30 M35 36 L55 33"/>
+  </g>
+</g>
+</g></svg>
+  <text class="name" font-size="19" x="18" y="141">Meeting Notes</text>
+  <text class="desc" font-size="13.2"><tspan x="18" y="164">Get a transcript, decisions</tspan><tspan x="18" y="181">and next steps.</tspan></text>
+  <path transform="translate(202 134)" class="arrow" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M-4 4L4 -4 M-3.5 -4H4V3.5"/>
+</svg>

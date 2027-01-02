@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="472" viewBox="0 0 690 472" id="dark">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+<style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}</style>
+<rect class="paper" x=".5" y=".5" width="689" height="471" stroke="var(--line)" rx="14"/>
+<style>
+  .strong {fill:var(--ink);font-weight:600}
+  .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
+  .scope {fill:var(--accent);font-weight:600}
+</style>
+<text x="20" y="34" text-anchor="start" font-size="19" class="title">What you need</text>
+<text x="440" y="33" text-anchor="middle" font-size="14" class="strong">Speech</text>
+<text x="576" y="33" text-anchor="middle" font-size="14" class="strong">LLM</text>
+<path stroke="var(--line)" d="M20 52h650"/>
+<text x="20" y="75" text-anchor="start" font-size="15" class="mode">Drop Fast</text>
+<g transform="translate(440 70)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path d="M571 70h10" class="ink" opacity=".45"/>
+<path stroke="var(--line)" d="M20 88h650"/>
+<text x="20" y="111" text-anchor="start" font-size="15" class="mode">Drop Smart</text>
+<g transform="translate(440 106)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 106)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 124h650"/>
+<text x="20" y="147" text-anchor="start" font-size="15" class="mode">Edit</text>
+<g transform="translate(440 142)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 142)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 160h650"/>
+<text x="20" y="183" text-anchor="start" font-size="15" class="mode">Meeting Transcribe</text>
+<g transform="translate(440 178)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path d="M571 178h10" class="ink" opacity=".45"/>
+<path stroke="var(--line)" d="M20 196h650"/>
+<text x="20" y="219" text-anchor="start" font-size="15" class="mode">Meeting Notes</text>
+<g transform="translate(440 214)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 214)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 232h650"/>
+<text x="20" y="255" text-anchor="start" font-size="15" class="mode">Agent Text</text>
+<path d="M435 250h10" class="ink" opacity=".45"/>
+<g transform="translate(576 250)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 268h650"/>
+<text x="20" y="291" text-anchor="start" font-size="15" class="mode">Agent Voice</text>
+<g transform="translate(440 286)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 286)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 304h650"/>
+<text x="20" y="338" text-anchor="start" font-size="19" class="title">Model sources</text>
+<text x="440" y="337" text-anchor="middle" font-size="14" class="strong">Speech</text>
+<text x="576" y="337" text-anchor="middle" font-size="14" class="strong">LLM</text>
+<path stroke="var(--line)" d="M20 356h650"/>
+<text x="20" y="379" text-anchor="start" font-size="15" class="mode">BYOK</text>
+<text x="166" y="379" text-anchor="start" font-size="14" class="note">Your provider’s API key</text>
+<g transform="translate(440 374)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 374)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 392h650"/>
+<text x="20" y="415" text-anchor="start" font-size="15" class="mode">On this Mac</text>
+<text x="166" y="415" text-anchor="start" font-size="14" class="note">Speech on Apple Silicon</text>
+<g transform="translate(440 410)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 410)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<text x="592" y="415" text-anchor="start" font-size="13" class="scope">Edit · Smart</text>
+<path stroke="var(--line)" d="M20 428h650"/>
+<text x="20" y="451" text-anchor="start" font-size="15" class="mode">Self-hosted</text>
+<text x="166" y="451" text-anchor="start" font-size="14" class="note">OpenAI-compatible server</text>
+<g transform="translate(440 446)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(576 446)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+</svg>

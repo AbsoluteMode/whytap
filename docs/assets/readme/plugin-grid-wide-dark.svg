@@ -1,56 +1,123 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="244" viewBox="0 0 860 244">
-  <rect x="0.5" y="0.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(16.0 13.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-  <path d="M2 6h4" />
-  <path d="M2 10h4" />
-  <path d="M2 14h4" />
-  <path d="M2 18h4" />
-  <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></g>
-  <text x="42.0" y="28.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Meetings</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="16.0" y="57.0">“Where did we</tspan><tspan x="16.0" y="76.0">discuss pricing?”</tspan></text>
-  <text x="16.0" y="99.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">Asks you once</text>
-  <rect x="293.8" y="0.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(309.3 13.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4" />
-  <path d="m3 7 2 2 4-4" />
-  <path d="M13 6h8" />
-  <path d="M13 12h8" />
-  <path d="M13 18h8" /></g>
-  <text x="335.3" y="28.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">To-do</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="309.3" y="57.0">“Turn my last call</tspan><tspan x="309.3" y="76.0">into tasks”</tspan></text>
-  <text x="309.3" y="99.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">Saved to To-do</text>
-  <rect x="587.2" y="0.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(602.7 13.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-  <path d="M4 2C2.8 3.7 2 5.7 2 8" />
-  <path d="M22 8c0-2.3-.8-4.3-2-6" /></g>
-  <text x="628.7" y="28.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Notify</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="602.7" y="57.0">“Tell me when</tspan><tspan x="602.7" y="76.0">CI fails”</tspan></text>
-  <text x="602.7" y="99.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">A local script</text>
-  <rect x="0.5" y="132.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(16.0 145.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1" />
-  <rect width="7" height="5" x="14" y="3" rx="1" />
-  <rect width="7" height="9" x="14" y="12" rx="1" />
-  <rect width="7" height="5" x="3" y="16" rx="1" /></g>
-  <text x="42.0" y="160.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Monitor</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="16.0" y="189.0">“Build a dashboard</tspan><tspan x="16.0" y="208.0">for my server”</tspan></text>
-  <text x="16.0" y="231.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">Shown in Monitor</text>
-  <rect x="293.8" y="132.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(309.3 145.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4" />
-  <line x1="10" x2="3" y1="4" y2="4" />
-  <line x1="21" x2="12" y1="12" y2="12" />
-  <line x1="8" x2="3" y1="12" y2="12" />
-  <line x1="21" x2="16" y1="20" y2="20" />
-  <line x1="12" x2="3" y1="20" y2="20" />
-  <line x1="14" x2="14" y1="2" y2="6" />
-  <line x1="8" x2="8" y1="10" y2="14" />
-  <line x1="16" x2="16" y1="18" y2="22" /></g>
-  <text x="335.3" y="160.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Models</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="309.3" y="189.0">“Switch Drop Smart</tspan><tspan x="309.3" y="208.0">to a faster model”</tspan></text>
-  <text x="309.3" y="231.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">Checked like Settings</text>
-  <rect x="587.2" y="132.5" width="272.3" height="111" rx="12" fill="#151b23" stroke="#2d333b"/>
-  <g transform="translate(602.7 145.6) scale(0.7500)" fill="none" stroke="#b8adff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
-  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></g>
-  <text x="628.7" y="160.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Case</text>
-  <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#f0f6fc"><tspan x="602.7" y="189.0">“Deploy with</tspan><tspan x="602.7" y="208.0">my API key”</tspan></text>
-  <text x="602.7" y="231.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#b8adff">Key names, never values</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="704" height="286" viewBox="0 0 704 286">
+  <style>
+    svg { font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; fill:#f0f4f8; letter-spacing:-.15px }
+    .paper { fill:#161720 }
+    .mark { fill:none; stroke:#f0f4f8; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+    .foil { stroke:#bba8f6 }
+  </style>
+  <defs>
+    <pattern id="etch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
+      <path class="foil" stroke-width=".8" opacity=".47" d="M.5 0V3"/>
+    </pattern>
+  </defs>
+  <g transform="translate(0 0)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <g transform="rotate(-7 20 20)">
+          <path fill="url(#etch)" d="M7 4H25L33 12V36H7Z"/>
+          <path d="M7 4H25L33 12V36H7Z M25 4V12H33"/>
+          <path class="foil" d="M11 13C19 5 9 15 15 12S16 14 21 11 M11 20Q17 14 15 19T20 18Q22 21 28 18 M11 25Q14 21 15 24T20 23Q22 26 28 23 M17 31C27 24 19 32 24 30L28 29"/>
+        </g>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">Meetings</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“What price did we</tspan>
+      <tspan x="16" y="85">quote Atlas?”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M1 6v4M4 3v10M7 5v6M10 1v14M13 5v6M16 7v2" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="37.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">$24 per seat · 12:08</text>
+  </g>
+  <g transform="translate(238 0)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <g transform="rotate(8 20 20)">
+          <rect x="7" y="6" width="26" height="30" rx="3" fill="url(#etch)"/>
+          <rect class="paper" x="14" y="3" width="12" height="6" rx="2"/>
+          <path d="M22 16H29 M22 23H29 M22 30H27"/>
+          <path class="foil" d="M11 15L13 17L17 13 M11 22L13 24L17 20 M11 29L13 31L17 27"/>
+        </g>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">To Do</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“Save my follow-ups</tspan>
+      <tspan x="16" y="85">from the Atlas call”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M4 1.5H12.5Q15 1.5 15 4V12Q15 14.5 12.5 14.5H4Q1.5 14.5 1.5 12V4Q1.5 1.5 4 1.5Z" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="37.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">Send revised quote</text>
+  </g>
+  <g transform="translate(476 0)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <g transform="rotate(16 20 20)">
+          <path fill="url(#etch)" d="M6 28Q10 24 10 17C10 3 30 3 30 17Q30 24 34 28Q20 32 6 28Z"/>
+          <path d="M17 32Q20 39 23 32 M18 7Q20 1 22 7"/>
+          <path class="foil" d="M14 17Q14 13 18 12 M9 25Q20 28 31 25 M4 16Q4 10 8 7 M32 7Q36 10 36 16"/>
+        </g>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">Notify</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“Ping me when a PR</tspan>
+      <tspan x="16" y="85">needs my review”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M3 5V15M3 1a2 2 0 1 0 .01 0M9 3h2q2 0 2 2v6M10 1 8 3l2 2M13 11a2 2 0 1 0 .01 0" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="37.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">#42 · Fix checkout</text>
+  </g>
+  <g transform="translate(0 148)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <path d="M5 7V34H36 M9 18L18 12L25 14L34 5"/>
+        <path class="foil" d="M9 34V25H13V34 M16 34V20H20V34 M23 34V22H27V34 M30 34V15H34V34" fill="url(#etch)"/>
+        <path d="M28 5H34V11"/>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">Dash</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“Chart weekly sales</tspan>
+      <tspan x="16" y="85">from orders.csv”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M0 13 6 9 10 11 17 5 22 7 29 1" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="50.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">$8,420 this week</text>
+  </g>
+  <g transform="translate(238 148)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <g transform="rotate(-7 20 20)">
+          <path d="M8 9H32 M8 20H32 M8 31H32"/>
+          <g class="paper">
+            <circle cx="15" cy="9" r="5"/><circle cx="26" cy="20" r="5"/><circle cx="17" cy="31" r="5"/>
+          </g>
+          <path class="foil" d="M12 9A3 3 0 0 0 18 9 M23 20A3 3 0 0 0 29 20 M14 31A3 3 0 0 0 20 31"/>
+        </g>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">Models</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“Set up dictation</tspan>
+      <tspan x="16" y="85">for my flight”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M1 8 6 13 15 3" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="37.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">Drop Fast · Offline</text>
+  </g>
+  <g transform="translate(476 148)">
+    <rect x=".5" y=".5" width="227" height="137" rx="12" class="paper" stroke="#2b2d3e"/>
+    <g class="mark" transform="translate(174 14) scale(1.025)">
+        <g transform="rotate(7 20 20)">
+          <rect x="4" y="11" width="32" height="23" rx="3" fill="url(#etch)"/>
+          <path d="M13 11V8Q13 5 16 5H24Q27 5 27 8V11 M4 18H36"/>
+          <circle cx="20" cy="22" r="8" class="paper"/>
+          <g class="foil"><circle cx="20" cy="20.5" r="2.4"/><path d="M20 23V26"/></g>
+        </g>
+    </g>
+    <text x="16" y="33" font-weight="600" font-size="17">Case</text>
+    <text font-size="15" fill="#b5bfcd">
+      <tspan x="16" y="66">“Check Case against</tspan>
+      <tspan x="16" y="85">.env.example”</tspan>
+    </text>
+    <path d="M16 100H212" stroke="#2b2d3e"/>
+    <path class="mark foil" d="M8 2a6.5 6.5 0 1 0 .01 0M8 5v4M8 11.8v.1" transform="translate(16 108.93) scale(0.929)"/>
+    <text x="37.36" y="121" font-size="13" font-weight="500" fill="#bba8f6">Missing STRIPE_KEY</text>
+  </g>
 </svg>

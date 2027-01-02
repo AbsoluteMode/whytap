@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="778" viewBox="0 0 360 778"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>Plugins — Use the agent you know.</title>
+<desc>Connect your agent to Whytap via local MCP. Ask it to make changes right from your chat. Dictation. “Switch Drop to Smart.” Shortcuts. “Reset my Drop shortcut to Space.” Languages. “Detect the language I speak automatically.” Toolbox. “Put Calendar first in my toolbox.” To Do. “Add these launch steps to To Do.” Models. “Which model writes my meeting notes?” Settings → Integrations → Plugins. Under Coding tools, manage access for Claude Code and Codex.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="359" height="777" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="777" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="258" y="16" width="88" height="84"><g transform="rotate(36 24 24)">
+      <path class="p" d="M16 13V5C16 2 20 2 20 5V13ZM28 13V5C28 2 32 2 32 5V13Z" />
+      <path class="w" d="M11 13H37V19Q37 30 28 31V35H20V31Q11 30 11 19Z" />
+      <path class="p" d="M10 12H38V16H10Z" />
+      <path class="h" d="M14 18v5m2-5v8m2-8v10m2-9v9m2-8v8" />
+      <path class="s" d="M26 18L22 24H25L24 29L30 22H27Z" />
+      <path class="f" d="M20 31H28M20 33H28" />
+      <path d="M24 35V39Q24 46 33 44Q40 42 42 37" />
+    </g>
+  </svg>
+<path d="M19 29q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="50" y="33" font-size="15">Plugins</text>
+<text class="title" x="19" y="65" font-size="27">Use the agent</text>
+<text class="title" x="19" y="98" font-size="27">you know.</text>
+<text class="intro" x="19" y="128" font-size="15">Connect your agent to Whytap</text>
+<text class="intro" x="19" y="149" font-size="15">via local MCP. Ask it to make</text>
+<text class="intro" x="19" y="170" font-size="15">changes right from your chat.</text>
+<path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><path class="v" d="M22 31h4v9l7 2v2H15v-2l7-2z" />
+    <path class="p" d="M9 18h3v3c.5 14 23 15 24 0v-3h3v3c-.7 19-29 19-30 0z" />
+    <g transform="rotate(-8 24 17)">
+      <rect class="w" x="14" y="4" width="20" height="25" rx="9" />
+      <path class="p" d="M15 22C12 8 17 5 22 4c6 .2 9 3 9 11 0 9-3 13-9 13q-5-.4-7-6Z" />
+      <path class="f" d="M19 8l6-.1M16 11h6m3 0h4M15 15h7m3 0h5m-15 4h7m3 0h5M17 23h5m3 0h3" />
+      <path class="h" d="M32 11l-1 1m2 2-2 2m2 2-2 2m2 1-5 5" />
+    </g>
+    <path class="f" d="M10 19h4m20 0h4M19 41h9" />
+  </svg>
+<text class="label" x="68" y="227" font-size="15">Dictation</text>
+<text class="example" x="68" y="250" font-size="15">“Switch Drop to Smart.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="266" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <path class="w" d="M4 31v4q0 2 3 2.5h34q3 0 3-2.5v-5L24 27Z" />
+      <path class="h" d="M20 37l3-4m1 4 3-4m1 4 3-4m1 4 3-4m1 4 3-4m1 4 3-4" />
+      <path class="p" d="M7.5 13.5q.4-2.5 3-2.5h27q2.6 0 3 2.5l3.4 17q.5 2.5-2.9 2.5H7q-3.4 0-2.9-2.5Z" />
+      <path class="i" d="M10.5 14h3v2.6h-3ZM16 14h3v2.6h-3ZM21.5 14h3v2.6h-3ZM27 14h3v2.6h-3ZM32.5 14h5v2.6h-5ZM9.5 19h5v2.7h-5ZM17 19h3v2.7h-3ZM22.5 19h3v2.7h-3ZM28 19h3v2.7h-3ZM8.5 24h5.8v2.7H8.5ZM17 24h3v2.7h-3ZM22.5 24h3v2.7h-3ZM28 24h3v2.7h-3Z" />
+      <path class="s" d="M33.5 19H38l1.2 7.8h-5.7Z" />
+      <path class="a" d="M13 29.6h21" />
+    </g>
+  </svg>
+<text class="label" x="68" y="282" font-size="15">Shortcuts</text>
+<text class="example" x="68" y="305" font-size="15">“Reset my Drop shortcut</text>
+<text class="example" x="68" y="325" font-size="15">to Space.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="341" width="39" height="39"><path class="v" d="M21 34H26L26 40Q34 40 34 44H13Q13 41 21 40Z" />
+    <path class="f" d="M18 42h11" />
+    <g transform="rotate(23 24 20)">
+      <path d="M24 2C1 2 1 38 24 38M24 2V38" />
+      <circle class="p" cx="24" cy="20" r="14.5" />
+      <path class="h" d="M11 20H37M13 12Q24 16 35 12M13 28Q24 23 35 28M24 6Q10 19 24 34M24 6Q38 19 24 34" />
+      <path class="s" d="M11 17Q11 11 19 8L22 12L18 14L20 17L16 17L19 22L23 24L21 27L20 32L17 29L16 24L13 21L11 20ZM29 7L34 11L33 14L36 16Q33 17 30 14L27 17L31 17L34 21L29 28L26 25L26 22L23 21L24 17L28 15L26 12L30 11Z" />
+      <path class="f" d="M36 25Q33 31 26 32" />
+    </g>
+  </svg>
+<text class="label" x="68" y="357" font-size="15">Languages</text>
+<text class="example" x="68" y="380" font-size="15">“Detect the language</text>
+<text class="example" x="68" y="400" font-size="15">I speak automatically.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="416" width="39" height="39"><g transform="rotate(-6 24 24)">
+      <rect class="w" x="6" y="9" width="15" height="14" rx="3" />
+      <rect class="p" x="6" y="6" width="15" height="14" rx="3" />
+      <path class="a" d="M10 13h7m-3.5-3.5v7" />
+      <rect class="w" x="6" y="29" width="15" height="14" rx="3" />
+      <rect class="p" x="6" y="26" width="15" height="14" rx="3" />
+      <path class="h" d="M8 37l8-8m-4 8 7-7m-3 8 3-3" />
+      <rect class="w" x="26" y="29" width="15" height="14" rx="3" />
+      <rect class="p" x="26" y="26" width="15" height="14" rx="3" />
+      <path class="h" d="M28 37l8-8m-4 8 7-7m-3 8 3-3" />
+    </g>
+    <g transform="rotate(13 34 13)">
+      <rect class="w" x="26" y="8" width="15" height="14" rx="3" />
+      <rect class="v" x="26" y="5" width="15" height="14" rx="3" />
+      <path class="r" d="M33.5 7Q34 11.5 39 12q-5 .5-5.5 5-.5-4.5-5.5-5 5-.5 5.5-5Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="432" font-size="15">Toolbox</text>
+<text class="example" x="68" y="455" font-size="15">“Put Calendar first</text>
+<text class="example" x="68" y="475" font-size="15">in my toolbox.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="491" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="507" font-size="15">To Do</text>
+<text class="example" x="68" y="530" font-size="15">“Add these launch steps</text>
+<text class="example" x="68" y="550" font-size="15">to To Do.”</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="566" width="39" height="39"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M8 11H39Q42 11 42 14V38Q42 41 39 41H8Q5 41 5 38V14Q5 11 8 11Z" />
+      <path class="h" d="M9 40l3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3" />
+      <rect class="p" x="6" y="7" width="36" height="30" rx="3" />
+      <path class="w" d="M6 15v-5q0-3 3-3h30q3 0 3 3v5Z" />
+      <circle class="i" cx="11" cy="11" r="1.3" />
+      <circle class="s" cx="15.5" cy="11" r="1.3" />
+      <path class="f" d="M32 11h6" />
+      <path d="M18 21l-6 5 6 4.5M30 21l6 5-6 4.5" />
+      <path class="a" d="M26.5 19.5l-5 13" />
+    </g>
+  </svg>
+<text class="label" x="68" y="582" font-size="15">Models</text>
+<text class="example" x="68" y="605" font-size="15">“Which model writes</text>
+<text class="example" x="68" y="625" font-size="15">my meeting notes?”</text>
+</g>
+<path d="M19 644H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<text class="label" x="19" y="670" font-size="14">Settings → Integrations → Plugins</text>
+<text class="intro" x="19" y="690" font-size="14">Under Coding tools, manage access</text>
+<text class="intro" x="19" y="710" font-size="14">for Claude Code and Codex.</text>
+<g transform="translate(19 754)">
+  <text class="action" font-size="18" textLength="158" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Connect your agent</text>
+  <path transform="translate(-1 6) scale(1.58 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

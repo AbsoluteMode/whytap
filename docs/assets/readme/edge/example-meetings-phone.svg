@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="702" viewBox="0 0 360 702"
+     stroke-linecap="round" stroke-linejoin="round">
+<title>Meeting Notes — Who agreed to what?</title>
+<desc>Whytap detects your call. Once everyone agrees, click Take notes to record it and get a recap. Interviews. Check a quote against the transcript. Decisions. Did we agree to launch Monday or Friday? Action items. See who’s sending the estimate and when. Follow-ups. Save “Send the estimate” to To Do. Missed a call? Drag a recording to Note in Edge for a recap. Share with the team. Send the notes as HTML or Markdown.</desc>
+<style>
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
+</style>
+<defs>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg class="hero" x="258" y="16" width="88" height="84" viewBox="-61 -55 122 110"><g transform="rotate(-8)" stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path class="w" d="M-30-41H20L41-24V43Q41 48 36 48H-30Q-34 48-34 44V-37Z"/>
+  <path class="p" d="M-35-45Q-38-45-38-42V41Q-38 45-34 45H34Q38 45 38 41V-28L21-45Z"/>
+  <path class="w" d="M21-45V-31Q21-28 24-28H38"/>
+  <path class="h" d="M22-39l6 10m-6-6 3 6m1-10 6 10m-4-7 8 7"/>
+  <g class="f" transform="translate(-28 0) scale(.96 1)">
+    <path stroke-width="1.88" d="M1 -27 C4 -30 12 -36 9 -30 S2 -20 11 -28 S18 -33 16 -29 Q12 -22 20 -28 C29 -34 17 -22 27 -27 Q35 -30 33 -27 T40 -28"/>
+    <path stroke="currentColor" stroke-width=".92" d="M1 -21 Q13 -23 24 -21"/>
+    <path stroke-width="1.54" d="M0 -9 Q5 -14 8 -14 C13 -14 0 -4 10 -10 C22 -19 18 -9 12 -10 Q11 -7 21 -12 Q23 -8 28 -11 M33 -10 C37 -10 46 -20 42 -15 Q31 -3 46 -12 C49 -14 43 -7 53 -11 L58 -12"/>
+    <path stroke-width="1.62" d="M1 2 C15 -14 -1 11 12 0 C17 -4 11 6 20 0 S25 -1 28 -1 L32 -2 M36 0 Q54 -14 42 -3 C38 0 39 4 50 -1 Q49 2 57 -1"/>
+    <path stroke-width="1.55" d="M0 13 Q5 9 8 9 C11 9 3 13 8 13 S14 8 15 10 Q16 12 22 9 M26 12 C36 6 35 6 31 11 S38 9 40 9 Q40 13 46 10 Q50 8 50 10 L58 9"/>
+    <path stroke-width="1.38" d="M1 23 C3 24 16 10 12 18 S6 27 17 20 C22 17 13 24 24 21 L29 20 M33 21 C37 20 43 15 40 20 Q39 22 45 19"/>
+    <path stroke-width="1.28" d="M30 34 C36 33 51 21 46 26 C42 30 29 40 42 33 S44 34 52 31 L58 30 M35 36 L55 33"/>
+  </g>
+</g></svg>
+<path d="M19 29q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="50" y="33" font-size="15">Meeting Notes</text>
+<text class="title" x="19" y="65" font-size="27">Who agreed</text>
+<text class="title" x="19" y="98" font-size="27">to what?</text>
+<text class="intro" x="19" y="128" font-size="15">Whytap detects your call. Once</text>
+<text class="intro" x="19" y="149" font-size="15">everyone agrees, click Take notes</text>
+<text class="intro" x="19" y="170" font-size="15">to record it and get a recap.</text>
+<path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><g transform="rotate(-5 24 24)">
+      <g transform="translate(0 0)">
+        <path class="w" d="M19 9 21 12Q10 19 10 26l-5-2Q7 14 19 9Z" />
+        <path class="v" d="M19 9Q9 18 11 25q2.5-2.2 5-1.7c7.8 1.1 6.4 14.5-3.3 14.5C-.3 37.8.9 15.3 19 9Z" />
+        <path class="f" d="M6 31q1 4 6 4m-3-5q.5 2 3 2" />
+        <path class="r" d="M14 25.5q3.5-1 4.6 3.4Z" />
+      </g>
+      <g transform="translate(21 0)">
+        <path class="w" d="M19 9 21 12Q10 19 10 26l-5-2Q7 14 19 9Z" />
+        <path class="v" d="M19 9Q9 18 11 25q2.5-2.2 5-1.7c7.8 1.1 6.4 14.5-3.3 14.5C-.3 37.8.9 15.3 19 9Z" />
+        <path class="f" d="M6 31q1 4 6 4m-3-5q.5 2 3 2" />
+        <path class="r" d="M14 25.5q3.5-1 4.6 3.4Z" />
+      </g>
+    </g>
+  </svg>
+<text class="label" x="68" y="227" font-size="15">Interviews</text>
+<text class="example" x="68" y="250" font-size="15">Check a quote against</text>
+<text class="example" x="68" y="270" font-size="15">the transcript.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="286" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <path class="v" d="M9 11H39Q42 11 42 14V39Q42 42 38 42H10L6 38Z" />
+      <path class="p" d="M8 8H36Q39 8 39 11V30L31 39H8Q5 39 5 36V11Q5 8 8 8Z" />
+      <path class="w" d="M5 18V11Q5 8 8 8H36Q39 8 39 11V18Z" />
+      <path class="h" d="M7 16l4-6m0 6 4-6m3 6 4-6m0 6 4-6m5 6 4-6m0 6 2-3M10 35l4-2m-1 3 3-1" />
+      <path class="p" d="M12 6q0-2 2-2t2 2v5q0 2-2 2t-2-2ZM28 6q0-2 2-2t2 2v5q0 2-2 2t-2-2Z" />
+      <path class="w" d="M30 39Q32 34 30 31Q34 32 39 30Z" />
+      <path class="i" d="M11 22h3v3h-3zM11 28h3v3h-3zM31 22h3v3h-3z" />
+      <circle class="a" cx="22.6" cy="27" r="5.9" />
+      <path class="a" d="M21 27l1 1 2.6-3.5" />
+    </g>
+  </svg>
+<text class="label" x="68" y="302" font-size="15">Decisions</text>
+<text class="example" x="68" y="325" font-size="15">Did we agree to launch</text>
+<text class="example" x="68" y="345" font-size="15">Monday or Friday?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="361" width="39" height="39"><g transform="rotate(-5 24 24)">
+      <ellipse class="w" cx="24" cy="24" rx="19" ry="20" />
+      <ellipse class="p" cx="23" cy="23" rx="16.4" ry="17.2" />
+      <path class="h" d="M10 28l7-14m-5 16 7-15m-4 16 5-10m10 8 6-11m-4 13 5-10" />
+      <path class="v" d="M12 35Q14 29 21 27V22H26L28 27Q33 28 35 34Q24 45 12 35Z" />
+      <path class="p" d="M18 17Q18 11 24 11Q29 11 30 17L31 21H29Q29 26 24 26Q18 25 18 17Z" />
+      <path class="i" d="M18 23C12 14 22 6 28 11L30 10Q31 15 23 16Q20 16 22 21Z" />
+      <path class="f" d="M18 28l5 5 5-6M24 34v4" />
+    </g>
+  </svg>
+<text class="label" x="68" y="377" font-size="15">Action items</text>
+<text class="example" x="68" y="400" font-size="15">See who’s sending</text>
+<text class="example" x="68" y="420" font-size="15">the estimate and when.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="436" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="452" font-size="15">Follow-ups</text>
+<text class="example" x="68" y="475" font-size="15">Save “Send the estimate”</text>
+<text class="example" x="68" y="495" font-size="15">to To Do.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="511" width="39" height="39"><g transform="rotate(6 24 24)">
+      <path class="w" d="M8 8h21l9 9v25H8Z" />
+      <path class="p" d="M10 5h20l10 10v25H10Z" />
+      <path class="w" d="m30 5 10 10H30Z" />
+      <path class="h" d="M11.5 33q5 4 8 6m-8-3 4 3m-4-9L24 39m-5-7 9 7m-3-5 6.5 5" />
+      <path class="f" d="M14 10h10m-10 3h6" />
+      <path class="a" d="M14 24v1m3-4v7m3.5-11v15M24 20v9m3.5-13v17M31 20v9m3.5-6v3" />
+    </g>
+  </svg>
+<text class="label" x="68" y="527" font-size="15">Missed a call?</text>
+<text class="example" x="68" y="550" font-size="15">Drag a recording to Note</text>
+<text class="example" x="68" y="570" font-size="15">in Edge for a recap.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="586" width="39" height="39"><path class="h" stroke-dasharray="2.8 3" d="M4 40q10 2 9-5.5c-1-4.5-7 .5 2 4.5Q26 44 28 35" />
+    <path class="w" d="M4 19 43 5 34 40 23 30l-7 6-1-12Z" />
+    <path class="v" d="M15 24 43 5 21 28l-5 8Z" />
+    <path class="p" d="M21 28 43 5 34 40Z" />
+    <path class="h" d="m24 28 11-11m-9 13 8-8m-6 10 5-5m-3 7 2-2" />
+    <path class="f" d="m9 19 19-7" />
+    <path class="i" d="M21 28l2 2-7 6Z" />
+  </svg>
+<text class="label" x="68" y="602" font-size="15">Share with the team</text>
+<text class="example" x="68" y="625" font-size="15">Send the notes as</text>
+<text class="example" x="68" y="645" font-size="15">HTML or Markdown.</text>
+</g>
+<g transform="translate(19 678)">
+  <text class="action" font-size="18" textLength="161" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See a meeting recap</text>
+  <path transform="translate(-1 6) scale(1.61 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</g>
+</svg>

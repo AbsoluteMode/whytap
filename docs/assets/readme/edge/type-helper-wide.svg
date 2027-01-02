@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="70" viewBox="0 0 312 70">
+<style>
+  svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+  .panel { fill:#faf9fc; stroke:#e0dfe8 }
+  .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
+  .desc { fill:#535e6d; letter-spacing:-.1px }
+  .arrow { stroke:#707987 }
+  .mark { stroke:#38304f }
+  .accent { stroke:#8168b9 }
+  .beta { fill:#eee8fb }
+  .badge { fill:#6543ce }
+  @media (prefers-color-scheme:dark) {
+    .panel { fill:#161720; stroke:#2b2d3e }
+    .name { fill:#f0f4f8 }
+    .desc { fill:#afb9c8 }
+    .arrow { stroke:#8994a4 }
+    .mark { stroke:#e7e2fa }
+    .accent { stroke:#aea5dc }
+    .beta { fill:#2d2941 }
+    .badge { fill:#c6b4fb }
+  }
+</style>
+  <rect class="panel" x="2.5" y="2.5" width="307" height="65" rx="12"/>
+  <g transform="translate(15 17)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path stroke-linejoin="miter" d="M4 12 L4.5 7 H22 L22.5 12 M12 7 V28 M14.4 7V28 M8.5 28 H18.5"/><path class="accent" stroke-width="1.65" d="M25 5 Q28 5 28 8 V28 Q28 31 25 31 M31 5 Q28 5 28 8 M31 31 Q28 31 28 28 M25 18H31"/></g>
+  <text class="name" font-size="16" x="64" y="31">Type Helper</text><g transform="translate(154 20)"><rect class="beta" width="28" height="14" rx="4"/><text class="badge" font-size="9" font-weight="600" text-anchor="middle" x="14" y="10.5">beta</text></g>
+  <text class="desc" font-size="13.5"><tspan x="64" y="51">Fix typos and layouts</tspan></text>
+  <path transform="translate(287 26)" class="arrow" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M-4 4L4 -4 M-3.5 -4H4V3.5"/>
+</svg>

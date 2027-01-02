@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="34" viewBox="0 0 690 34">
+<style>
+  svg {color:#7052ae}
+  .face {fill:#f0ebff;stroke:#cfc2f2}
+  .ink {fill:#f0ecfa}
+  .bright {stroke:#492988}
+  text {fill:#28203e;font:600 17px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.3px}
+  @media (prefers-color-scheme:dark) {
+    svg {color:#b9a7f4}
+    .face {fill:#26213f;stroke:#54457e}
+    .ink {fill:#292440}
+    .bright {stroke:#f0eaff}
+    text {fill:#f4f0ff}
+  }
+</style>
+<defs><pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+  <rect width="3" height="3" class="ink"/><path d="M1 0V3" stroke="currentColor" stroke-width=".65" opacity=".68"/>
+</pattern></defs>
+<path stroke="currentColor" opacity=".32" d="M226 17H690"/>
+<g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="translate(62 17) scale(0.8)">
+  <rect x="-37" y="-16" width="44" height="33" rx="5" class="ink"/>
+  <path d="M-37 -7H7M-32 -11.5H-31M-27 -11.5H-26M-22 -11.5H-21"/>
+  <path class="bright" d="M-28 -1L-23 4L-28 9M-18 9H-11" stroke-width="1.7"/>
+    <g transform="translate(28 0)">
+  <path stroke-width="2" d="M8 -6H14Q18 -6 17 -2L16 5Q15 9 9 9"/>
+  <path class="ink" d="M-13 -8H10L9 12Q9 15 6 15H-9Q-12 15 -12 12Z"/>
+  <path fill="url(#lines)" d="M-12 -4H9V11H-12Z"/>
+  <path class="bright" d="M-7 0V8M-2 -1V8M3 0V8"/>
+  <path class="ink bright" d="M-14 -6Q-18 -12 -11 -13Q-9 -20 -2 -16Q4 -20 7 -14Q15 -14 11 -6Q8 -3 5 -6Q3 -8 0 -6Q-3 -4 -6 -6L-7 -3Q-10 1 -11 -4Z"/>
+    </g>
+  </g>
+
+</g>
+<text x="123" y="23">Homebrew</text>
+</svg>

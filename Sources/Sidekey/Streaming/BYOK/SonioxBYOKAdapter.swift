@@ -1,38 +1,22 @@
 import Foundation
 import os
 
-/// Soniox real-time BYOK adapter: client-direct with the user's key. Config
-/// (incl. the user `api_key`) rides in the first JSON frame. Mirrors the
-/// hold-to-talk config (endpoint-detection off for the
-/// tap-tap drop; `en` appended to language_hints) plus the user key + terms
-/// as documented by Soniox.
+/// Soniox requires authentication on the WebSocket upgrade from 2027-01-15.
+/// https://docs.soniox.com/api-reference/stt/websocket-api
 struct SonioxBYOKAdapter: BYOKTranscriptionAdapter {
-    typealias TransportFactory = () -> StreamingTransporting
-    private let apiKey: String
+    typealias TransportFactory = (URLRequest) -> StreamingTransporting
+    private let request: URLRequest
     private let model: String
     private let makeTransport: TransportFactory
 
-    /// Production: open the Soniox realtime WS (no handshake auth header — the
-    /// key travels in the config frame).
-    init(apiKey: String, model: String) {
-        self.apiKey = apiKey
-        self.model = model
-        self.makeTransport = {
-            let url = URL(string: "wss://stt-rt.soniox.com/transcribe-websocket")!
-            return URLSessionWebSocketTransport(task: URLSession.shared.webSocketTask(with: url))
-        }
-    }
-
-    /// Test: inject a transport.
-    init(apiKey: String, model: String, transport: @escaping TransportFactory) {
-        self.apiKey = apiKey
+    init(apiKey: String, model: String, transport: @escaping TransportFactory = {
+        URLSessionWebSocketTransport(task: URLSession.shared.webSocketTask(with: $0))
+    }) {
+        self.request = Self.handshakeRequest(apiKey: apiKey)
         self.model = model
         self.makeTransport = transport
     }
 
-    /// The upgrade request with the key in the `Authorization` header, as the
-    /// Keys & models spec requires for the model probe. The runtime adapter
-    /// keeps the key in the config frame (above); only the probe uses this.
     static func handshakeRequest(apiKey: String) -> URLRequest {
         var request = URLRequest(url: URL(string: "wss://stt-rt.soniox.com/transcribe-websocket")!)
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
@@ -40,11 +24,16 @@ struct SonioxBYOKAdapter: BYOKTranscriptionAdapter {
     }
 
     func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
-        let transport = makeTransport()
+        let transport = makeTransport(request)
         transport.resume()
         let session = SonioxBYOKSession(transport: transport)
-        try await session.start(apiKey: apiKey, model: model, language: language, terms: terms)
-        return session
+        do {
+            try await session.start(model: model, language: language, terms: terms)
+            return session
+        } catch {
+            await session.close()
+            throw error
+        }
     }
 }
 
@@ -76,9 +65,8 @@ actor SonioxBYOKSession: BYOKUpstreamSession {
         self.continuation = cont
     }
 
-    func start(apiKey: String, model: String, language: String?, terms: [String]) async throws {
+    func start(model: String, language: String?, terms: [String]) async throws {
         var config: [String: Any] = [
-            "api_key": apiKey,
             "model": model,
             "audio_format": "pcm_s16le",
             "sample_rate": 16_000,

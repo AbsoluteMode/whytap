@@ -163,8 +163,9 @@ final class ModelProbeTests: XCTestCase {
     }
 
     func test_header_authenticated_adapter_never_builds_for_a_missing_hosted_key() {
-        XCTAssertThrowsError(try ModelProbe.headerAuthenticatedAdapter(route(.soniox, key: nil)))
-        XCTAssertNoThrow(try ModelProbe.headerAuthenticatedAdapter(route(.soniox)))
+        XCTAssertThrowsError(try RealtimeAdapterFactory.make(route(.soniox, key: nil)))
+        XCTAssertThrowsError(try RealtimeAdapterFactory.make(route(.soniox, key: "")))
+        XCTAssertTrue((try? RealtimeAdapterFactory.make(route(.soniox))) is SonioxBYOKAdapter)
     }
 
     // MARK: Chat

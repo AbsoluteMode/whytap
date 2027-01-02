@@ -23,30 +23,12 @@ struct ModelProbe: ModelProbing {
 
     init(
         session: URLSession = .shared,
-        makeRealtimeAdapter: @escaping @Sendable (ResolvedRoute) throws -> BYOKTranscriptionAdapter = { try ModelProbe.headerAuthenticatedAdapter($0) },
+        makeRealtimeAdapter: @escaping @Sendable (ResolvedRoute) throws -> BYOKTranscriptionAdapter = { try RealtimeAdapterFactory.make($0) },
         timeout: Duration = .seconds(15)
     ) {
         self.session = session
         self.makeRealtimeAdapter = makeRealtimeAdapter
         self.timeout = timeout
-    }
-
-    /// The real-time adapter of the route, with the key in the handshake
-    /// header where the provider takes it there. Soniox's runtime adapter puts
-    /// the key in its config frame; the probe sends it in the header the spec
-    /// asks for. The other providers authenticate as they do at runtime (a
-    /// server without a key sends no `Authorization`).
-    static func headerAuthenticatedAdapter(_ route: ResolvedRoute) throws -> BYOKTranscriptionAdapter {
-        switch route.account {
-        case .soniox:
-            guard let key = route.apiKey, !key.isEmpty else { throw FeatureRouteError.missingKey(route.feature) }
-            return SonioxBYOKAdapter(apiKey: key, model: route.model, transport: {
-                let task = URLSession.shared.webSocketTask(with: SonioxBYOKAdapter.handshakeRequest(apiKey: key))
-                return URLSessionWebSocketTransport(task: task)
-            })
-        case .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .server, .thisMac:
-            return try RealtimeAdapterFactory.make(route)
-        }
     }
 
     func probe(_ route: ResolvedRoute, use: ModelUse, catalog: CatalogModel?) async -> ProbeOutcome {

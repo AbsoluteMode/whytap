@@ -169,6 +169,9 @@ Voice flow (Drop / dictation):
             on this Mac takes the adapter branch like a user's server: no
             speaker labels ("without speakers" in the picker). WHY:
             .project-docs/decisions/2026-11-21-on-device-everywhere.md
+       Soniox realtime: dictation and the model probe use the same adapter.
+       Subtitles share its WebSocket upgrade request. The key travels only
+       in the Authorization header and never in the JSON configuration.
        Soniox Stop: drain all captured audio -> 200ms PCM silence -> explicit
        finalize + text EOF. A final <fin> acknowledgement completes the take;
        finished=true also completes it. The 10s watchdog remains the backstop.

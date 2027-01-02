@@ -17,7 +17,6 @@ import os
 struct SonioxRealtimeTranslateAdapter {
     typealias TransportFactory = () -> StreamingTransporting
     static let model = ModelRegistry.sonioxRealtimeModel
-    static let endpoint = URL(string: "wss://stt-rt.soniox.com/transcribe-websocket")!
 
     private let makeTransport: TransportFactory
     var startDeadline: Duration = .seconds(10)
@@ -26,8 +25,7 @@ struct SonioxRealtimeTranslateAdapter {
     /// config frame's `api_key` (refused from 2027-01-15).
     init(apiKey: String) {
         self.makeTransport = {
-            var request = URLRequest(url: Self.endpoint)
-            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            let request = SonioxBYOKAdapter.handshakeRequest(apiKey: apiKey)
             return URLSessionWebSocketTransport(task: URLSession.shared.webSocketTask(with: request))
         }
     }
@@ -162,7 +160,8 @@ final class SonioxRealtimeTranslateSession: SpeechTranslationSession, @unchecked
             return (ready, true)
         }
         guard settled else { return }
-        waiter?.resume(with: result)
+        // A caller may retry as soon as open throws. Close the old socket first.
+        defer { waiter?.resume(with: result) }
         guard case .failure(let error) = result else { return }
         if error is CancellationError {
             let task = lock.withLock { () -> Task<Void, Never>? in

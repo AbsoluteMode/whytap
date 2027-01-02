@@ -249,7 +249,7 @@ SETUP_ROWS = (  # Feature, speech, language model
     ("Meetings", MEETING_SPEECH, HELIUM),
     ("Agent", SPEECH, HELIUM),
 )
-LOCAL_TITLE = "Offline setup"
+LOCAL_TITLE = "Offline Drop setup"
 LOCAL_SPEECH = ("TinyASR", "Cohere Transcribe 2 Nano")
 LOCAL_MODEL = "Qwen3.5-4B"
 SMART_ADAPTER = "Smart adapter"

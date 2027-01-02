@@ -83,7 +83,7 @@ class ReadmeSetupTests(unittest.TestCase):
         self.assertLess(text.index("free-api-setup-"), text.index("free-api-offline-"))
         alt = readme.setup_alt()
         self.assertTrue(alt.startswith("Best free APIs for daily use."))
-        self.assertNotIn("Offline setup", alt)
+        self.assertNotIn("Offline Drop setup", alt)
         self.assertNotIn("Priority", alt)
         self.assertNotIn("Voice search", alt)
         for feature in ("Drop Fast", "Drop Smart", "Edit", "Agent"):
@@ -93,7 +93,7 @@ class ReadmeSetupTests(unittest.TestCase):
         self.assertIn("Agent — ElevenLabs Scribe v3 Live and Gemini Helium", alt)
         self.assertIn("Web search — Tavily", alt)
         local = readme.offline_alt()
-        self.assertTrue(local.startswith("Offline setup on Apple Silicon."))
+        self.assertTrue(local.startswith("Offline Drop setup on Apple Silicon."))
         self.assertIn("TinyASR or Cohere Transcribe 2 Nano based on the input language", local)
         self.assertIn("One Qwen3.5-4B model", local)
         for layout in ("wide", "phone"):
@@ -104,7 +104,7 @@ class ReadmeSetupTests(unittest.TestCase):
                     local_svg = ElementTree.fromstring(readme.setup_svg(theme, layout, offline=True))
                     offline = " ".join(t.text for t in local_svg.findall("{*}text"))
                     self.assertTrue(online.startswith("Best free APIs for daily use "))
-                    self.assertTrue(offline.startswith("Offline setup Apple Silicon "))
+                    self.assertTrue(offline.startswith("Offline Drop setup Apple Silicon "))
                     self.assertNotIn("Qwen", online)
                     self.assertNotIn("Gemini", offline)
                     self.assertNotIn("Voice search", online)

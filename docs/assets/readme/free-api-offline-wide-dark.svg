@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="796" height="240" viewBox="0 0 796 240">
   <rect x=".5" y=".5" width="795" height="239" rx="16" fill="#161720" stroke="#2b2d3e"/>
-  <text x="26" y="30" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="600" fill="#f0f4f8">Offline setup</text>
+  <text x="26" y="30" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="600" fill="#f0f4f8">Offline Drop setup</text>
   <text x="770" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#b5bfcd">Apple Silicon</text>
   <text x="26" y="52" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#b5bfcd">Drop selects TinyASR or Cohere Transcribe 2 Nano based on your input language.</text>
 <rect x="1" y="70" width="794" height="34" fill="#2b2945" opacity=".65"/>
